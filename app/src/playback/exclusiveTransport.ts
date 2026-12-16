@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import { isLossless } from '@/addons/format';
 import type { ResolvedAddonStream } from '@/addons/resolve';
 import { desktop, loadDesktopSettings, type ExclusiveAudioState, type ExclusiveStartResult } from '@/desktop';
@@ -110,5 +111,5 @@ export async function startExclusiveForAddon(
 export function formatExclusiveSummary(state: ExclusiveAudioState): string {
   const khz = state.outputSampleRateHz / 1000;
   const rateLabel = Number.isInteger(khz) ? `${khz} kHz` : `${khz.toFixed(1)} kHz`;
-  return `${state.outputBitDepth}-bit / ${rateLabel} WASAPI Exclusive`;
+  return t('{0}-bit / {1} WASAPI Exclusive', { 0: state.outputBitDepth, 1: rateLabel });
 }

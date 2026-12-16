@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { useSearchParams } from 'react-router';
@@ -24,14 +25,14 @@ import { ShelfSkeleton } from '@/skeletons/ShelfSkeleton';
 import { usePlayer } from '@/state/player';
 
 const KIND_LABEL: Record<MusicItem['kind'], string> = {
-  song: 'Song',
-  video: 'Video',
-  album: 'Album',
-  playlist: 'Playlist',
-  'spotify-playlist': 'Spotify Playlist',
-  artist: 'Artist',
-  episode: 'Episode',
-  podcast: 'Podcast',
+  song: t('Song'),
+  video: t('Video'),
+  album: t('Album'),
+  playlist: t('Playlist'),
+  'spotify-playlist': t('Spotify Playlist'),
+  artist: t('Artist'),
+  episode: t('Episode'),
+  podcast: t('Podcast'),
   unknown: '',
 };
 
@@ -40,11 +41,11 @@ function shelvesFor(results: SearchResults): Shelf[] {
   const shelf = (title: string, items: MusicItem[], layout: Shelf['layout']): Shelf | null =>
     items.length ? { title, strapline: null, layout, items, seeAll: null } : null;
   return [
-    shelf('Artists', results.artists, 'circle'),
-    shelf('Albums', results.albums, 'square'),
-    shelf('Songs', results.songs, 'tracks'),
-    shelf('Playlists', results.playlists, 'square'),
-    shelf('Videos', results.videos, 'video'),
+    shelf(t('Artists'), results.artists, 'circle'),
+    shelf(t('Albums'), results.albums, 'square'),
+    shelf(t('Songs'), results.songs, 'tracks'),
+    shelf(t('Playlists'), results.playlists, 'square'),
+    shelf(t('Videos'), results.videos, 'video'),
   ].filter((s): s is Shelf => !!s);
 }
 
@@ -143,13 +144,13 @@ function Results({ query }: { query: string }) {
   const results = search.data;
   const shelves = shelvesFor(results);
   if (!results.top.length && !shelves.length) {
-    return <EmptyState title="No Results" detail={`Try a new search for something other than “${query}”.`} />;
+    return <EmptyState title={t('No Results')} detail={t('Try a new search for something other than “{0}”.', { 0: query })} />;
   }
   return (
     <>
       {results.top.length > 0 && (
-        <section aria-label="Top Results">
-          <h2 className={sectionTitle}>Top Results</h2>
+        <section aria-label={t('Top Results')}>
+          <h2 className={sectionTitle}>{t('Top Results')}</h2>
           <div className={topGrid}>
             {results.top.map((item) => (
               <TopResult key={item.id} item={item} />
@@ -174,7 +175,7 @@ function Landing() {
       </div>
     );
   }
-  return <CategoryTiles groups={categories.data.map((g) => ({ ...g, title: g.title || 'Browse Categories' }))} />;
+  return <CategoryTiles groups={categories.data.map((g) => ({ ...g, title: g.title || t('Browse Categories') }))} />;
 }
 
 /**
@@ -190,7 +191,7 @@ function AddonResults({ query }: { query: string }) {
   if (results.isError) return <LoadError error={results.error} onRetry={() => void results.refetch()} />;
   if (!results.data) return <ResultsSkeleton />;
   if (!results.data.length) {
-    return <EmptyState title="No Results" detail={`None of your addons has anything for “${query}”.`} />;
+    return <EmptyState title={t('No Results')} detail={t('None of your addons has anything for “{0}”.', { 0: query })} />;
   }
   const tracks: Track[] = results.data.map(({ key, row, source }) => ({
     videoId: key,
@@ -201,11 +202,11 @@ function AddonResults({ query }: { query: string }) {
     explicit: false,
     thumbnail: row.artwork,
     index: null,
-    plays: [addonName(source), row.isHiRes ? 'Hi-Res' : row.audioQuality].filter(Boolean).join(' · ') || null,
+    plays: [addonName(source), row.isHiRes ? t('Hi-Res') : row.audioQuality].filter(Boolean).join(' · ') || null,
   }));
   return (
-    <section aria-label="Addon results" className="mt-3">
-      <TrackList tracks={tracks} variant="playlist" source={{ title: `Addons: ${query}`, type: 'search' }} />
+    <section aria-label={t('Addon results')} className="mt-3">
+      <TrackList tracks={tracks} variant="playlist" source={{ title: t('Addons: {0}', { 0: query }), type: 'search' }} />
     </section>
   );
 }
@@ -220,13 +221,9 @@ function ScopePicker({ scope, onChange }: { scope: 'music' | 'addons'; onChange:
   if (!config.desktop || !anyAddon) return null;
   return (
     <div className="mx-(--body-gutter) mt-1 flex">
-      <div className="inline-flex gap-0.5 rounded-[9px] bg-segmented p-0.5" role="group" aria-label="Search in">
-        <button className={scopeButton} aria-pressed={scope === 'music'} onClick={() => onChange('music')}>
-          YouTube Music
-        </button>
-        <button className={scopeButton} aria-pressed={scope === 'addons'} onClick={() => onChange('addons')}>
-          Addons
-        </button>
+      <div className="inline-flex gap-0.5 rounded-[9px] bg-segmented p-0.5" role="group" aria-label={t('Search in')}>
+        <button className={scopeButton} aria-pressed={scope === 'music'} onClick={() => onChange('music')}>{t('YouTube Music')}</button>
+        <button className={scopeButton} aria-pressed={scope === 'addons'} onClick={() => onChange('addons')}>{t('Addons')}</button>
       </div>
     </div>
   );
@@ -256,7 +253,7 @@ export default function SearchPage() {
         query ? (
           <AddonResults query={query} />
         ) : (
-          <EmptyState title="Search Your Addons" detail="Songs straight from your addons, in the quality they offer." />
+          <EmptyState title={t('Search Your Addons')} detail={t('Songs straight from your addons, in the quality they offer.')} />
         )
       ) : missing ? (
         <NeedsExtension what="and search YouTube Music" />

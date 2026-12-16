@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import { useMemo, useState } from 'react';
 import { useParams } from 'react-router';
 import {
@@ -110,8 +111,7 @@ export default function AlbumPage() {
           }
         />
       ) : (
-        <div className="mx-(--body-gutter) py-10 text-center type-body text-secondary">
-          No songs matching “{searchQuery.trim()}”
+        <div className="mx-(--body-gutter) py-10 text-center type-body text-secondary">{t('No songs matching “')}{searchQuery.trim()}”
         </div>
       )}
       <footer className={detailFooter}>

@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import { ArrowUpRight, CircleArrowDown, ListMusic, Settings } from 'lucide-react';
 import type { CSSProperties, MouseEvent } from 'react';
 import { MdOutlineExtension } from 'react-icons/md';
@@ -45,9 +46,9 @@ interface NavItem {
 }
 
 const PRIMARY: NavItem[] = [
-  { to: '/search', label: 'Search', Icon: SearchIcon },
-  { to: '/home', label: 'Home', Icon: HomeIcon },
-  { to: '/new', label: 'New', Icon: NewIcon },
+  { to: '/search', label: t('Search'), Icon: SearchIcon },
+  { to: '/home', label: t('Home'), Icon: HomeIcon },
+  { to: '/new', label: t('New'), Icon: NewIcon },
 ];
 
 const LIBRARY_ICONS: Record<Exclude<LibrarySection, 'playlists'>, NavItem['Icon']> = {
@@ -64,10 +65,10 @@ const LIBRARY: NavItem[] = [
     label: LIBRARY_SECTIONS[section].title,
     Icon: LIBRARY_ICONS[section],
   })),
-  { to: '/downloads', label: 'Downloads', Icon: DownloadsNavIcon },
+  { to: '/downloads', label: t('Downloads'), Icon: DownloadsNavIcon },
 ];
 
-const DOWNLOADS_ONLY: NavItem[] = [{ to: '/downloads', label: 'Downloads', Icon: DownloadsNavIcon }];
+const DOWNLOADS_ONLY: NavItem[] = [{ to: '/downloads', label: t('Downloads'), Icon: DownloadsNavIcon }];
 
 // A sidebar row; NavLink sets aria-current on the page's own row.
 const item =
@@ -142,9 +143,9 @@ function LibraryNav({ onNavigate }: { onNavigate: () => void }) {
   const playing = usePlayer((s) => s.status === 'playing' || s.status === 'buffering');
   return (
     <>
-      <h2 className={sectionHeader}>Library</h2>
+      <h2 className={sectionHeader}>{t('Library')}</h2>
       <NavList items={LIBRARY} onNavigate={onNavigate} />
-      <h2 className={sectionHeader}>Playlists</h2>
+      <h2 className={sectionHeader}>{t('Playlists')}</h2>
       <ul className={list}>
         <li>
           <SectionNavLink to="/library/playlists" className={item} onNavigate={onNavigate}>
@@ -184,12 +185,12 @@ function SpotifyNav({ onNavigate }: { onNavigate: () => void }) {
   const playing = usePlayer((s) => s.status === 'playing' || s.status === 'buffering');
   return (
     <>
-      <h2 className={sectionHeader}>Spotify</h2>
+      <h2 className={sectionHeader}>{t('Spotify')}</h2>
       <ul className={list}>
         <li>
           <SectionNavLink to="/spotify" end className={item} onNavigate={onNavigate}>
             <AllPlaylistsIcon size={24} className={icon} />
-            <span className={navLabel}>All Spotify Playlists</span>
+            <span className={navLabel}>{t('All Spotify Playlists')}</span>
           </SectionNavLink>
         </li>
         {playlists.data?.map((playlist) => {
@@ -243,7 +244,7 @@ export function Sidebar() {
       <nav
         className="glass-pill absolute inset-y-0 left-0 z-(--z-web-chrome) flex w-(--web-navigation-width) flex-col overflow-hidden rounded-none shadow-none! [contain:layout_style] after:shadow-[inset_-1px_0_0_var(--glassMaterialInnerStroke)]! max-sm:w-[min(280px,100vw)] max-sm:-translate-x-full max-sm:transition-transform max-sm:duration-(--duration-panel) max-sm:ease-panel max-sm:will-change-transform max-sm:data-[open=true]:translate-none"
         data-open={drawerOpen}
-        aria-label="Main"
+        aria-label={t('Main')}
       >
         {MAC_TRAFFIC_LIGHTS && (
           <div className="relative z-1 h-10 flex-none" style={{ WebkitAppRegion: 'drag' } as CSSProperties} aria-hidden="true" />
@@ -253,7 +254,7 @@ export function Sidebar() {
             to="/home"
             state={{ restoreScroll: true }}
             className="inline-flex items-center gap-2 rounded-[6px]"
-            aria-label="BitChord, Home"
+            aria-label={t('BitChord, Home')}
             onClick={(e) => {
               if (location.pathname === '/home') {
                 e.preventDefault();
@@ -264,7 +265,7 @@ export function Sidebar() {
           >
             {/* White on dark, as Apple's own wordmark; tints to the artist's colour on artist pages while leaving the text primary. */}
             <LogoMark size={22} className="transition-colors duration-200 [color:var(--artist-icon,var(--systemPrimary))]" />
-            <span className="type-[700_19px/24px] tracking-[-0.01em]">BitChord</span>
+            <span className="type-[700_19px/24px] tracking-[-0.01em]">{t('BitChord')}</span>
           </PrefetchLink>
         </div>
         <div className="relative z-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-1 [mask-image:linear-gradient(180deg,transparent_0%,#000_10px,#000_calc(100%-12px),transparent_100%)] [scrollbar-width:none]">
@@ -273,7 +274,7 @@ export function Sidebar() {
             <LibraryNav onNavigate={close} />
           ) : (
             <>
-              <h2 className={sectionHeader}>Library</h2>
+              <h2 className={sectionHeader}>{t('Library')}</h2>
               <NavList items={DOWNLOADS_ONLY} onNavigate={close} />
             </>
           )}
@@ -286,11 +287,9 @@ export function Sidebar() {
               <span className={icon}>
                 <MdOutlineExtension size={18} />
               </span>
-              <span className={navLabel}>BitChord Extension</span>
+              <span className={navLabel}>{t('BitChord Extension')}</span>
               {update.state === 'available' && (
-                <span className="ml-auto rounded-[10px] bg-key px-[7px] py-0.5 type-subhead-emphasized text-white" title={`Version ${update.latest.version} is available`}>
-                  Update
-                </span>
+                <span className="ml-auto rounded-[10px] bg-key px-[7px] py-0.5 type-subhead-emphasized text-white" title={t('Version {0} is available', { 0: update.latest.version })}>{t('Update')}</span>
               )}
             </SectionNavLink>
           )}
@@ -301,12 +300,12 @@ export function Sidebar() {
               </span>
               <span className={navLabel}>
                 {softwareUpdate.download.state === 'ready'
-                  ? 'Install Update'
+                  ? t('Install Update')
                   : softwareUpdate.download.state === 'downloading'
-                    ? 'Downloading Update…'
-                    : 'Software Update'}
+                    ? t('Downloading Update…')
+                    : t('Software Update')}
               </span>
-              <span className="ml-auto rounded-[10px] bg-key px-[7px] py-0.5 type-subhead-emphasized text-white" title={`BitChord ${softwareUpdate.available.version} is available`}>
+              <span className="ml-auto rounded-[10px] bg-key px-[7px] py-0.5 type-subhead-emphasized text-white" title={t('BitChord {0} is available', { 0: softwareUpdate.available.version })}>
                 {softwareUpdate.available.version}
               </span>
             </button>
@@ -319,15 +318,15 @@ export function Sidebar() {
               </div>
             ) : (
               <a className="inline-flex items-center gap-1 ps-1 type-callout text-primary hover:underline" href={config.androidAppUrl} target="_blank" rel="noreferrer">
-                <span>Get the Android app</span>
+                <span>{t('Get the Android app')}</span>
                 <ArrowUpRight size={14} strokeWidth={2} className="transition-colors duration-200 [color:var(--artist-icon,currentColor)]" />
               </a>
             )}
             <PrefetchNavLink
               to="/settings"
               className="grid size-7 flex-none place-items-center rounded-nav text-secondary hover:bg-quinary hover:text-primary aria-[current=page]:bg-quinary aria-[current=page]:text-primary"
-              aria-label={inSettings ? 'Close Settings' : 'Settings'}
-              title={inSettings ? 'Back to previous page' : 'Settings'}
+              aria-label={inSettings ? t('Close Settings') : t('Settings')}
+              title={inSettings ? t('Back to previous page') : t('Settings')}
               onClick={(e) => {
                 if (inSettings) {
                   e.preventDefault();

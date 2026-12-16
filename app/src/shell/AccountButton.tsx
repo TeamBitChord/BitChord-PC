@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import { ArrowUpRight, ChevronsUpDown } from 'lucide-react';
 import { useCallback, useState } from 'react';
 import { Menu, MenuHeader, MenuItem, MenuSeparator } from '@/components/Menu';
@@ -69,15 +70,13 @@ export function AccountButton() {
     return (
       <a className={googlePill} href={SIGN_IN_URL} target="_blank" rel="noreferrer">
         <GoogleIcon size={18} />
-        <span>Continue with Google</span>
+        <span>{t('Continue with Google')}</span>
       </a>
     );
   }
   if (!auth.connected) {
     return (
-      <button className={pill} onClick={() => connect.mutate(true)} disabled={connect.isPending}>
-        Connect YouTube Music
-      </button>
+      <button className={pill} onClick={() => connect.mutate(true)} disabled={connect.isPending}>{t('Connect YouTube Music')}</button>
     );
   }
   if (!auth.active) {
@@ -89,7 +88,7 @@ export function AccountButton() {
         onClick={() => refresh.mutate()}
         disabled={refresh.isPending}
       >
-        {refresh.isPending ? 'Reading account…' : 'Retry YouTube Sign-In'}
+        {refresh.isPending ? t('Reading account…') : t('Retry YouTube Sign-In')}
       </button>
     );
   }
@@ -110,7 +109,7 @@ export function AccountButton() {
         {multiple && <ChevronsUpDown size={14} strokeWidth={2} className="flex-none text-secondary" />}
       </button>
       {anchor && (
-        <Menu anchor={anchor} placement="above-start" onClose={close} label="Account">
+        <Menu anchor={anchor} placement="above-start" onClose={close} label={t('Account')}>
           {auth.accounts.map((account) => (
             <div key={account.authUser} role="group" aria-label={account.email ?? account.name}>
               <MenuHeader>{account.email ?? account.name}</MenuHeader>
@@ -119,7 +118,7 @@ export function AccountButton() {
                   key={channel.id}
                   checked={channel.id === active.id}
                   icon={<Avatar src={channel.avatarUrl} name={channel.name} size={20} />}
-                  trailing={channel.brand ? 'Brand' : undefined}
+                  trailing={channel.brand ? t('Brand') : undefined}
                   onSelect={() => {
                     close();
                     if (channel.id !== active.id) select.mutate(channel.id);
@@ -137,18 +136,14 @@ export function AccountButton() {
               window.open(SIGN_IN_URL.replace('ServiceLogin', 'AddSession'), '_blank', 'noreferrer');
             }}
             trailing={<ArrowUpRight size={13} />}
-          >
-            Add Account
-          </MenuItem>
+          >{t('Add Account')}</MenuItem>
           <MenuItem
             destructive
             onSelect={() => {
               close();
               connect.mutate(false);
             }}
-          >
-            Disconnect from BitChord
-          </MenuItem>
+          >{t('Disconnect from BitChord')}</MenuItem>
         </Menu>
       )}
     </>

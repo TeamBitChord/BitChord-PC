@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import type { DetectedExtension } from '@bitchord/shared/bridge';
 import { useEffect, useRef } from 'react';
 import {
@@ -33,7 +34,7 @@ import { useUi } from '@/state/ui';
 const SAVE_INTERVAL_MS = 5_000;
 const RESYNC_MIN_INTERVAL_MS = 5_000;
 const MAX_RECENT_LOCAL_IDS = 12;
-const RECENT_SOURCE: QueueSource = { title: 'Recently Played', type: 'other' };
+const RECENT_SOURCE: QueueSource = { title: t('Recently Played'), type: 'other' };
 
 function appendRecentIds(current: readonly string[], ids: readonly (string | undefined)[]): string[] {
   const next: string[] = [];
@@ -541,7 +542,7 @@ export function useDesktopPlaybackSync(onNavigate?: (to: string) => void): void 
           return;
         }
         void player.startRadio(track).catch(() => {
-          toast('Couldn’t start a radio for this song');
+          toast(t('Couldn’t start a radio for this song'));
         });
       } else if (action === 'openArtist') {
         const state = usePlayer.getState();
@@ -593,7 +594,7 @@ export function useDesktopPlaybackSync(onNavigate?: (to: string) => void): void 
           id: request.id,
           ok: false,
           playlists: [],
-          error: !signedIn ? 'Sign in to add to playlists' : 'No track selected',
+          error: !signedIn ? t('Sign in to add to playlists') : t('No track selected'),
         });
         return;
       }
@@ -607,7 +608,7 @@ export function useDesktopPlaybackSync(onNavigate?: (to: string) => void): void 
             id: request.id,
             ok: false,
             playlists: [],
-            error: 'Couldn’t load your playlists',
+            error: t('Couldn’t load your playlists'),
           });
         }
         return;
@@ -625,7 +626,7 @@ export function useDesktopPlaybackSync(onNavigate?: (to: string) => void): void 
           playbackApi.sendTrayRpcResult?.({
             id: request.id,
             ok: false,
-            error: 'Couldn’t add song to playlist',
+            error: t('Couldn’t add song to playlist'),
           });
         }
       }

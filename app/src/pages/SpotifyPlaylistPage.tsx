@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import { useMutation } from '@tanstack/react-query';
 import { ListPlus } from 'lucide-react';
 import { useState } from 'react';
@@ -32,7 +33,7 @@ export default function SpotifyPlaylistPage() {
   usePageTint(useArtworkColor(info.data?.imageUrl));
 
   if (extension.state === 'missing') return <NeedsExtension what="your Spotify playlists" />;
-  if (!signedIn) return <EmptyState title="Sign in to Spotify" detail="Open Spotify in the sidebar to connect your account." />;
+  if (!signedIn) return <EmptyState title={t('Sign in to Spotify')} detail={t('Open Spotify in the sidebar to connect your account.')} />;
   if (rows.status === 'error' && !rows.rows.length) return <LoadError error={rows.error} onRetry={rows.retry} />;
   if (!info.data || (rows.status === 'loading' && !rows.rows.length)) return <PlaylistSkeleton />;
 
@@ -40,15 +41,15 @@ export default function SpotifyPlaylistPage() {
   const missing = rows.rows.filter((t) => t.unavailable === 'missing');
   const total = Math.max(rows.total, info.data.total);
   const meta = [
-    `${total} ${total === 1 ? 'song' : 'songs'}`,
-    rows.matching > 0 ? `finding on YouTube Music, ${rows.rows.length - rows.matching} of ${rows.rows.length}` : null,
-    rows.matching === 0 && missing.length > 0 ? `${missing.length} not on YouTube Music` : null,
+    t('{0} songs', { 0: total }),
+    rows.matching > 0 ? t('finding on YouTube Music, {0} of {1}', { 0: rows.rows.length - rows.matching, 1: rows.rows.length }) : null,
+    rows.matching === 0 && missing.length > 0 ? t('{0} not on YouTube Music', { 0: missing.length }) : null,
   ]
     .filter(Boolean)
     .join(' • ');
   const headerInfo: HeaderInfo = {
     title: info.data.name,
-    subtitle: 'Spotify Playlist',
+    subtitle: t('Spotify Playlist'),
     meta,
     description: null,
     thumbnail: info.data.imageUrl,
@@ -70,7 +71,7 @@ export default function SpotifyPlaylistPage() {
       />
       <TrackList tracks={rows.rows} variant="playlist" source={context.source} />
       <footer className={detailFooter}>
-        <p>From Spotify. Songs are matched to YouTube Music by title, artist and length.</p>
+        <p>{t('From Spotify. Songs are matched to YouTube Music by title, artist and length.')}</p>
       </footer>
     </>
   );
@@ -82,19 +83,19 @@ function ImportButton({ title, videoIds, ready }: { title: string; videoIds: str
   const navigate = useNavigate();
   const [confirming, setConfirming] = useState(false);
   const create = useMutation({
-    mutationFn: () => createPlaylist(title, videoIds, 'Imported from Spotify with BitChord'),
+    mutationFn: () => createPlaylist(title, videoIds, t('Imported from Spotify with BitChord')),
     onSuccess: (playlistId) => navigate(`/playlist/${encodeURIComponent(`VL${playlistId}`)}`),
   });
   if (!ytSignedIn) return null;
   const label = !ready
-    ? 'Import to YouTube Music (matching…)'
+    ? t('Import to YouTube Music (matching…)')
     : create.isPending
-      ? 'Importing…'
+      ? t('Importing…')
       : create.isError
-        ? 'Import failed. Try again'
+        ? t('Import failed. Try again')
         : confirming
-          ? `Make a private playlist of ${videoIds.length} songs?`
-          : 'Import to YouTube Music';
+          ? t('Make a private playlist of {0} songs?', { 0: videoIds.length })
+          : t('Import to YouTube Music');
   return (
     <button
       className={confirming ? detailButton.pill : detailButton.circle}
@@ -105,7 +106,7 @@ function ImportButton({ title, videoIds, ready }: { title: string; videoIds: str
       onBlur={() => setConfirming(false)}
     >
       <ListPlus size={18} strokeWidth={2.2} />
-      {confirming && <span>Make Playlist</span>}
+      {confirming && <span>{t('Make Playlist')}</span>}
     </button>
   );
 }

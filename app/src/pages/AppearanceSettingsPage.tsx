@@ -1,6 +1,7 @@
-﻿import { lazy, Suspense, useEffect, useState } from 'react';
-import { AudioLines, ChevronRight, Gauge, Layers, Link2, Palette, PenTool, Quote, ShieldCheck } from 'lucide-react';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { AudioLines, ChevronRight, Gauge, Languages, Layers, Link2, Palette, PenTool, Quote, ShieldCheck } from 'lucide-react';
 import { config } from '@/config';
+import { LANGUAGES, t } from '@/i18n';
 import { PageHeader } from '@/components/PageHeader';
 import { useAppleSettings, type MotionQuality } from '@/data/apple/motionArt';
 import {
@@ -19,20 +20,20 @@ import { useUi, type FullScreenTheme, type ThemePreference } from '@/state/ui';
 const LyricsSettings = lazy(() => import('@/shell/LyricsSettings').then((m) => ({ default: m.LyricsSettings })));
 
 const THEME_OPTIONS: { value: ThemePreference; label: string }[] = [
-  { value: 'dark', label: 'Dark' },
-  { value: 'system', label: 'System' },
-  { value: 'light', label: 'Light' },
+  { value: 'dark', label: t('Dark') },
+  { value: 'system', label: t('System') },
+  { value: 'light', label: t('Light') },
 ];
 
 const FULLSCREEN_THEME_OPTIONS: { value: FullScreenTheme; label: string }[] = [
-  { value: 'simple', label: 'Simple' },
-  { value: 'glassy', label: 'Glassy' },
+  { value: 'simple', label: t('Simple') },
+  { value: 'glassy', label: t('Glassy') },
 ];
 
 const MOTION_QUALITY_OPTIONS: { value: MotionQuality; label: string }[] = [
-  { value: 'auto', label: 'Auto' },
-  { value: 'high', label: 'High' },
-  { value: 'low', label: 'Low' },
+  { value: 'auto', label: t('Auto') },
+  { value: 'high', label: t('High') },
+  { value: 'low', label: t('Low') },
 ];
 
 function SegmentedPills<T extends string>({
@@ -89,7 +90,7 @@ function ArtistSignatureSettings() {
   const verify = async (saveOnSuccess: boolean) => {
     const normalized = normalizeSignatureApiUrl(draft);
     if (!isValidSignatureApiUrl(normalized)) {
-      setStatus({ text: 'Enter a valid http:// or https:// URL.', ok: false });
+      setStatus({ text: t('Enter a valid http:// or https:// URL.'), ok: false });
       return;
     }
     setBusy(true);
@@ -97,7 +98,7 @@ function ArtistSignatureSettings() {
     const ok = await checkSignatureHealth(normalized);
     setBusy(false);
     setStatus({
-      text: ok ? 'Connected' : 'Could not reach the API at that URL',
+      text: ok ? t('Connected') : t('Could not reach the API at that URL'),
       ok,
     });
     if (ok && saveOnSuccess) {
@@ -116,8 +117,8 @@ function ArtistSignatureSettings() {
   return (
     <>
       <Toggle
-        label="Artist Signatures"
-        detail="Shows a handwritten signature when Apple Music has no title logo."
+        label={t('Artist Signatures')}
+        detail={t('Shows a handwritten signature when Apple Music has no title logo.')}
         icon={<PenTool size={18} />}
         checked={enabled}
         onChange={setEnabled}
@@ -136,8 +137,8 @@ function ArtistSignatureSettings() {
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !busy && draft.trim()) void verify(true);
               }}
-              placeholder="https://signatures.example.com"
-              aria-label="Signature API URL"
+              placeholder={t('https://signatures.example.com')}
+              aria-label={t('Signature API URL')}
               className={settingsUi.inputWide}
             />
             <div className="flex flex-none items-center gap-2">
@@ -147,25 +148,21 @@ function ArtistSignatureSettings() {
                 onClick={() => void verify(false)}
                 className={settingsUi.secondaryButton}
               >
-                {busy ? 'Testing…' : 'Test'}
+                {busy ? t('Testing…') : t('Test')}
               </button>
               <button
                 type="button"
                 disabled={busy || !draft.trim()}
                 onClick={() => void verify(true)}
                 className={settingsUi.primaryButton}
-              >
-                Save
-              </button>
+              >{t('Save')}</button>
               {apiUrl && (
                 <button
                   type="button"
                   disabled={busy}
                   onClick={removeUrl}
                   className={`${settingsUi.secondaryButton} text-destructive!`}
-                >
-                  Remove
-                </button>
+                >{t('Remove')}</button>
               )}
             </div>
           </div>
@@ -187,6 +184,8 @@ export default function AppearanceSettingsPage() {
   const [lyrics, setLyrics] = useState(false);
   const theme = useUi((s) => s.theme);
   const setTheme = useUi((s) => s.setTheme);
+  const language = useUi((s) => s.language);
+  const setLanguage = useUi((s) => s.setLanguage);
   const fullScreenTheme = useUi((s) => s.fullScreenTheme);
   const setFullScreenTheme = useUi((s) => s.setFullScreenTheme);
   const motion = useAppleSettings((s) => s.motion);
@@ -196,13 +195,18 @@ export default function AppearanceSettingsPage() {
 
   return (
     <div className={settingsUi.centered}>
-      <PageHeader title="Appearance" back fallback="/settings" />
+      <PageHeader title={t('Appearance')} back fallback="/settings" />
       <div className={settingsUi.body}>
         <section className={settingsUi.group}>
           <div className={`${settingsUi.row} gap-4`}>
             <span className={settingsUi.rowIcon} aria-hidden="true"><Palette size={18} /></span>
-            <span className={settingsUi.rowLabel}>Theme</span>
-            <SegmentedPills label="Theme" value={theme} options={THEME_OPTIONS} onChange={setTheme} />
+            <span className={settingsUi.rowLabel}>{t('Theme')}</span>
+            <SegmentedPills label={t('Theme')} value={theme} options={THEME_OPTIONS} onChange={setTheme} />
+          </div>
+          <div className={`${settingsUi.row} gap-4`}>
+            <span className={settingsUi.rowIcon} aria-hidden="true"><Languages size={18} /></span>
+            <span className={settingsUi.rowLabel}>{t('Language')}</span>
+            <SegmentedPills label={t('Language')} value={language} options={LANGUAGES} onChange={setLanguage} />
           </div>
         </section>
 
@@ -212,11 +216,11 @@ export default function AppearanceSettingsPage() {
             <div className={`${settingsUi.row} gap-4`}>
               <span className={settingsUi.rowIcon} aria-hidden="true"><Gauge size={18} /></span>
               <span className={settingsUi.rowText}>
-                <span>Animated Artwork Quality</span>
-                <span className={settingsUi.rowDetail}>Auto adjusts to your connection speed; High uses max quality with fallback.</span>
+                <span>{t('Animated Artwork Quality')}</span>
+                <span className={settingsUi.rowDetail}>{t('Auto adjusts to your connection speed; High uses max quality with fallback.')}</span>
               </span>
               <SegmentedPills
-                label="Animated Artwork Quality"
+                label={t('Animated Artwork Quality')}
                 value={motionQuality}
                 options={MOTION_QUALITY_OPTIONS}
                 onChange={setMotionQuality}
@@ -225,9 +229,9 @@ export default function AppearanceSettingsPage() {
           )}
           <div className={`${settingsUi.row} gap-4`}>
             <span className={settingsUi.rowIcon} aria-hidden="true"><Layers size={18} /></span>
-            <span className={settingsUi.rowLabel}>Full Screen Theme</span>
+            <span className={settingsUi.rowLabel}>{t('Full Screen Theme')}</span>
             <SegmentedPills
-              label="Full Screen Theme"
+              label={t('Full Screen Theme')}
               value={fullScreenTheme}
               options={FULLSCREEN_THEME_OPTIONS}
               onChange={setFullScreenTheme}
@@ -239,8 +243,8 @@ export default function AppearanceSettingsPage() {
           <section className={`${settingsUi.group} mt-3`}>
             <div className={settingsUi.integration}>
               <span className={settingsUi.rowIcon} aria-hidden="true"><ShieldCheck size={18} /></span>
-              <span className={settingsUi.integrationName}>Lyric Sources Access</span>
-              {present ? <LyricSourcesAccess /> : <span className={settingsUi.value}>Needs the extension</span>}
+              <span className={settingsUi.integrationName}>{t('Lyric Sources Access')}</span>
+              {present ? <LyricSourcesAccess /> : <span className={settingsUi.value}>{t('Needs the extension')}</span>}
             </div>
           </section>
         )}
@@ -254,8 +258,8 @@ export default function AppearanceSettingsPage() {
           >
             <span className={settingsUi.rowIcon} aria-hidden="true"><Quote size={18} /></span>
             <span className={settingsUi.rowText}>
-              <span>Lyric Sources</span>
-              <span className={settingsUi.rowDetail}>Order and enabled providers</span>
+              <span>{t('Lyric Sources')}</span>
+              <span className={settingsUi.rowDetail}>{t('Order and enabled providers')}</span>
             </span>
             <ChevronRight size={16} className={settingsUi.chevron} />
           </button>
@@ -263,8 +267,8 @@ export default function AppearanceSettingsPage() {
 
         <section className={`${settingsUi.group} mt-3`}>
           <Toggle
-            label="Prefer syllable timing"
-            detail="Keep looking past a line-timed answer for a word-timed one."
+            label={t('Prefer syllable timing')}
+            detail={t('Keep looking past a line-timed answer for a word-timed one.')}
             icon={<AudioLines size={18} />}
             checked={preferSyllables}
             onChange={setPreferSyllables}

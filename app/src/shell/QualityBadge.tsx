@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import { Headphones } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import { useUpgrades } from '@/addons/upgrade';
@@ -250,11 +251,11 @@ const shine: CSSProperties = {
 };
 
 const LABELS = {
-  upgrading: 'Upgrading quality',
-  dolby: 'Dolby Atmos',
-  'hi-res': 'Hi-Res Lossless',
-  lossless: 'Lossless',
-  high: 'High quality',
+  upgrading: t('Upgrading quality'),
+  dolby: t('Dolby Atmos'),
+  'hi-res': t('Hi-Res Lossless'),
+  lossless: t('Lossless'),
+  high: t('High quality'),
 } as const;
 
 /**
@@ -299,7 +300,7 @@ export function QualityBadge({ className = '', compact = false }: { className?: 
   if (!quality && !bitPerfect) return null;
   const confirmed = bitPerfect || quality === 'dolby' || quality === 'hi-res' || quality === 'lossless';
   const upgradingWave = !bitPerfect && quality === 'upgrading';
-  const label = bitPerfect ? 'Bit-Perfect' : upgradingToBitPerfect ? 'Upgrading To Bit-Perfect' : LABELS[quality!];
+  const label = bitPerfect ? t('Bit-Perfect') : upgradingToBitPerfect ? t('Upgrading To Bit-Perfect') : LABELS[quality!];
 
   const iconClass = compact
     ? confirmed || upgradingWave
@@ -331,8 +332,8 @@ export function QualityBadge({ className = '', compact = false }: { className?: 
   };
 
   const pipelineTitle = bitPerfect
-    ? `Bit-Perfect · ${getCachedExclusiveCapabilities().backendLabel}${exclusive?.deviceName ? ` (${exclusive.deviceName})` : ''} — Audio Pipeline`
-    : `${label} — Audio Pipeline`;
+    ? t('Bit-Perfect · {0}{1} — Audio Pipeline', { 0: getCachedExclusiveCapabilities().backendLabel, 1: exclusive?.deviceName ? ` (${exclusive.deviceName})` : '' })
+    : t('{0} — Audio Pipeline', { 0: label });
 
   if (compact) {
     return (

@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import type { YTMusic, YTNodes } from 'youtubei.js/web';
 import type { Candidate } from '@/playback/queue/builder';
 import { getInnertube, getMusicClient, getSignedInnertube } from '@/playback/youtube/innertube';
@@ -275,7 +276,7 @@ export async function removeFromHistory(feedbackToken: string): Promise<void> {
   const yt = await getSignedInnertube();
   const response = await yt.actions.execute('/feedback', { feedbackTokens: [feedbackToken], client: 'YTMUSIC' });
   const results = (response.data as { feedbackResponses?: { isProcessed?: boolean }[] })?.feedbackResponses;
-  if (results && !results.some((r) => r.isProcessed)) throw new Error('YouTube didn’t take the removal');
+  if (results && !results.some((r) => r.isProcessed)) throw new Error(t('YouTube didn’t take the removal'));
 }
 
 /** Adds an album or playlist to the library, or removes it: YouTube saves both by liking the list. */
@@ -335,7 +336,7 @@ export async function createPlaylist(title: string, videoIds: string[], descript
     client: 'YTMUSIC',
   });
   const id = (response.data as { playlistId?: string } | undefined)?.playlistId;
-  if (!id) throw new Error('YouTube Music did not make the playlist');
+  if (!id) throw new Error(t('YouTube Music did not make the playlist'));
   return id;
 }
 

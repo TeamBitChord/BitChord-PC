@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { applyLanguage } from '@/i18n';
 import { buildAudioPipeline, calculateStageActivation, formatChannels, formatSampleRate, type AudioPipelineInput } from './audioPipeline';
+
+// These assertions describe the English source pipeline model.
+applyLanguage('en');
 
 const baseRuntime = {
   webAudioActive: true,

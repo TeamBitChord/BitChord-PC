@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import { create } from 'zustand';
 import { proxied } from '@/addons/media';
 import { addonStreamFor, isAddonKey, streamForKey, type ResolvedAddonStream } from '@/addons/resolve';
@@ -182,14 +183,14 @@ export async function removeDownloadsByIds(videoIds: string[], toastMessage?: st
 }
 
 export async function removeDownloadedTrack(videoId: string): Promise<void> {
-  await removeDownloadsByIds([videoId], 'Removed download');
+  await removeDownloadsByIds([videoId], t('Removed download'));
 }
 
 /** Removes all downloaded files belonging to an album without per-track toast spam. */
 export async function removeAlbumDownloads(albumTitle: string, tracks: Track[]): Promise<void> {
   await removeDownloadsByIds(
     tracks.map((t) => t.videoId),
-    `Removed downloads for “${albumTitle}”`,
+    t('Removed downloads for “{0}”', { 0: albumTitle }),
   );
 }
 
@@ -619,7 +620,7 @@ export async function downloadTrack(track: Track, options?: DownloadTrackOptions
   const silent = Boolean(options?.silent);
   if (options?.signal?.aborted) return false;
   if (id in useDownloads.getState().active) {
-    if (!silent) toast('Already downloading');
+    if (!silent) toast(t('Already downloading'));
     return false;
   }
   const abort = new AbortController();
@@ -719,8 +720,8 @@ export async function downloadTrack(track: Track, options?: DownloadTrackOptions
     }
     const reason = error instanceof Error ? error.message : String(error);
     trackLog.e(`download failed: ${reason}`, id);
-    setFailure(id, reason.includes('does not allow downloads') ? reason : 'Download failed');
-    if (!silent) toast(reason.includes('does not allow downloads') ? reason : 'Couldn’t download this song');
+    setFailure(id, reason.includes('does not allow downloads') ? reason : t('Download failed'));
+    if (!silent) toast(reason.includes('does not allow downloads') ? reason : t('Couldn’t download this song'));
     return false;
   } finally {
     options?.signal?.removeEventListener('abort', onParentAbort);
@@ -752,7 +753,7 @@ export async function downloadAlbum(albumId: string, albumTitle: string, tracks:
   const downloadedNow = useDownloads.getState().downloaded;
   const pending = unique.filter((t) => !(t.videoId in downloadedNow));
   if (!pending.length) {
-    toast(`“${albumTitle}” is already downloaded`);
+    toast(t('“{0}” is already downloaded', { 0: albumTitle }));
     return;
   }
 
@@ -803,12 +804,12 @@ export async function downloadAlbum(albumId: string, albumTitle: string, tracks:
   }
 
   if (batchAbort.signal.aborted) {
-    toast(`Cancelled download for “${albumTitle}”`);
+    toast(t('Cancelled download for “{0}”', { 0: albumTitle }));
     return;
   }
   if (failed === 0) {
-    toast(`Downloaded “${albumTitle}”`);
+    toast(t('Downloaded “{0}”', { 0: albumTitle }));
     return;
   }
-  toast(`Downloaded ${completed} of ${pending.length} songs from “${albumTitle}”`);
+  toast(t('Downloaded {0} of {1} songs from “{2}”', { 0: completed, 1: pending.length, 2: albumTitle }));
 }

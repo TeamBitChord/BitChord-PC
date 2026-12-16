@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import { useQuery } from '@tanstack/react-query';
 import { Copy, Loader2 } from 'lucide-react';
 import { useEffect } from 'react';
@@ -71,25 +72,25 @@ function SongInfoCard({ track }: { track: Track }) {
   const loading = canFetchRemote && query.isPending;
 
   const standardRows: [string, string | null][] = [
-    ['Album', info?.album ?? track.album?.name ?? null],
-    ['Release date', info?.releaseDate ?? info?.releaseYear ?? null],
-    ['Views', info?.views ? compactCount(info.views) : null],
-    ['Likes', info?.likes ?? null],
-    ['Comments', info?.comments ?? null],
+    [t('Album'), info?.album ?? track.album?.name ?? null],
+    [t('Release date'), info?.releaseDate ?? info?.releaseYear ?? null],
+    [t('Views'), info?.views ? compactCount(info.views) : null],
+    [t('Likes'), info?.likes ?? null],
+    [t('Comments'), info?.comments ?? null],
   ];
 
   const extraRows: [string, string | null, boolean?][] = [
     [
-      'Duration',
+      t('Duration'),
       track.durationSec || playing?.durationSec ? formatDuration(track.durationSec ?? playing!.durationSec) : null,
     ],
-    ['Explicit', track.explicit ? 'Yes' : null],
-    ['Plays', track.plays],
-    [isAddonSource ? 'Source ID' : 'Video ID', track.videoId, true],
-    ['Playing ID', playing && playing.videoId !== track.videoId ? playing.videoId : null, true],
-    ['Stream', playing ? describeStream(playing) : null],
-    ['Format', playing?.format ?? null],
-    ['Loudness', playing?.loudnessDb != null ? `${playing.loudnessDb.toFixed(1)} dB` : null],
+    [t('Explicit'), track.explicit ? t('Yes') : null],
+    [t('Plays'), track.plays],
+    [isAddonSource ? t('Source ID') : t('Video ID'), track.videoId, true],
+    [t('Playing ID'), playing && playing.videoId !== track.videoId ? playing.videoId : null, true],
+    [t('Stream'), playing ? describeStream(playing) : null],
+    [t('Format'), playing?.format ?? null],
+    [t('Loudness'), playing?.loudnessDb != null ? `${playing.loudnessDb.toFixed(1)} dB` : null],
   ];
 
   return (
@@ -100,9 +101,7 @@ function SongInfoCard({ track }: { track: Track }) {
       aria-labelledby="song-info-title"
     >
       <div className="px-5 pt-4 pb-3.5 text-center">
-        <h2 id="song-info-title" className="text-[17px] leading-[22px] font-bold tracking-[-0.01em]">
-          Song Info
-        </h2>
+        <h2 id="song-info-title" className="text-[17px] leading-[22px] font-bold tracking-[-0.01em]">{t('Song Info')}</h2>
         <p className="mt-1 line-clamp-2 text-[13px] leading-[17px] font-medium text-white/95">{track.title}</p>
         {artists && <p className="truncate text-[13px] leading-[17px] text-white/60">{artists}</p>}
       </div>
@@ -115,9 +114,9 @@ function SongInfoCard({ track }: { track: Track }) {
               {value ? (
                 <span className="text-white">{value}</span>
               ) : loading ? (
-                <Loader2 size={14} className="ml-auto inline-block align-[-2px] animate-spin text-white/50" aria-label={`Loading ${label}`} />
+                <Loader2 size={14} className="ml-auto inline-block align-[-2px] animate-spin text-white/50" aria-label={t('Loading {0}', { 0: label })} />
               ) : (
-                <span className="text-white/45">Unavailable</span>
+                <span className="text-white/45">{t('Unavailable')}</span>
               )}
             </dd>
           </div>
@@ -133,8 +132,8 @@ function SongInfoCard({ track }: { track: Track }) {
                   <span className="inline-flex max-w-full items-center justify-end gap-1.5">
                     <button
                       className="shrink-0 rounded-full p-1 text-white/55 transition-colors hover:bg-white/12 hover:text-white"
-                      aria-label={`Copy ${label}`}
-                      onClick={() => void copyText(value!, `${label} copied`)}
+                      aria-label={t('Copy {0}', { 0: label })}
+                      onClick={() => void copyText(value!, t('{0} copied', { 0: label }))}
                     >
                       <Copy size={13} />
                     </button>
@@ -157,7 +156,7 @@ function SongInfoCard({ track }: { track: Track }) {
         ))}
 
         {info?.failed && (
-          <p className="pt-1 pb-2 text-[12px] leading-[16px] text-red">Couldn’t load full song info.</p>
+          <p className="pt-1 pb-2 text-[12px] leading-[16px] text-red">{t('Couldn’t load full song info.')}</p>
         )}
       </dl>
 
@@ -166,18 +165,14 @@ function SongInfoCard({ track }: { track: Track }) {
           <button
             className="w-full rounded-[18px] py-2 text-[15px] font-medium text-white/90 hover:bg-white/10"
             onClick={() => void query.refetch()}
-          >
-            Retry
-          </button>
+          >{t('Retry')}</button>
         </div>
       )}
       <div className="border-t border-white/12 p-2">
         <button
           className="w-full rounded-[18px] py-2.5 text-[15px] font-semibold text-white hover:bg-white/10"
           onClick={close}
-        >
-          Done
-        </button>
+        >{t('Done')}</button>
       </div>
     </div>
   );

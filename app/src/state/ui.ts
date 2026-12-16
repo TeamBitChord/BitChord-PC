@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { applyLanguage, getLanguage, type Language } from '@/i18n';
 
 export type SidePanel = 'up-next' | 'lyrics' | null;
 export type FullScreenPanel = 'lyrics' | 'queue' | null;
@@ -32,6 +33,9 @@ interface UiState {
   /** Appearance: follows the OS ('system'), or forced 'light' / 'dark'. */
   theme: ThemePreference;
   setTheme: (theme: ThemePreference) => void;
+  /** Interface language; changing it re-renders the whole tree through main.tsx. */
+  language: Language;
+  setLanguage: (language: Language) => void;
   /** Open modals that push the underlying surface back. */
   modalDepth: number;
   pushModalDepth: () => void;
@@ -129,6 +133,16 @@ export const useUi = create<UiState>()((set) => ({
     localStorage.setItem(THEME_KEY, theme);
     applyTheme(theme, true);
     set({ theme });
+  },
+  language: getLanguage(),
+  setLanguage: (language) => {
+    applyLanguage(language);
+    set({ language });
+    // Module-level option tables are built once at import time, so reload the
+    // page to rebuild them in the newly chosen language.
+    if (typeof window !== 'undefined' && typeof window.location?.reload === 'function') {
+      window.location.reload();
+    }
   },
   modalDepth: 0,
   pushModalDepth: () => set((s) => ({ modalDepth: s.modalDepth + 1 })),
