@@ -8,6 +8,7 @@ import { fetchManifestAudio } from '@/playback/manifestFile';
 import { trackLog } from '@/playback/trackLog';
 import { botguard } from '@/playback/youtube/botguard';
 import { getInnertube, getSignedInnertube } from '@/playback/youtube/innertube';
+import { mediaFetch } from '@/playback/youtube/mediaFetch';
 import { excludeClient, playerRequest, resolvePlayer, UnplayableError, usesWebPo, type PlayerClientName, type ResolvedPlayer } from '@/playback/youtube/resolver';
 
 /**
@@ -224,7 +225,7 @@ async function fetchSabrAudio(
         signal && init?.signal && typeof AbortSignal.any === 'function'
           ? AbortSignal.any([init.signal, signal])
           : (signal ?? init?.signal);
-      return fetch(input, { ...init, ...(merged ? { signal: merged } : {}) });
+      return mediaFetch(input, { ...init, ...(merged ? { signal: merged } : {}) });
     },
   });
 
@@ -367,7 +368,7 @@ export async function fetchTrackAudio(
     let response: Response;
     let fetchError: unknown = null;
     try {
-      response = await fetch(url, { signal, credentials: 'omit' });
+      response = await mediaFetch(url, { signal, credentials: 'omit' });
     } catch (error) {
       if (signal?.aborted) throw error;
       fetchError = error;
