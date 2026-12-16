@@ -4,6 +4,7 @@ import { buildSabrFormat, EnabledTrackTypes } from 'googlevideo/utils';
 import { ytAuthSnapshot } from '@/extension/useYtAuth';
 import { botguard } from '@/playback/youtube/botguard';
 import { getInnertube, getSignedInnertube } from '@/playback/youtube/innertube';
+import { mediaFetch } from '@/playback/youtube/mediaFetch';
 import { resolvePlayer, UnplayableError, usesWebPo, type PlayerClientName, type ResolvedPlayer } from '@/playback/youtube/resolver';
 
 /**
@@ -188,7 +189,7 @@ async function fetchSabrAudio(
       clientName: parseInt(Constants.CLIENT_NAME_IDS[sessionClient.clientName as keyof typeof Constants.CLIENT_NAME_IDS]),
       clientVersion: sessionClient.clientVersion,
     },
-    fetch: (input, init) => fetch(input, { ...init, ...(signal ? { signal } : {}) }),
+    fetch: (input, init) => mediaFetch(input, { ...init, ...(signal ? { signal } : {}) }),
   });
 
   const onAbort = () => sabr.abort();
@@ -279,7 +280,7 @@ export async function fetchTrackAudio(
     const { url } = source;
     const end = total ? Math.min(total, at + CHUNK_BYTES) - 1 : at + CHUNK_BYTES - 1;
     url.searchParams.set('range', `${at}-${end}`);
-    const response = await fetch(url, { signal, credentials: 'omit' });
+    const response = await mediaFetch(url, { signal, credentials: 'omit' });
     if (response.status === 403 && refusals < MAX_REFUSALS) {
       refusals++;
       const retried = await resolveDirectOrSabr(videoId, source.itag, premium, preferM4a, maxBitrate);
