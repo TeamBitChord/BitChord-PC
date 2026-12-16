@@ -1,7 +1,7 @@
 // First: the `browser` global the extension's lib code expects.
 import { chromeUserAgent, EXTENSION_ORIGIN, extensionStorage, setTabsHost } from './browserShim';
 
-import { app, BrowserWindow, ipcMain, net, protocol, session } from 'electron';
+import { app, BrowserWindow, ipcMain, net, protocol, screen, session } from 'electron';
 import { existsSync, statSync } from 'node:fs';
 import { join, normalize, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -17,6 +17,7 @@ import { attachTrayWindow, closeToTray, flushDesktopSettings, onSessionEnd, reso
 import { setUpThumbar, type ThumbarController } from './thumbar';
 import { ensureAppFolders } from './appPaths';
 import { deleteDownload, downloadExists, findAnimatedArt, handleLocalAudioRequest, handleLocalThumbRequest, listDownloads, readDownloadCover, readLyrics, revealDownload, saveAnimatedArt, saveDownload, saveLyrics } from './downloads';
+import { readWindowState, restoreWindow } from './windowState';
 import { configFlush, configGet, configSet } from './configStore';
 import { playbackFlush, playbackGet, playbackSaveNow, playbackSet } from './playbackStore';
 import { browserWindows, closeBrowserWindow, openBrowserWindow, openExternally, opensInApp } from './windows';
@@ -253,10 +254,14 @@ function serveBridge(): void {
 
 // ---- The window ------------------------------------------------------------------
 
+let windowStateController: ReturnType<typeof restoreWindow> | undefined;
+
 function createMainWindow(): void {
+  const saved = readWindowState(configGet().windowState, screen.getAllDisplays().map((d) => d.workArea));
   mainWindow = new BrowserWindow({
     width: 1280,
     height: 820,
+    ...saved.bounds,
     minWidth: 760,
     minHeight: 560,
     title: 'BitChord',
@@ -281,15 +286,12 @@ function createMainWindow(): void {
     },
   });
 
-  mainWindow.once('ready-to-show', () => mainWindow?.show());
+  windowStateController = restoreWindow(mainWindow, saved, (windowState) => configSet({ windowState }));
   thumbar?.attach(mainWindow);
   attachTrayWindow(mainWindow);
 
   // Tell the page when the window enters or leaves OS full screen, so the
   // full-screen player can show or hide its own toggle accordingly.
-  // The page needs both flags: a maximized window already fills the screen (so
-  // the in-app full-screen button is redundant there), while OS full screen is
-  // the state the button itself enters and exits.
   const broadcastWindowState = () => {
     if (!mainWindow || mainWindow.isDestroyed()) return;
     mainWindow.webContents.send('bitchord-desktop:window-state', {
@@ -323,6 +325,7 @@ function createMainWindow(): void {
   releaseMemoryWhileHidden(mainWindow);
 
   mainWindow.on('closed', () => {
+    windowStateController = undefined;
     mainWindow = null;
     discord.allPagesClosed();
     // Sign-in windows don't outlive the player (macOS keeps the app itself running).
@@ -444,7 +447,7 @@ app.whenReady().then(async () => {
   }));
   ipcMain.handle('bitchord-window:set-fullscreen', (event, on: unknown) => {
     if (!fromPage(event) || !mainWindow) return null;
-    mainWindow.setFullScreen(!!on);
+    windowStateController?.setFullScreen(!!on);
     return mainWindow.isFullScreen();
   });
 
@@ -510,6 +513,7 @@ app.on('window-all-closed', () => {
 });
 
 app.on('before-quit', () => {
+  windowStateController?.remember();
   disposeExclusiveSync();
   thumbar?.dispose();
   playbackFlush();

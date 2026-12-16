@@ -241,6 +241,25 @@ describe('useDesktopPlaybackSync', () => {
     container.remove();
   });
 
+  it('restores the expanded player with the saved song and remembers closing it', async () => {
+    authStatusMock = { state: 'checking' };
+    localPlaybackMock = async () => ({
+      accountId: 'anonymous', track: song, positionSec: 25, durationSec: 200, source: null, savedAt: 1000,
+    });
+    const spy = vi.spyOn(playerModule, 'prefetchRestoredTrack').mockResolvedValue();
+    localStorage.setItem('bitchord:expanded-player', '1');
+    try {
+      await act(async () => root.render(createElement(Harness, { tick: 1 })));
+      await vi.waitFor(() => expect(useUi.getState().fullScreen).toBe(true));
+      useUi.getState().setFullScreen(false);
+      expect(localStorage.getItem('bitchord:expanded-player')).toBeNull();
+    } finally {
+      spy.mockRestore();
+      localStorage.removeItem('bitchord:expanded-player');
+      useUi.setState({ fullScreen: false, fullScreenPhase: 'closed' });
+    }
+  });
+
   it('shows local cached track immediately before auth settles, then syncs phone track and caches it', async () => {
     authStatusMock = { state: 'checking' };
     localPlaybackMock = async () => ({
