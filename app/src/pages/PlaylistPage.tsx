@@ -1,4 +1,7 @@
-import { useCallback } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { usePlayer } from '@/state/player';
+import { PillLoader } from '@/components/PillLoader';
+import { collectPlaylist } from '@/data/music/collectPlaylist';
 import { useParams } from 'react-router';
 import { DetailHeader } from '@/components/music/DetailHeader';
 import { playList, shuffleList } from '@/components/music/play';
@@ -19,8 +22,20 @@ export default function PlaylistPage() {
   usePageTint(useArtworkColor(header?.thumbnail));
 
   const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = playlist;
+  const pending = useRef<AbortController | null>(null);
+  const [shuffling, setShuffling] = useState(false);
+  const [shuffleFailed, setShuffleFailed] = useState(false);
+  useEffect(() => {
+    setShuffleFailed(false);
+    setShuffling(false);
+    return () => {
+      pending.current?.abort();
+      pending.current = null;
+    };
+  }, [id]);
+
   const onNearEnd = useCallback(() => {
-    if (hasNextPage && !isFetchingNextPage && !isFetchNextPageError) void fetchNextPage();
+    if (!pending.current && hasNextPage && !isFetchingNextPage && !isFetchNextPageError) void fetchNextPage();
   }, [hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
 
   if (missing) return <NeedsExtension />;
@@ -29,14 +44,40 @@ export default function PlaylistPage() {
 
   const tracks = playlist.data.pages.flatMap((page) => page.tracks);
   const context = { source: { title: header.title, type: 'playlist' as const, id } };
+  async function shuffleAll() {
+    if (pending.current || !playlist.data) return;
+    const job = new AbortController();
+    pending.current = job;
+    const initial = usePlayer.getState();
+    const currentEntry = initial.queue[initial.index]?.entryId;
+    setShuffleFailed(false);
+    setShuffling(true);
+    try {
+      const all = await collectPlaylist(playlist.data.pages, async () => {
+        const result = await fetchNextPage({ cancelRefetch: false, throwOnError: true });
+        return result.data?.pages;
+      }, job.signal);
+      const player = usePlayer.getState();
+      if (!job.signal.aborted && currentEntry === player.queue[player.index]?.entryId) shuffleList(all, context);
+    } catch {
+      if (!job.signal.aborted) setShuffleFailed(true);
+    } finally {
+      if (pending.current === job) {
+        pending.current = null;
+        setShuffling(false);
+      }
+    }
+  }
+
   return (
     <>
       <DetailHeader
         info={header}
         source={context.source}
-        canPlay={tracks.length > 0}
+        canPlay={!shuffling && tracks.length > 0}
         onPlay={() => playList(tracks, 0, context)}
-        onShuffle={() => shuffleList(tracks, context)}
+        extra={shuffling ? <PillLoader /> : shuffleFailed ? <LoadMoreError onRetry={shuffleAll} /> : null}
+        onShuffle={shuffleAll}
       />
       <TrackList tracks={tracks} variant="playlist" onNearEnd={onNearEnd} source={context.source} />
       {isFetchingNextPage && <div className="flex justify-center py-5 type-callout text-secondary">Loading more songs…</div>}
