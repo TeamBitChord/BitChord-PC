@@ -16,8 +16,6 @@ export interface DesktopSettings {
   bitPerfectAudio?: boolean;
   /** Specific WASAPI endpoint id, or null for automatic external output selection. */
   bitPerfectDeviceId?: string | null;
-  /** When auto-selecting, only engage exclusive mode if an external DAC / speaker / headphone is active. */
-  bitPerfectAutoExternalOnly?: boolean;
 }
 
 /** Bit-Perfect is Windows-only (WASAPI Exclusive). */
@@ -399,45 +397,6 @@ export function useExclusiveDevices(enabled = true) {
     queryFn: () => desktop!.exclusiveAudio!.listDevices(),
     enabled: Boolean(desktop?.exclusiveAudio) && enabled,
     refetchInterval: 4000,
-  });
-}
-
-/** True when Bit-Perfect is enabled and at least one eligible external DAC/output is active or selected, bypassing OS mixing/Crossfade/Automix. */
-export function isBitPerfectBypassActive({
-  bitPerfectAudio,
-  supported,
-  exclusiveActive,
-  deviceId,
-  devices,
-}: {
-  bitPerfectAudio: boolean;
-  supported: boolean;
-  exclusiveActive: boolean;
-  deviceId: string | null | undefined;
-  devices: readonly ExclusiveOutputDevice[];
-}): boolean {
-  if (!bitPerfectAudio || !supported) return false;
-  if (exclusiveActive) return true;
-  const eligible = devices.filter(isBitPerfectEligibleDevice);
-  return deviceId ? eligible.some((d) => d.id === deviceId) : eligible.length > 0;
-}
-
-export function useBitPerfectBypass(exclusiveActive: boolean): boolean {
-  const settings = useDesktopSettings();
-  const capabilities = useExclusiveCapabilities();
-  const exclusiveSupported = useExclusiveSupported();
-  const supported = Boolean(
-    desktop?.exclusiveAudio &&
-      (capabilities.data?.backend ?? 'none') !== 'none' &&
-      exclusiveSupported.data,
-  );
-  const devices = useExclusiveDevices(supported && Boolean(settings.data?.bitPerfectAudio));
-  return isBitPerfectBypassActive({
-    bitPerfectAudio: Boolean(settings.data?.bitPerfectAudio),
-    supported,
-    exclusiveActive,
-    deviceId: settings.data?.bitPerfectDeviceId ?? null,
-    devices: devices.data ?? [],
   });
 }
 
