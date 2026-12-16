@@ -1,7 +1,8 @@
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router';
-import { usePlayer } from '@/state/player';
+import { getPlayhead, usePlayer } from '@/state/player';
 import { useUi } from '@/state/ui';
+import { useShortcutsSheet } from './ShortcutsSheet';
 import { nextVolumeFromWheel } from './wheelVolume';
 
 /** Typing in a field shouldn't trigger the player. */
@@ -18,6 +19,13 @@ function closestMatch(target: EventTarget | null, selector: string): boolean {
 function inBlockingControl(target: EventTarget | null): boolean {
   return closestMatch(target, '[role="menu"], [role="alertdialog"]');
 }
+
+/** Seconds ← and → move the playhead, as YouTube Music's own web player steps. */
+export const SEEK_STEP = 10;
+
+/** Widgets that step with ← and → themselves, and dialogs over the app (the full-screen player aside). */
+const ARROW_WIDGETS =
+  '[role="menu"], [role="menubar"], [role="listbox"], [role="combobox"], [role="tablist"], [role="radiogroup"], [role="grid"], [role="tree"], [role="dialog"]:not([data-full-screen]), [role="alertdialog"]';
 
 function focusSearch(navigate: ReturnType<typeof useNavigate>) {
   const field = document.querySelector<HTMLInputElement>('input[type="search"]');
@@ -39,6 +47,9 @@ function focusSearch(navigate: ReturnType<typeof useNavigate>) {
  * - F: toggle full-screen player; ⌘/Ctrl+F or "/": focus search
  * - M: toggle mute
  * - L: toggle Lyrics panel (or Lyrics tab when full-screen)
+ * - Q: toggle Up Next panel (or Up Next tab when full-screen)
+ * - ← / →: back / forward 10 seconds; Shift+← / →: previous / next track
+ * - ?: the sheet listing all of them (ShortcutsSheet.tsx)
  * - ↑ / ↓ (and ⌘/Ctrl+↑/↓): volume up / down
  * - ⌘/Ctrl+→ / ←: next / previous track
  * - Esc: close full-screen player, else side panel
@@ -99,6 +110,31 @@ export function useKeyboardShortcuts() {
           }
           return ui.toggleSidePanel('lyrics');
         }
+        if (key === 'q') {
+          if (closestMatch(event.target, '[role="menu"], [role="dialog"]:not([data-full-screen]), [role="alertdialog"]')) return;
+          const ui = useUi.getState();
+          event.preventDefault();
+          if (ui.fullScreen) {
+            return ui.setFullScreenPanel(ui.fullScreenPanel === 'queue' ? null : 'queue');
+          }
+          return ui.toggleSidePanel('up-next');
+        }
+      }
+
+      if (event.key === '?' && !command) {
+        if (closestMatch(event.target, '[role="menu"], [role="dialog"]:not([data-full-screen]), [role="alertdialog"]')) return;
+        event.preventDefault();
+        return useShortcutsSheet.getState().toggle();
+      }
+
+      if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && !command) {
+        // A slider keeps its own plain arrows; Shift+arrows still skip while one has focus.
+        if (closestMatch(event.target, ARROW_WIDGETS) || (!event.shiftKey && closestMatch(event.target, '[role="slider"]'))) return;
+        event.preventDefault();
+        const forward = event.key === 'ArrowRight';
+        if (event.shiftKey) return forward ? player.next() : player.previous();
+        // seek clamps to the song's ends itself.
+        return player.seek((getPlayhead()?.sec ?? 0) + (forward ? SEEK_STEP : -SEEK_STEP));
       }
 
       if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') && !event.shiftKey) {
