@@ -68,7 +68,7 @@ export default function SpotifyPlaylistPage() {
         canPlay={playable.length > 0}
         onPlay={() => playList(playable, 0, context)}
         onShuffle={() => shuffleList(playable, context)}
-        extra={<ImportButton title={info.data.name} videoIds={playable.map((t) => t.videoId)} ready={rows.matching === 0} />}
+        extra={<ImportButton title={info.data.name} videoIds={[...new Set(playable.map((t) => t.videoId))]} ready={rows.matching === 0} />}
         rightActions={
           <AlbumActions
             albumId={`spotify:${id}`}
