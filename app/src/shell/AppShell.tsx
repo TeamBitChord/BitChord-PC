@@ -8,6 +8,7 @@ import { startLivePresence } from '@/playback/livePresence';
 import { startScrobbling } from '@/playback/scrobbling';
 import { Outlet, useNavigate } from 'react-router';
 import { PrefetchLink } from '@/components/PrefetchLink';
+import { TrackContextMenuHost } from '@/components/music/TrackMenu';
 import { config } from '@/config';
 import { useExtension } from '@/extension/useExtension';
 import { isMobileBrowser } from '@/lib/platform';
@@ -180,6 +181,7 @@ export function AppShell() {
       <AudioPipelineDialog />
       <AutomixOverviewDialog />
       <SongInfoDialog />
+      <TrackContextMenuHost />
       {config.desktop && <SoftwareUpdateHost />}
       <Toaster />
     </div>
