@@ -1,13 +1,22 @@
 import { Check } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { placeMenu } from './menuPlacement';
 
 export type MenuPlacement = 'above-start' | 'above-end' | 'below-start' | 'below-end';
+
+/** How long typed letters keep adding to one type-ahead search, as a native menu's do. */
+const TYPE_AHEAD_MS = 600;
+
+/** A row's label for type-ahead. */
+const menuLabel = (item: HTMLElement) => (item.textContent || '').trim().toLowerCase();
 
 interface MenuProps {
   /** The element the menu opens from. */
   anchor: HTMLElement;
   placement?: MenuPlacement;
+  /** Opens at this point instead (a right-click), beside the row rather than over it; the anchor stays as it is. */
+  point?: { x: number; y: number };
   onClose: () => void;
   label: string;
   /** At least as wide as the anchor (a pop-up button's menu). */
@@ -26,16 +35,17 @@ function originFor(placement: MenuPlacement): string {
   return 'top right';
 }
 
-function anchorRadiusPx(anchor: HTMLElement, rect: DOMRect): number {
+function anchorRadiusPx(anchor: HTMLElement, rect: { width: number; height: number }): number {
   const raw = parseFloat(getComputedStyle(anchor).borderRadius) || 0;
   const maxR = Math.min(rect.width, rect.height) / 2;
   return Math.min(maxR, raw > 0 ? raw : 10);
 }
 
-/** Contextual glass menu that morphs from its trigger button's bounds. */
+/** Contextual glass menu that morphs from its trigger button's bounds, or grows from the pointer for a right-click. */
 export function Menu({
   anchor,
   placement = 'below-end',
+  point,
   onClose,
   label,
   matchWidth,
@@ -51,6 +61,8 @@ export function Menu({
 
   // Anchor the menu's corner directly onto the trigger button so the circle expands out of its exact spot.
   const [position] = useState<React.CSSProperties>(() => {
+    // A right-click's menu is placed once it can be measured, below.
+    if (point) return {};
     const rect = anchor.getBoundingClientRect();
     const pad = 8;
     const width = matchWidth ? { minWidth: rect.width } : {};
@@ -86,7 +98,7 @@ export function Menu({
       }
 
       const menuRect = el.getBoundingClientRect();
-      const anchorRect = anchor.getBoundingClientRect();
+      const anchorRect = point ? { width: 0, height: 0 } : anchor.getBoundingClientRect();
       const targetR = anchorRadiusPx(anchor, anchorRect);
 
       // Lock inner width so items don't wrap while collapsing.
@@ -127,6 +139,27 @@ export function Menu({
     [anchor, onClose],
   );
 
+  // A right-click's menu: measured once as it opens, then pinned by the corner it grows from, flipped to whichever
+  // side has room.
+  useLayoutEffect(() => {
+    const el = panel.current;
+    if (!el || !point) return;
+    const viewport = { width: window.innerWidth, height: window.innerHeight };
+    // Its own height, not one an earlier placing capped (React StrictMode mounts twice).
+    el.style.maxHeight = '';
+    const size = { width: el.offsetWidth, height: el.offsetHeight };
+    const place = placeMenu(anchor.getBoundingClientRect(), size, viewport, point);
+    const [x, y] = place.origin.split(' ');
+    Object.assign(el.style, {
+      left: x === 'left' ? `${place.left}px` : '',
+      right: x === 'right' ? `${viewport.width - place.left - size.width}px` : '',
+      top: y === 'top' ? `${place.top}px` : '',
+      bottom: y === 'bottom' ? `${viewport.height - place.top - Math.min(size.height, place.maxHeight)}px` : '',
+      maxHeight: `${place.maxHeight}px`,
+    });
+    if (content.current) content.current.style.transformOrigin = place.origin;
+  }, []);
+
   useLayoutEffect(() => {
     const el = panel.current;
     const inner = content.current;
@@ -135,8 +168,11 @@ export function Menu({
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const prevAnchorTransition = anchor.style.transition;
 
-    anchor.style.transition = 'none';
-    anchor.style.opacity = '0';
+    // The button turns into its menu; a right-clicked row stays put.
+    if (!point) {
+      anchor.style.transition = 'none';
+      anchor.style.opacity = '0';
+    }
 
     if (reducedMotion) {
       return () => {
@@ -155,7 +191,7 @@ export function Menu({
 
     const fullW = el.offsetWidth;
     const fullH = el.offsetHeight;
-    const anchorRect = anchor.getBoundingClientRect();
+    const anchorRect = point ? { width: 0, height: 0 } : anchor.getBoundingClientRect();
     const startR = anchorRadiusPx(anchor, anchorRect);
 
     if (inner) {
@@ -225,16 +261,40 @@ export function Menu({
 
   useEffect(() => {
     panel.current?.querySelector<HTMLElement>('[role^="menuitem"]')?.focus({ preventScroll: true });
+    let typed = '';
+    let typedAt = 0;
     const onKey = (event: KeyboardEvent) => {
+      const items = () => [...(panel.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]:not(:disabled)') ?? [])];
+      // A slider or text field inside the menu keeps Home, End and letters for itself.
+      const onRows =
+        event.target instanceof Element && panel.current?.contains(event.target) && !event.target.closest('input, [role="slider"]');
       if (event.key === 'Escape') {
         event.stopPropagation();
         requestClose(true);
       } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault();
-        const items = [...(panel.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]:not(:disabled)') ?? [])];
-        const index = items.indexOf(document.activeElement as HTMLElement);
+        const all = items();
+        const index = all.indexOf(document.activeElement as HTMLElement);
         const next = event.key === 'ArrowDown' ? index + 1 : index - 1;
-        items[(next + items.length) % items.length]?.focus();
+        all[(next + all.length) % all.length]?.focus();
+      } else if (onRows && (event.key === 'Home' || event.key === 'End')) {
+        event.preventDefault();
+        const all = items();
+        all[event.key === 'Home' ? 0 : all.length - 1]?.focus();
+      } else if (onRows && event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        // Type-ahead: letters typed in quick succession go to the first row whose label starts with them.
+        typed = event.timeStamp - typedAt < TYPE_AHEAD_MS ? typed + event.key.toLowerCase() : event.key.toLowerCase();
+        typedAt = event.timeStamp;
+        if (typed.trim() === '') return;
+        event.preventDefault();
+        const all = items();
+        const from = all.indexOf(document.activeElement as HTMLElement);
+        // One letter again and again steps through the rows starting with it, as a native menu does.
+        const step = [...typed].every((c) => c === typed[0]) ? 1 : 0;
+        const search = step ? typed.charAt(0) : typed;
+        const start = Math.max(0, from + step);
+        const order = [...all.slice(start), ...all.slice(0, start)];
+        order.find((item) => menuLabel(item).startsWith(search))?.focus();
       }
     };
     const onPointerDown = (event: PointerEvent) => {
@@ -261,6 +321,7 @@ export function Menu({
       <div
         className={`fixed inset-0 z-[calc(var(--z-contextual-menus)-1)] ${closing ? 'pointer-events-none' : ''}`}
         onPointerDown={() => requestClose()}
+        onContextMenu={(event) => (event.preventDefault(), requestClose())}
         aria-hidden="true"
       />
       <div
@@ -269,6 +330,7 @@ export function Menu({
         style={position}
         role="menu"
         aria-label={label}
+        onContextMenu={(event) => event.preventDefault()}
       >
         <div ref={content} style={{ transformOrigin: originFor(placement) }}>
           {children}
