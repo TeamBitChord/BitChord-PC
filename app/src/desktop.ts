@@ -89,6 +89,8 @@ export interface ExclusiveStartResult {
   error: string;
   fallbackReason?: string;
   state: ExclusiveAudioState;
+  /** Set when [ok]: stop(session) stops this session and no later one. */
+  session?: number;
 }
 
 export interface SavedPlayback {
@@ -244,7 +246,6 @@ interface DesktopApi {
     listDevices(): Promise<ExclusiveOutputDevice[]>;
     state(): Promise<ExclusiveAudioState | null>;
     start(options: {
-      path?: string;
       url?: string;
       bytes?: Uint8Array;
       deviceId?: string | null;
@@ -255,7 +256,7 @@ interface DesktopApi {
     pause(): Promise<void>;
     resume(): Promise<void>;
     seek(sec: number): Promise<void>;
-    stop(): Promise<void>;
+    stop(session?: number): Promise<void>;
     onStateChange(callback: (state: ExclusiveAudioState) => void): () => void;
   };
   /** Automix's and Karaoke's models, fetched on first use (desktop/src/models.ts). */
