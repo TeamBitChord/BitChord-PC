@@ -49,16 +49,6 @@ export interface ConnectError {
   message?: string;
 }
 
-export interface Ping {
-  t: 'ping';
-  at: number;
-}
-
-export interface Pong {
-  t: 'pong';
-  at: number;
-}
-
 /** A track either side can play; `id` is a YouTube video id when the desktop is to play it. */
 export interface ConnectTrack {
   id: string;
@@ -193,12 +183,9 @@ export interface LyricsAnswer {
   lines?: WireLyricLine[];
 }
 
-export type HandshakeMessage = Hello | PairOffer | ConnectError;
 export type SessionMessage =
   | Ready
   | ConnectError
-  | Ping
-  | Pong
   | State
   | Queue
   | Load
