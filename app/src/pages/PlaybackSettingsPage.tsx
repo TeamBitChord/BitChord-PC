@@ -5,7 +5,6 @@ import { Select } from '@/components/Select';
 import { config } from '@/config';
 import {
   BIT_PERFECT_HIDDEN,
-  isBitPerfectBypassActive,
   isBitPerfectEligibleDevice,
   isBluetoothOutputDevice,
   useDesktopSettings,
@@ -104,13 +103,8 @@ export default function PlaybackSettingsPage() {
     return 'Standby — engages automatically on Lossless, Addon, or local audio tracks';
   }, [caps, deviceId, devices.data, exclusiveOn, exclusiveState]);
 
-  const mixerBypassed = isBitPerfectBypassActive({
-    bitPerfectAudio: exclusiveOn,
-    supported: Boolean(supportsPlatformAudio && exclusiveSupported.data),
-    exclusiveActive: Boolean(exclusiveState?.active),
-    deviceId,
-    devices: devices.data ?? [],
-  });
+  // As the player decides it: a lossy track still crossfades with a DAC plugged in.
+  const mixerBypassed = Boolean(exclusiveState?.active);
 
   // In a Listen Together party every track change is a straight cut (state/player.ts, syncPartyMixing).
   const inParty = useParty((state) => !!state.code);
@@ -293,8 +287,8 @@ export default function PlaybackSettingsPage() {
             </section>
             <p className={settingsUi.footer}>
               Experimental Windows feature. While WASAPI Exclusive is active, BitChord locks the chosen DAC at the track’s sample rate and
-              bypasses app digital volume, Crossfade, and Automix DSP. Other Windows apps cannot play to that exclusive endpoint until
-              playback pauses or switches back.
+              bypasses app digital volume, Crossfade, and Automix DSP. Other Windows apps cannot play to that exclusive endpoint, even
+              while paused, until you stop playback or turn Bit-Perfect off.
             </p>
           </div>
         )}
