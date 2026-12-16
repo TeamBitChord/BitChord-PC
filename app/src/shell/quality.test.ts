@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { qualityOf } from './quality';
+import { qualityLabel, qualityOf } from './quality';
 
 const stream = (codec: string, extra: Partial<{ bitDepth: number; sampleRateHz: number; bitrateKbps: number }> = {}) => ({
   codec,
@@ -29,5 +29,27 @@ describe('qualityOf (the phone badge)', () => {
   it('detects Dolby Atmos codecs directly', () => {
     expect(qualityOf(stream('eac3-joc', { bitrateKbps: 768 }), false)).toBe('dolby');
     expect(qualityOf(stream('Dolby Atmos'), false)).toBe('dolby');
+  });
+});
+
+describe('qualityLabel (what the badge says)', () => {
+  it('names the codec the decoder reported, never a fixed word', () => {
+    expect(qualityLabel('lossless', 'FLAC')).toBe('FLAC');
+    expect(qualityLabel('lossless', 'ALAC')).toBe('ALAC');
+    expect(qualityLabel(null, 'AAC')).toBe('AAC');
+    expect(qualityLabel(null, 'MP3')).toBe('MP3');
+  });
+
+  it('keeps the tier names where the tier is the point', () => {
+    expect(qualityLabel('hi-res', 'FLAC')).toBe('Hi-Res');
+    expect(qualityLabel('dolby', 'EC3-JOC')).toBe('Dolby Atmos');
+    expect(qualityLabel('upgrading', 'Opus')).toBe('Upgrading quality');
+    expect(qualityLabel('high', 'MP3')).toBe('MP3');
+  });
+
+  it('falls back to the tier only when no codec was named', () => {
+    expect(qualityLabel('lossless', null)).toBe('Lossless');
+    expect(qualityLabel('high', undefined)).toBe('High quality');
+    expect(qualityLabel(null, null)).toBeNull();
   });
 });

@@ -4,7 +4,7 @@ import { useUpgrades } from '@/addons/upgrade';
 import { getCachedExclusiveCapabilities, useDesktopSettings, useExclusiveCapabilities } from '@/desktop';
 import { usePlayer } from '@/state/player';
 import { useUi } from '@/state/ui';
-import { qualityOf } from './quality';
+import { qualityLabel, qualityOf } from './quality';
 
 /** The phone's lossless wave (ic_lossless.xml, traced from Apple Music's glyph), at its own 15×8 size. */
 const WAVE =
@@ -249,14 +249,6 @@ const shine: CSSProperties = {
   color: 'transparent',
 };
 
-const LABELS = {
-  upgrading: 'Upgrading quality',
-  dolby: 'Dolby Atmos',
-  'hi-res': 'Hi-Res Lossless',
-  lossless: 'Lossless',
-  high: 'High quality',
-} as const;
-
 /**
  * The quality badge: full label under the full-screen seek bar, or a compact
  * icon indicator inside the miniplayer (`compact`).
@@ -271,7 +263,10 @@ export function QualityBadge({ className = '', compact = false }: { className?: 
   const exclusiveCaps = useExclusiveCapabilities();
   const bitPerfectPreferred = Boolean(desktopSettings.data?.bitPerfectAudio) && (exclusiveCaps.data?.supported ?? true);
   const upgrading = useUpgrades((s) => !!videoId && s.upgrading.includes(videoId));
-  const quality = mixing ? null : qualityOf(stream, upgrading);
+  // Not hidden while an Automix blend runs: the line under the seek bar names
+  // the stream *and* the blend now ("FLAC · Mixing"), and the phone keeps the
+  // quality badge up through one too.
+  const quality = qualityOf(stream, upgrading);
   const upgradingToBitPerfect = !bitPerfect && quality === 'upgrading' && bitPerfectPreferred;
 
   const [animateBitPerfectEntry, setAnimateBitPerfectEntry] = useState(() => {
@@ -296,10 +291,14 @@ export function QualityBadge({ className = '', compact = false }: { className?: 
     }
   }, [bitPerfect, videoId]);
 
-  if (!quality && !bitPerfect) return null;
+  const label = bitPerfect
+    ? 'Bit-Perfect'
+    : upgradingToBitPerfect
+      ? 'Upgrading To Bit-Perfect'
+      : qualityLabel(quality, stream?.codec);
+  if (!label) return null;
   const confirmed = bitPerfect || quality === 'dolby' || quality === 'hi-res' || quality === 'lossless';
   const upgradingWave = !bitPerfect && quality === 'upgrading';
-  const label = bitPerfect ? 'Bit-Perfect' : upgradingToBitPerfect ? 'Upgrading To Bit-Perfect' : LABELS[quality!];
 
   const iconClass = compact
     ? confirmed || upgradingWave
@@ -319,7 +318,9 @@ export function QualityBadge({ className = '', compact = false }: { className?: 
       />
     ) : quality === 'dolby' ? (
       <DolbyMark className={`animate-enter motion-reduce:animate-none ${iconClass}`} />
-    ) : quality === 'high' ? (
+    ) : quality === 'high' || quality === null ? (
+      // Lossy, whatever its rate: the headphones say "good stream", never the
+      // lossless wave.
       <Headphones size={12} strokeWidth={2.4} className={`animate-enter motion-reduce:animate-none ${iconClass}`} aria-hidden="true" />
     ) : (
       <LosslessWave className={iconClass} animated={upgradingWave} trackKey={videoId} />
