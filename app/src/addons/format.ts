@@ -1,3 +1,4 @@
+import { tr } from '@/i18n';
 import type { AddonStream } from './models';
 
 /**
@@ -27,7 +28,7 @@ export function summary(f: StreamFormat): string {
     f.sampleRateHz ? `${(f.sampleRateHz / 1000).toFixed(1).replace(/\.0$/, '')} kHz` : null,
     f.kbps && isLossless(f) !== true ? `${f.kbps} kbps` : null,
   ].filter(Boolean);
-  return parts.length ? parts.join(' · ') : 'Unknown format';
+  return parts.length ? parts.join(' · ') : tr("Unknown format");
 }
 
 export type QualityTier = 'LOSSLESS' | 'HIGH' | 'LOW' | 'DOLBY';
@@ -92,7 +93,7 @@ export const statesNothingLossy = (f: StreamFormat) => isLossless(f) === null &&
  * next source is tried (ModuleSource.unplayable, with the desktop's codecs).
  */
 export function unplayable(f: StreamFormat): string | null {
-  if (isDolbyAtmos(f)) return 'this computer can’t decode Dolby Atmos';
-  if (f.codec === 'alac') return 'this computer can’t decode ALAC';
+  if (isDolbyAtmos(f)) return tr("this computer can’t decode Dolby Atmos");
+  if (f.codec === 'alac') return tr("this computer can’t decode ALAC");
   return null;
 }

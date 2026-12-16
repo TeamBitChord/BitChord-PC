@@ -5,6 +5,7 @@ import { DetailHeader } from '@/components/music/DetailHeader';
 import { playList, shuffleList } from '@/components/music/play';
 import { LoadError, LoadMoreError, NeedsExtension } from '@/components/music/States';
 import { TrackList } from '@/components/music/TrackList';
+import { tr } from '@/i18n';
 import { drainPlaylist, usePlaylist, useYouTubeReady } from '@/data/music/queries';
 import { useArtworkColor } from '@/lib/artworkColor';
 import { usePageTint } from '@/lib/usePageTint';
@@ -86,10 +87,10 @@ export default function PlaylistPage() {
         />
       ) : (
         <div className="mx-(--body-gutter) py-10 text-center type-body text-secondary">
-          No songs matching “{controls.searchQuery.trim()}”
+          {tr("No songs matching “")}{controls.searchQuery.trim()}”
         </div>
       )}
-      {isFetchingNextPage && <div className="flex justify-center py-5 type-callout text-secondary">Loading more songs…</div>}
+      {isFetchingNextPage && <div className="flex justify-center py-5 type-callout text-secondary">{tr("Loading more songs…")}</div>}
       {playlist.isFetchNextPageError && <LoadMoreError onRetry={() => void fetchNextPage()} />}
       <footer className={detailFooter}>
         <p>{header.meta}</p>

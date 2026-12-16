@@ -1,3 +1,4 @@
+import { localizedBrowseBody } from '@/data/music/labels';
 import type { Innertube, Types } from 'youtubei.js/web';
 import { getBridge } from '@/extension/bridge';
 import { ensureYtAuth, identityOf, noteMusicIdentity } from '@/extension/useYtAuth';
@@ -130,6 +131,7 @@ async function simpleRequestFetch(input: RequestInfo | URL, init?: RequestInit):
   if (body === undefined && request && method !== 'GET' && method !== 'HEAD') {
     body = await request.text();
   }
+  if (typeof body === 'string') body = localizedBrowseBody(url, body);
   if (body != null) headers.set('Content-Type', 'text/plain;charset=UTF-8');
 
   return fetch(url, {
@@ -165,6 +167,7 @@ async function signedFetch(input: RequestInfo | URL, init?: RequestInit): Promis
   if (body === undefined && request && method !== 'GET') body = await request.text();
   if (body != null && typeof body !== 'string') body = await new Response(body).text();
 
+  if (typeof body === 'string') body = localizedBrowseBody(url, body);
   const response = await bridge.call(
     'yt.fetch',
     { url: url.toString(), method, headers, ...(typeof body === 'string' && { body }), auth: true },

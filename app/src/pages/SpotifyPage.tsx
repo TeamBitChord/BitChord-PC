@@ -1,3 +1,4 @@
+import { tr } from '@/i18n';
 import { PageHeader } from '@/components/PageHeader';
 import { SquareLockup } from '@/components/music/Lockups';
 import { EmptyState, LoadError, NeedsExtension, stateStyles } from '@/components/music/States';
@@ -20,23 +21,23 @@ export default function SpotifyPage() {
   const connect = useSetSpotifyConnected();
   const retry = useRefreshSpotifyAuth();
 
-  if (extension.state === 'missing') return <NeedsExtension what="your Spotify playlists" />;
+  if (extension.state === 'missing') return <NeedsExtension what={tr("your Spotify playlists")} />;
   if (auth.state === 'checking') return <PlainSkeleton />;
   if (auth.state === 'unavailable') {
     return (
       <>
         <PageHeader title="Spotify" />
-        <EmptyState title="Update the extension" detail="This version of the BitChord extension doesn’t include Spotify yet." />
+        <EmptyState title={tr("Update the extension")} detail={tr("This version of the BitChord extension doesn’t include Spotify yet.")} />
       </>
     );
   }
   const state = auth.auth;
   if (!state.signedIn) {
     const [title, detail, action] = !state.browserSignedIn
-      ? ['Sign in to Spotify', 'BitChord uses the Spotify account this browser is signed in to, through the extension.', 'Sign In']
+      ? [tr("Sign in to Spotify"), tr("BitChord uses the Spotify account this browser is signed in to, through the extension."), tr("Sign In")]
       : !state.connected
-        ? ['Spotify is disconnected', 'You’re signed in to Spotify in this browser. Connect to see your playlists here.', 'Connect']
-        : ['Couldn’t read your Spotify account', state.problem ?? 'Spotify didn’t answer.', 'Try Again'];
+        ? [tr("Spotify is disconnected"), tr("You’re signed in to Spotify in this browser. Connect to see your playlists here."), tr("Connect")]
+        : [tr("Couldn’t read your Spotify account"), state.problem ?? tr("Spotify didn’t answer."), tr("Try Again")];
     return (
       <>
         <PageHeader title="Spotify" />
@@ -74,7 +75,7 @@ export default function SpotifyPage() {
   return (
     <>
       <PageHeader title="Spotify" />
-      {!items.length && <EmptyState title="No playlists yet" />}
+      {!items.length && <EmptyState title={tr("No playlists yet")} />}
       <ul className={seeAllGrid}>
         {items.map((item) => (
           <li key={item.id}>

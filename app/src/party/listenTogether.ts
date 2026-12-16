@@ -1,3 +1,4 @@
+import { tr } from '@/i18n';
 import { create } from 'zustand';
 import { config } from '@/config';
 import { ytAuthSnapshot } from '@/extension/useYtAuth';
@@ -45,7 +46,7 @@ const KICK_BLOCK_MS = 24 * 60 * 60 * 1000;
 const ACTIVITY_LIMIT = 100;
 /** Failed connects in a row before asking the server whether the membership still exists. */
 const CHECK_AFTER_FAILURES = 3;
-const UNREACHABLE = 'Couldn’t reach the party server.';
+const UNREACHABLE = tr("Couldn’t reach the party server.");
 
 export type Connection = 'offline' | 'connecting' | 'live';
 
@@ -157,7 +158,7 @@ async function sha256(value: string): Promise<string> {
 async function identity(): Promise<Omit<JoinRequest, 'maxMembers' | 'autoplayEnabled'>> {
   const auth = ytAuthSnapshot();
   const active = auth.signedIn ? auth.active : null;
-  if (!active) throw new PartyError('not_signed_in', 'Sign in to YouTube Music to listen together.');
+  if (!active) throw new PartyError('not_signed_in', tr("Sign in to YouTube Music to listen together."));
   const name = partySettings().nickname.trim() || active.name;
   return {
     userId: (await sha256(`${active.authUser}:${active.id}`)).slice(0, 32),
@@ -171,7 +172,7 @@ async function errorOf(response: Response): Promise<PartyError> {
   const body = (await response.json().catch(() => null)) as { error?: string; message?: string } | null;
   return new PartyError(
     body?.error || `http_${response.status}`,
-    body?.message || (response.status === 422 ? 'This account can’t be used to jam.' : `The party server said ${response.status}.`),
+    body?.message || (response.status === 422 ? tr("This account can’t be used to jam.") : tr("The party server said {0}.", response.status)),
     response.status,
   );
 }
@@ -231,7 +232,7 @@ export async function createParty(options: { maxMembers?: number; autoplayEnable
  */
 export async function joinParty(rawCode: string, serverUrl?: string | null): Promise<string> {
   const code = cleanCode(rawCode);
-  if (!code) throw new PartyError('bad_code', `A party code is ${CODE_LENGTH} letters or digits.`);
+  if (!code) throw new PartyError('bad_code', tr("A party code is {0} letters or digits.", CODE_LENGTH));
   refuseIfRecentlyKicked(code);
   const base = sanitizeServerUrl(serverUrl) ?? idleServer();
   const current = useParty.getState();
@@ -253,7 +254,7 @@ export async function joinParty(rawCode: string, serverUrl?: string | null): Pro
 
 export async function previewParty(rawCode: string, serverUrl?: string | null): Promise<PartyPreview> {
   const code = cleanCode(rawCode);
-  if (!code) throw new PartyError('bad_code', `A party code is ${CODE_LENGTH} letters or digits.`);
+  if (!code) throw new PartyError('bad_code', tr("A party code is {0} letters or digits.", CODE_LENGTH));
   refuseIfRecentlyKicked(code);
   const base = sanitizeServerUrl(serverUrl) ?? idleServer();
   try {
@@ -323,7 +324,7 @@ function recordKick(code: string): void {
 }
 
 function refuseIfRecentlyKicked(code: string): void {
-  if (recentKicks()[code]) throw new PartyError('kicked', 'You were removed from this party. You can rejoin tomorrow.');
+  if (recentKicks()[code]) throw new PartyError('kicked', tr("You were removed from this party. You can rejoin tomorrow."));
 }
 
 // ---- Controls (any member, unless the host has taken control) -------------------------------
@@ -461,7 +462,7 @@ async function checkMembership(): Promise<void> {
     if (response.status === 401 || response.status === 404) {
       const why = await errorOf(response);
       await leaveParty();
-      useParty.setState({ error: why.status === 404 ? 'That party has ended.' : why.message });
+      useParty.setState({ error: why.status === 404 ? tr("That party has ended.") : why.message });
     }
   } catch {
     // Unreachable: keep trying.
@@ -559,7 +560,7 @@ function onFrame(text: string): void {
     case 'bye': {
       if (frame.reason === 'kicked' && state.code) recordKick(state.code);
       const kicked = frame.reason === 'kicked';
-      void leaveParty().then(() => kicked && useParty.setState({ error: 'The host removed you from the party.' }));
+      void leaveParty().then(() => kicked && useParty.setState({ error: tr("The host removed you from the party.") }));
       break;
     }
   }

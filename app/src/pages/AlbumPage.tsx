@@ -1,3 +1,4 @@
+import { tr } from '@/i18n';
 import { useMemo } from 'react';
 import { useParams } from 'react-router';
 import { AlbumActions, useTrackListControls } from '@/components/music/AlbumActions';
@@ -87,7 +88,7 @@ export default function AlbumPage() {
         />
       ) : (
         <div className="mx-(--body-gutter) py-10 text-center type-body text-secondary">
-          No songs matching “{controls.searchQuery.trim()}”
+          {tr("No songs matching “")}{controls.searchQuery.trim()}”
         </div>
       )}
       <footer className={detailFooter}>

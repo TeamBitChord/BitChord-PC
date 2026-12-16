@@ -1,3 +1,4 @@
+import { tr } from '@/i18n';
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import { useUpgrades } from '@/addons/upgrade';
 import { getCachedExclusiveCapabilities } from '@/desktop';
@@ -294,7 +295,7 @@ export function QualityBadge({
   // Only the measured Lossless, Hi-Res Lossless and Dolby Atmos tiers get a badge (the phone's
   // LosslessOrStats); Bit-Perfect is the output mode's own state, not a stream tier. An
   // upgrade in flight is still announced: its wave draws itself while the addons are looked at.
-  const label = bitPerfect ? 'Bit-Perfect' : quality === 'upgrading' ? 'Upgrading quality' : qualityLabel(quality);
+  const label = bitPerfect ? 'Bit-Perfect' : quality === 'upgrading' ? tr("Upgrading quality") : qualityLabel(quality);
   if (!label) return null;
   const confirmed = bitPerfect || quality === 'dolby' || quality === 'hi-res' || quality === 'lossless';
   const upgradingWave = !bitPerfect && quality === 'upgrading';
@@ -326,8 +327,8 @@ export function QualityBadge({
   };
 
   const pipelineTitle = bitPerfect
-    ? `Bit-Perfect · ${getCachedExclusiveCapabilities().backendLabel}${exclusive?.deviceName ? ` (${exclusive.deviceName})` : ''} — Audio Pipeline`
-    : `${label} — Audio Pipeline`;
+    ? tr("Bit-Perfect · {0}{1} — Audio Pipeline", getCachedExclusiveCapabilities().backendLabel, exclusive?.deviceName ? ` (${exclusive.deviceName})` : '')
+    : tr("{0} — Audio Pipeline", label);
 
   if (compact) {
     return (

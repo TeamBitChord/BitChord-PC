@@ -1,4 +1,5 @@
-﻿import { useEffect, useRef, useState } from 'react';
+﻿import { tr } from '@/i18n';
+import { useEffect, useRef, useState } from 'react';
 import {
   BackwardIcon,
   ForwardIcon,
@@ -172,7 +173,7 @@ export function PlayerBar() {
             transition: 'transform 0.24s var(--spring-soft)',
           }}
           role="region"
-          aria-label="Player"
+          aria-label={tr("Player")}
           onPointerEnter={warmFullScreenAssets}
           onFocus={warmFullScreenAssets}
           onPointerDown={(e) => {
@@ -231,7 +232,7 @@ export function PlayerBar() {
         <div data-pill-transport className="mr-2 flex items-center justify-between">
           <button
             className={toggle}
-            aria-label="Shuffle"
+            aria-label={tr("Shuffle")}
             aria-pressed={shuffle}
             onClick={() => (setShufflePulse((n) => n + 1), toggleShuffle())}
           >
@@ -241,18 +242,18 @@ export function PlayerBar() {
             <button
               className={transport}
               disabled={!hasTrack}
-              aria-label="Previous"
+              aria-label={tr("Previous")}
               onClick={previous}
             >
               <BackwardIcon size={26} pulse={prevPulse} />
             </button>
-            <button className={transport} disabled={!hasTrack} aria-label={loading ? 'Loading' : playing ? 'Pause' : 'Play'} onClick={togglePlay}>
+            <button className={transport} disabled={!hasTrack} aria-label={loading ? tr("Loading") : playing ? tr("Pause") : tr("Play")} onClick={togglePlay}>
               {loading ? <PillLoader size={22} /> : <PlayPauseIcon playing={playing} size={28} />}
             </button>
             <button
               className={transport}
               disabled={!hasTrack || !hasNext}
-              aria-label="Next"
+              aria-label={tr("Next")}
               onClick={next}
             >
               <ForwardIcon size={26} pulse={nextPulse} />
@@ -260,7 +261,7 @@ export function PlayerBar() {
           </div>
           <button
             className={toggle}
-            aria-label={repeat === 'one' ? 'Repeat one' : repeat === 'all' ? 'Repeat all' : 'Repeat'}
+            aria-label={repeat === 'one' ? tr("Repeat one") : repeat === 'all' ? tr("Repeat all") : tr("Repeat")}
             aria-pressed={repeat !== 'off'}
             onClick={() => (setRepeatPulse((n) => n + 1), cycleRepeat())}
           >
@@ -297,12 +298,12 @@ export function PlayerBar() {
           <FavoriteButton videoId={videoId} className={fadingFavorite} />
           {track && <TrackMenu track={track} className={fading} placement="above-end" variant="now-playing" />}
           {/* Always here: the panel itself says whether this track has lyrics, and from where. */}
-          <button className={fading} aria-label="Lyrics" aria-pressed={sidePanel === 'lyrics'} onClick={() => toggleSidePanel('lyrics')}>
+          <button className={fading} aria-label={tr("Lyrics")} aria-pressed={sidePanel === 'lyrics'} onClick={() => toggleSidePanel('lyrics')}>
             {sidePanel === 'lyrics' ? <LyricsActiveIcon size={18} /> : <LyricsIcon size={18} />}
           </button>
           <button
             className={fading}
-            aria-label="Up Next"
+            aria-label={tr("Up Next")}
             aria-pressed={sidePanel === 'up-next'}
             onClick={() => toggleSidePanel('up-next')}
           >

@@ -156,6 +156,16 @@ describe('tray', () => {
     ).toBe('Paranoid Android — Radiohead • BitChord');
   });
 
+  it('uses the language from the renderer without translating track names', () => {
+    const state = normalizeTrayState({ language: 'es', hasTrack: true, title: 'Play' })!;
+    const items = buildTrayMenuTemplate(state, {
+      windowVisible: true, onAction: vi.fn(), onShow: vi.fn(), onHide: vi.fn(), onQuit: vi.fn(),
+    });
+    expect(items[0]?.label).toBe('Play');
+    expect(items.map((item) => item.label)).toContain('Reproducir');
+    expect(items.map((item) => item.label)).toContain('Salir de BitChord');
+  });
+
   it('builds fallback menu template cleanly', () => {
     const onAction = vi.fn();
     const template = buildTrayMenuTemplate(

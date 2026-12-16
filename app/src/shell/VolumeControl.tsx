@@ -1,3 +1,4 @@
+import { tr } from '@/i18n';
 import { useEffect, useRef, useState } from 'react';
 import { VolumeIcon } from '@/components/icons/Transport';
 import { usePlayer } from '@/state/player';
@@ -115,8 +116,8 @@ export function VolumeControl({ open, onOpen, className, iconSize = 20 }: Volume
           step={0.01}
           value={level}
           disabled={exclusiveActive}
-          title={exclusiveActive ? 'WASAPI Exclusive pass-through: adjust volume on your external DAC or speaker' : undefined}
-          aria-label="Volume"
+          title={exclusiveActive ? tr("WASAPI Exclusive pass-through: adjust volume on your external DAC or speaker") : undefined}
+          aria-label={tr("Volume")}
           tabIndex={open ? 0 : -1}
           onPointerDown={() => {
             if (!exclusiveActive) setDragging(true);
@@ -128,7 +129,7 @@ export function VolumeControl({ open, onOpen, className, iconSize = 20 }: Volume
       </div>
       <button
         className={className}
-        aria-label={muted ? 'Unmute' : 'Mute'}
+        aria-label={muted ? tr("Unmute") : tr("Mute")}
         aria-pressed={muted}
         onClick={toggleMute}
         onPointerEnter={onOpen}

@@ -1,3 +1,4 @@
+import { tr } from '@/i18n';
 import { useEffect, useRef } from 'react';
 import { Navigate, useParams } from 'react-router';
 import { PageHeader } from '@/components/PageHeader';
@@ -40,14 +41,14 @@ export default function LibraryPage() {
 
   if (!isLibrarySection(section)) return <Navigate to="/home" replace />;
   const title = LIBRARY_SECTIONS[section].title;
-  if (missing) return <NeedsExtension what="your library" />;
+  if (missing) return <NeedsExtension what={tr("your library")} />;
   if (auth.state === 'ready' && !signedIn) {
     return (
       <>
         <PageHeader title={title} />
         <EmptyState
-          title="Sign in to see your library"
-          detail="BitChord uses the YouTube Music account this browser is signed in to. Sign in on music.youtube.com, then come back."
+          title={tr("Sign in to see your library")}
+          detail={tr("BitChord uses the YouTube Music account this browser is signed in to. Sign in on music.youtube.com, then come back.")}
         />
       </>
     );
@@ -60,7 +61,7 @@ export default function LibraryPage() {
   return (
     <>
       <PageHeader title={title} />
-      {!grid.length && !tracks.length && <EmptyState title="Nothing here yet" />}
+      {!grid.length && !tracks.length && <EmptyState title={tr("Nothing here yet")} />}
       {grid.length > 0 && (
         <ul className={seeAllGrid} data-wide={grid.every((i) => i.wide) || undefined}>
           {grid.map((item, i) => (

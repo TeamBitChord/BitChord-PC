@@ -1,3 +1,4 @@
+import { tr } from '@/i18n';
 import { useEffect, useState } from 'react';
 import { Dialog, DialogButton } from '@/components/Dialog';
 import { desktop } from '@/desktop';
@@ -73,17 +74,17 @@ export function VersionNotesDialog({ version, onClose }: { version: string; onCl
       title={`BitChord ${version}`}
       description={
         state.loading
-          ? 'Looking up what changed in this version…'
+          ? tr("Looking up what changed in this version…")
           : state.notes?.notes
-            ? 'What’s new in this version.'
-            : 'No release notes found for this version.'
+            ? tr("What’s new in this version.")
+            : tr("No release notes found for this version.")
       }
       onClose={onClose}
       actions={
         <>
-          <DialogButton onClick={openRelease}>Open on GitHub</DialogButton>
+          <DialogButton onClick={openRelease}>{tr("Open on GitHub")}</DialogButton>
           <DialogButton tone="primary" autoFocus onClick={onClose}>
-            Done
+           {tr("Done")}
           </DialogButton>
         </>
       }

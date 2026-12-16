@@ -1,3 +1,4 @@
+import { translated as playbackLabel, isLanguage } from '@bitchord/shared/locales';
 import {
   app,
   BrowserWindow,
@@ -48,6 +49,7 @@ export type TrayPlaybackAction =
 export interface TrayPlaybackState {
   hasTrack: boolean;
   playing: boolean;
+  language?: import('@bitchord/shared/locales').Language;
   hasNext: boolean;
   shuffle: boolean;
   repeat: TrayRepeatMode;
@@ -177,6 +179,7 @@ export function normalizeTrayState(raw: unknown): TrayPlaybackState | null {
   return {
     hasTrack: Boolean(value.hasTrack),
     playing: Boolean(value.playing),
+    ...(isLanguage(value.language) && { language: value.language }),
     hasNext: Boolean(value.hasNext),
     shuffle: Boolean(value.shuffle),
     repeat,
@@ -195,6 +198,7 @@ export function sameTrayState(a: TrayPlaybackState, b: TrayPlaybackState): boole
   return (
     a.hasTrack === b.hasTrack &&
     a.playing === b.playing &&
+    a.language === b.language &&
     a.hasNext === b.hasNext &&
     a.shuffle === b.shuffle &&
     a.repeat === b.repeat &&
@@ -265,31 +269,31 @@ export function buildTrayMenuTemplate(
   }
 
   items.push(
-    { label: state.playing ? 'Pause' : 'Play', enabled: state.hasTrack, click: () => callbacks.onAction('togglePlay') },
-    { label: 'Previous', enabled: state.hasTrack, click: () => callbacks.onAction('previous') },
-    { label: 'Next', enabled: state.hasNext, click: () => callbacks.onAction('next') },
+    { label: state.playing ? playbackLabel(state.language, 'Pause') : playbackLabel(state.language, 'Play'), enabled: state.hasTrack, click: () => callbacks.onAction('togglePlay') },
+    { label: playbackLabel(state.language, 'Previous'), enabled: state.hasTrack, click: () => callbacks.onAction('previous') },
+    { label: playbackLabel(state.language, 'Next'), enabled: state.hasNext, click: () => callbacks.onAction('next') },
     { type: 'separator' },
-    { label: 'Shuffle', type: 'checkbox', checked: state.shuffle, click: () => callbacks.onAction('toggleShuffle') },
+    { label: playbackLabel(state.language, 'Shuffle'), type: 'checkbox', checked: state.shuffle, click: () => callbacks.onAction('toggleShuffle') },
     {
-      label: 'Repeat',
+      label: playbackLabel(state.language, 'Repeat'),
       submenu: [
-        { label: 'Off', type: 'radio', checked: state.repeat === 'off', click: () => callbacks.onAction('repeatOff') },
-        { label: 'Repeat All', type: 'radio', checked: state.repeat === 'all', click: () => callbacks.onAction('repeatAll') },
-        { label: 'Repeat One', type: 'radio', checked: state.repeat === 'one', click: () => callbacks.onAction('repeatOne') },
+        { label: playbackLabel(state.language, 'Off'), type: 'radio', checked: state.repeat === 'off', click: () => callbacks.onAction('repeatOff') },
+        { label: playbackLabel(state.language, 'Repeat All'), type: 'radio', checked: state.repeat === 'all', click: () => callbacks.onAction('repeatAll') },
+        { label: playbackLabel(state.language, 'Repeat One'), type: 'radio', checked: state.repeat === 'one', click: () => callbacks.onAction('repeatOne') },
       ],
     },
-    { label: state.muted ? 'Unmute' : 'Mute', type: 'checkbox', checked: state.muted, click: () => callbacks.onAction('toggleMute') },
+    { label: state.muted ? playbackLabel(state.language, 'Unmute') : playbackLabel(state.language, 'Mute'), type: 'checkbox', checked: state.muted, click: () => callbacks.onAction('toggleMute') },
     { type: 'separator' },
-    { label: 'Open BitChord', click: callbacks.onShow },
+    { label: playbackLabel(state.language, 'Open BitChord'), click: callbacks.onShow },
   );
 
   if (callbacks.windowVisible) {
-    items.push({ label: 'Minimize to Tray', click: callbacks.onHide });
+    items.push({ label: playbackLabel(state.language, 'Minimize to Tray'), click: callbacks.onHide });
   }
 
   items.push(
     { type: 'separator' },
-    { label: 'Quit BitChord', click: callbacks.onQuit },
+    { label: playbackLabel(state.language, 'Quit BitChord'), click: callbacks.onQuit },
   );
 
   return items;
@@ -599,8 +603,8 @@ export function closeToTray(window: BrowserWindow, event: Electron.Event): void 
     if (seen || process.platform !== 'win32' || !tray) return;
     tray.displayBalloon({
       iconType: 'info',
-      title: 'BitChord is still running',
-      content: 'Music keeps playing. Click the tray icon to bring BitChord back, or right-click it to quit.',
+      title: playbackLabel(playbackState.language, 'BitChord is still running'),
+      content: playbackLabel(playbackState.language, 'Music keeps playing. Click the tray icon to bring BitChord back, or right-click it to quit.'),
     });
     await settingsStore().set({ trayHintShown: true });
   })();

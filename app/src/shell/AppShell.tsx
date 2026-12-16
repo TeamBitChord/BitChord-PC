@@ -1,4 +1,5 @@
-﻿import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+﻿import { tr } from '@/i18n';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { resumeSession } from '@/party/listenTogether';
 import { startPartySync } from '@/party/partySync';
 import { startConnect } from '@/connect/session';
@@ -107,11 +108,11 @@ export function AppShell() {
   if (mobile) {
     banner = (
       <Banner
-        title="BitChord is better in the app."
-        detail="Phone browsers can’t run the BitChord extension. The Android app has everything."
+        title={tr("BitChord is better in the app.")}
+        detail={tr("Phone browsers can’t run the BitChord extension. The Android app has everything.")}
         action={
           <a className={bannerButtonClass} href={config.androidAppUrl} target="_blank" rel="noreferrer">
-            Get the App
+            {tr("Get the App")}
           </a>
         }
       />
@@ -119,11 +120,11 @@ export function AppShell() {
   } else if (extension.state === 'missing' && !bannerDismissed) {
     banner = (
       <Banner
-        title="Play YouTube Music with the BitChord extension."
-        detail="Playback, YouTube Music sign-in, Spotify and Discord need the extension. Addons and lyrics work without it."
+        title={tr("Play YouTube Music with the BitChord extension.")}
+        detail={tr("Playback, YouTube Music sign-in, Spotify and Discord need the extension. Addons and lyrics work without it.")}
         action={
           <PrefetchLink className={bannerButtonClass} to="/extension">
-            Get the Extension
+            {tr("Get the Extension")}
           </PrefetchLink>
         }
         onDismiss={dismissBanner}

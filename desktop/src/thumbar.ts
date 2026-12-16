@@ -1,3 +1,4 @@
+import { translated as playbackLabel, isLanguage } from '@bitchord/shared/locales';
 import { nativeImage, nativeTheme, type BrowserWindow, type NativeImage, type ThumbarButton } from 'electron';
 
 export type ThumbarAction = 'toggleShuffle' | 'previous' | 'togglePlay' | 'next' | 'cycleRepeat';
@@ -6,6 +7,7 @@ export type ThumbarRepeatMode = 'off' | 'all' | 'one';
 export interface ThumbarPlaybackState {
   hasTrack: boolean;
   playing: boolean;
+  language?: import('@bitchord/shared/locales').Language;
   hasNext: boolean;
   shuffle: boolean;
   repeat: ThumbarRepeatMode;
@@ -209,6 +211,7 @@ export function normalizeThumbarState(raw: unknown): ThumbarPlaybackState | null
   return {
     hasTrack: Boolean(value.hasTrack),
     playing: Boolean(value.playing),
+    ...(isLanguage(value.language) && { language: value.language }),
     hasNext: Boolean(value.hasNext),
     shuffle: Boolean(value.shuffle),
     repeat,
@@ -219,6 +222,7 @@ export function sameThumbarState(a: ThumbarPlaybackState, b: ThumbarPlaybackStat
   return (
     a.hasTrack === b.hasTrack &&
     a.playing === b.playing &&
+    a.language === b.language &&
     a.hasNext === b.hasNext &&
     a.shuffle === b.shuffle &&
     a.repeat === b.repeat
@@ -293,7 +297,7 @@ export function setUpThumbar(getWindow: () => BrowserWindow | null): ThumbarCont
   };
 
   const repeatTooltip = (mode: ThumbarRepeatMode) =>
-    mode === 'one' ? 'Repeat: One' : mode === 'all' ? 'Repeat: All' : 'Repeat: Off';
+    mode === 'one' ? playbackLabel(state.language, 'Repeat: One') : mode === 'all' ? playbackLabel(state.language, 'Repeat: All') : playbackLabel(state.language, 'Repeat: Off');
 
   const repeatGlyph = (mode: ThumbarRepeatMode): ThumbarGlyph =>
     mode === 'one' ? 'repeatOne' : mode === 'all' ? 'repeatAll' : 'repeatOff';
@@ -307,24 +311,24 @@ export function setUpThumbar(getWindow: () => BrowserWindow | null): ThumbarCont
     const icons = iconsForTheme();
     const buttons: ThumbarButton[] = [
       {
-        tooltip: state.shuffle ? 'Shuffle: On' : 'Shuffle: Off',
+        tooltip: state.shuffle ? playbackLabel(state.language, 'Shuffle: On') : playbackLabel(state.language, 'Shuffle: Off'),
         icon: state.shuffle ? icons.shuffleOn : icons.shuffleOff,
         click: () => sendAction('toggleShuffle'),
       },
       {
-        tooltip: 'Previous',
+        tooltip: playbackLabel(state.language, 'Previous'),
         icon: icons.previous,
         ...(state.hasTrack ? {} : { flags: ['disabled'] }),
         click: () => sendAction('previous'),
       },
       {
-        tooltip: state.playing ? 'Pause' : 'Play',
+        tooltip: state.playing ? playbackLabel(state.language, 'Pause') : playbackLabel(state.language, 'Play'),
         icon: state.playing ? icons.pause : icons.play,
         ...(state.hasTrack ? {} : { flags: ['disabled'] }),
         click: () => sendAction('togglePlay'),
       },
       {
-        tooltip: 'Next',
+        tooltip: playbackLabel(state.language, 'Next'),
         icon: icons.next,
         ...(state.hasNext ? {} : { flags: ['disabled'] }),
         click: () => sendAction('next'),
