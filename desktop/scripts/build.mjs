@@ -45,6 +45,7 @@ const common = {
     __BRIDGE_VERSION__: JSON.stringify(extensionPackage.version),
     // The extension's lib code, as its Chromium build compiles it.
     'import.meta.env.FIREFOX': 'false',
+    'import.meta.env.SAFARI': 'false',
     __DISCORD_PRESENCE__: 'true',
     __ADDON_AUTH_URL__: JSON.stringify(addonAuthUrl),
   },
