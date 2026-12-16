@@ -1012,6 +1012,61 @@ export function FullScreenPlayer() {
               <Transport />
             </div>
           </div>
+          <div data-fs-controls className="relative mt-2 flex w-full min-w-60 items-center justify-between self-center max-sm:z-3">
+            <button
+              className={`${chromeStyle} aria-pressed:text-primary`}
+              aria-label="Lyrics"
+              aria-pressed={showLyrics}
+              onClick={() => togglePanel('lyrics')}
+            >
+              {showLyrics ? <LyricsActiveIcon size={18} /> : <LyricsIcon size={18} />}
+            </button>
+            <div
+              className="group/actions flex items-center gap-1 [--volume-gap:36px]"
+              data-volume-open={volumeOpen || undefined}
+              // A moment's grace: the level sits a few pixels from the speaker, and the
+              // pointer crossing that gap (or overshooting the bar) shouldn't close it.
+              onPointerEnter={() => {
+                if (volumeHideTimer.current) {
+                  clearTimeout(volumeHideTimer.current);
+                  volumeHideTimer.current = null;
+                }
+              }}
+              onPointerLeave={() => {
+                if (volumeHideTimer.current) clearTimeout(volumeHideTimer.current);
+                volumeHideTimer.current = setTimeout(() => {
+                  volumeHideTimer.current = null;
+                  setVolumeOpen(false);
+                }, VOLUME_LEAVE_GRACE_MS);
+              }}
+              onBlur={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setVolumeOpen(false);
+              }}
+            >
+              <div className="relative">
+                <VolumeControl
+                  open={volumeOpen}
+                  onOpen={() => {
+                    if (volumeHideTimer.current) {
+                      clearTimeout(volumeHideTimer.current);
+                      volumeHideTimer.current = null;
+                    }
+                    setVolumeOpen(true);
+                  }}
+                  className={chromeStyle}
+                  iconSize={18}
+                />
+              </div>
+              <button
+                className={`${chromeStyle} aria-pressed:text-primary`}
+                aria-label="Up Next"
+                aria-pressed={showQueue}
+                onClick={() => togglePanel('queue')}
+              >
+                <UpNextIcon size={18} />
+              </button>
+            </div>
+          </div>
         </section>
 
         {!video && showLyrics && (
@@ -1046,65 +1101,6 @@ export function FullScreenPlayer() {
           <LyricsPanel variant="panel" darkSurface deferMs={0} paused={isClosing} noBlur={!blurReady || isClosing} />
         </aside>
       )}
-
-      <button
-        data-fs-corner
-        className={`${corner} bottom-5 left-5 aria-pressed:text-primary`}
-        aria-label="Lyrics"
-        aria-pressed={showLyrics}
-        onClick={() => togglePanel('lyrics')}
-      >
-        {showLyrics ? <LyricsActiveIcon size={18} /> : <LyricsIcon size={18} />}
-      </button>
-      {/* Volume on the left (slider opens to its left), Up Next on the right. */}
-      <div
-        data-fs-corner
-        className={`group/actions absolute bottom-5 z-3 flex items-center gap-1 [--volume-gap:36px] transition-[opacity,right] duration-300 ease-panel${hidden}${
-          videoLyricsOpen ? ' right-5 sm:right-[360px]' : ' right-5'
-        }`}
-        data-volume-open={volumeOpen || undefined}
-        // A moment's grace: the level sits a few pixels from the speaker, and the
-        // pointer crossing that gap (or overshooting the bar) shouldn't close it.
-        onPointerEnter={() => {
-          if (volumeHideTimer.current) {
-            clearTimeout(volumeHideTimer.current);
-            volumeHideTimer.current = null;
-          }
-        }}
-        onPointerLeave={() => {
-          if (volumeHideTimer.current) clearTimeout(volumeHideTimer.current);
-          volumeHideTimer.current = setTimeout(() => {
-            volumeHideTimer.current = null;
-            setVolumeOpen(false);
-          }, VOLUME_LEAVE_GRACE_MS);
-        }}
-        onBlur={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setVolumeOpen(false);
-        }}
-      >
-        <div className="relative">
-          <VolumeControl
-            open={volumeOpen}
-            onOpen={() => {
-              if (volumeHideTimer.current) {
-                clearTimeout(volumeHideTimer.current);
-                volumeHideTimer.current = null;
-              }
-              setVolumeOpen(true);
-            }}
-            className={chromeStyle}
-            iconSize={18}
-          />
-        </div>
-        <button
-          className={`${chromeStyle} aria-pressed:text-primary`}
-          aria-label="Up Next"
-          aria-pressed={showQueue}
-          onClick={() => togglePanel('queue')}
-        >
-          <UpNextIcon size={18} />
-        </button>
-      </div>
       </div>
     </>
   );
