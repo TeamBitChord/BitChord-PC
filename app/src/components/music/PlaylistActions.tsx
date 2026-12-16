@@ -91,7 +91,7 @@ export function PlaylistActions({
       {moreAnchor && (
         <Menu
           anchor={moreAnchor}
-          placement="below-end"
+          placement="below-start"
           onClose={closeMore}
           label={collectionTitle}
           panelClassName="w-[240px]"

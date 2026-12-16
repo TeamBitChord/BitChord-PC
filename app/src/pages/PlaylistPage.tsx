@@ -58,7 +58,7 @@ export default function PlaylistPage() {
         canPlay={tracks.length > 0}
         onPlay={() => playList(tracks, 0, context)}
         onShuffle={() => shuffleList(tracks, context)}
-        rightActions={
+        extra={
           <PlaylistActions
             collectionId={downloadCollectionId}
             collectionTitle={header.title}
