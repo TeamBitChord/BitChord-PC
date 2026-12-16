@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { isLocalId } from '@/data/local/ids';
 import type { Track } from '@/data/music/types';
 import { desktop } from '@/desktop';
 
@@ -117,9 +118,9 @@ export function localDownloadUrlForPath(savedPath: string): string {
   return `bitchord-local://track/${encodeURIComponent(fileName)}`;
 }
 
-/** Fast synchronous check for whether [videoId] has a local downloaded copy on desktop. */
+/** Fast synchronous check for whether [videoId] plays from this computer: a downloaded copy on desktop, or a Local Music file. */
 export function hasLocalDownload(videoId: string): boolean {
-  return Boolean(desktop?.downloads && videoId in useDownloads.getState().downloaded);
+  return isLocalId(videoId) || Boolean(desktop?.downloads && videoId in useDownloads.getState().downloaded);
 }
 
 /**
