@@ -8,7 +8,7 @@ import { artistHref, hrefFor } from './links';
 import { playTrack, toTrack } from './play';
 import { isMusicItemCurrent, isTrackRowCurrent } from './nowPlayingMatch';
 import { PlayingIndicator } from './PlayingIndicator';
-import { TrackMenu } from './TrackMenu';
+import { TrackMenu, trackContextMenu } from './TrackMenu';
 
 const isPlayable = (item: MusicItem) => item.kind === 'song' || item.kind === 'video';
 
@@ -107,7 +107,7 @@ function LockupArtwork({ item, width, aspect, frame = aspect }: { item: MusicIte
   );
   const playing = usePlayer((s) => current && (s.status === 'playing' || s.status === 'buffering'));
   return (
-    <div className="group/art relative rounded-artwork-md">
+    <div className="group/art relative rounded-artwork-md" onContextMenu={trackContextMenu(isPlayable(item) ? toTrack(item) : null)}>
       <FramedArtwork item={item} width={width} aspect={aspect} frame={frame} />
       {current && (
         <PlayingIndicator
@@ -205,7 +205,10 @@ export function TrackLockup({ item, onPlay }: { item: MusicItem; onPlay?: () => 
   const onArtClick = () => (current ? togglePlay() : play());
   return (
     // Art column (40px square or 71px video, plus a 12px gap), content, menu; 55px tall.
-    <div className="group/track grid h-[55px] grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 py-[7.5px] pr-3.5 pl-0 [contain:layout_style]">
+    <div
+      onContextMenu={trackContextMenu(playable ? toTrack(item) : null)}
+      className="group/track grid h-[55px] grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 py-[7.5px] pr-3.5 pl-0 [contain:layout_style]"
+    >
       <button
         className={`group/art relative rounded-artwork-sm ${item.wide ? 'w-[71px]' : 'w-10'}`}
         aria-label={playing ? `Pause ${item.title}` : `Play ${item.title}`}
