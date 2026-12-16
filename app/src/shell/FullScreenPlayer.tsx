@@ -1,4 +1,4 @@
-﻿import { ChevronDown, Maximize, Minimize } from 'lucide-react';
+import { ChevronDown, Maximize, Minimize } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router';
 import {
@@ -45,8 +45,7 @@ import { VOLUME_LEAVE_GRACE_MS, VolumeControl } from './VolumeControl';
  * remembers and restores the exact windowed bounds) and by the browser
  * otherwise. Returns the current state and a toggle.
  */
-function useWindowFullScreen(open: boolean): { maximized: boolean; fullscreen: boolean; toggle: () => void } {
-  const [maximized, setMaximized] = useState(false);
+function useWindowFullScreen(open: boolean): { fullscreen: boolean; toggle: () => void } {
   const [fullscreen, setFullscreen] = useState(() =>
     desktop?.window ? false : document.fullscreenElement !== null,
   );
@@ -56,11 +55,11 @@ function useWindowFullScreen(open: boolean): { maximized: boolean; fullscreen: b
     let cancelled = false;
     void desktop.window.state().then((s) => {
       if (cancelled) return;
-      setMaximized(s.maximized);
+      entered.current = s.fullscreen;
       setFullscreen(s.fullscreen);
     });
     const off = desktop.window.onStateChange?.((s) => {
-      setMaximized(s.maximized);
+      entered.current = s.fullscreen;
       setFullscreen(s.fullscreen);
     });
     return () => {
@@ -107,7 +106,7 @@ function useWindowFullScreen(open: boolean): { maximized: boolean; fullscreen: b
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
-  return { maximized, fullscreen, toggle };
+  return { fullscreen, toggle };
 }
 
 /** The seek line under the track's names: thicker on hover, with the times beneath its ends. */
@@ -371,8 +370,8 @@ export function FullScreenPlayer() {
   const [blurReady, setBlurReady] = useState(false);
   const idleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const volumeHideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const { maximized: windowMaximized, fullscreen: windowFullScreen, toggle: toggleWindowFullScreen } = useWindowFullScreen(
-    fullScreenPhase === 'open',
+  const { fullscreen: windowFullScreen, toggle: toggleWindowFullScreen } = useWindowFullScreen(
+    fullScreenPhase === 'open' || fullScreenPhase === 'opening',
   );
   const close = useRef<HTMLButtonElement>(null);
 
@@ -780,8 +779,7 @@ export function FullScreenPlayer() {
     ? 'grid size-8 flex-none place-items-center rounded-full bg-white/12 text-primary ring-1 ring-white/20 [backdrop-filter:blur(18px)_saturate(1.5)] shadow-[inset_0_1px_0_rgba(255,255,255,0.22)] hover:bg-white/20'
     : 'grid size-8 flex-none place-items-center rounded-full bg-quinary text-primary hover:bg-quaternary';
   const corner = `absolute z-3 ${chromeStyle} transition-[background-color,color,opacity,right] duration-300 ease-panel${hidden}`;
-  const showWindowFullScreen =
-    !(windowMaximized && !windowFullScreen) && (Boolean(desktop?.window) || document.fullscreenEnabled);
+  const showWindowFullScreen = Boolean(desktop?.window) || document.fullscreenEnabled;
 
   const isClosing = fullScreenPhase === 'closing';
 
@@ -857,9 +855,7 @@ export function FullScreenPlayer() {
           <VideoQuality />
         </div>
       )}
-      {/* Shown except when the window is already maximized (the player already fills the
-          screen there). In OS full screen it becomes an exit toggle, so the user can
-          leave full screen from the app. */}
+      {/* Maximized windows can still enter OS full screen to hide the taskbar. */}
       {showWindowFullScreen && (
         <button
           data-fs-corner
