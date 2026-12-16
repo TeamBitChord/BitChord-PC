@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import type { SpotifyPlaylist, SpotifyTrack } from '@bitchord/shared/bridge';
 import { best, type MatchCandidate } from '@/data/match/trackMatcher';
 import { searchSongs } from '@/data/music/api';
@@ -14,7 +15,7 @@ export const LIKED_ID = 'liked';
 
 function bridge() {
   const b = getBridge();
-  if (!b) throw new Error('The BitChord extension is not installed');
+  if (!b) throw new Error(t('The BitChord extension is not installed'));
   return b;
 }
 

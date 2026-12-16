@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import { useEffect, useRef, useState } from 'react';
 import { useReducedMotion } from '@/data/spotify/canvas';
 import { useUi } from '@/state/ui';
@@ -104,7 +105,7 @@ export function PlayingIndicator({
 
   if (!plate) {
     return (
-      <span className={`inline-grid size-6 place-items-center ${className}`} role="img" aria-label="Now playing">
+      <span className={`inline-grid size-6 place-items-center ${className}`} role="img" aria-label={t('Now playing')}>
         {bars}
       </span>
     );
@@ -114,7 +115,7 @@ export function PlayingIndicator({
     <span
       className={`inline-grid size-6 place-items-center rounded-[6px] bg-[rgb(0_0_0/0.52)] text-white ${className}`}
       role="img"
-      aria-label="Now playing"
+      aria-label={t('Now playing')}
     >
       {bars}
     </span>

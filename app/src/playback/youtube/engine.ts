@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import { collectGarbage } from '@/lib/gc';
 import { SabrStreamingAdapter } from 'googlevideo/sabr-streaming-adapter';
 import { buildSabrFormat } from 'googlevideo/utils';
@@ -344,7 +345,7 @@ export class YouTubeEngine {
       return this.player;
     }
     shaka.polyfill.installAll();
-    if (!shaka.Player.isBrowserSupported()) throw new Error('This browser can’t play YouTube streams (no Media Source Extensions)');
+    if (!shaka.Player.isBrowserSupported()) throw new Error(t('This browser can’t play YouTube streams (no Media Source Extensions)'));
     const player = new shaka.Player();
     player.configure({
       manifest: { disableVideo: true, disableText: true, disableThumbnails: true },
@@ -418,12 +419,12 @@ export class YouTubeEngine {
             if (error instanceof SupersededError) throw error;
             this.clearLocalAudio();
             if (videoId.startsWith('disk:')) {
-              throw new UnplayableError(`Couldn’t play downloaded file (${describe(error)})`);
+              throw new UnplayableError(t('Couldn’t play downloaded file ({0})', { 0: describe(error) }));
             }
             trackLog.w(`local file playback failed (${describe(error)}); falling back to stream`, videoId);
           }
         } else if (videoId.startsWith('disk:')) {
-          throw new UnplayableError('Downloaded file is missing from Music/BitChord/songs');
+          throw new UnplayableError(t('Downloaded file is missing from Music/BitChord/songs'));
         }
       }
 
@@ -434,7 +435,7 @@ export class YouTubeEngine {
       if (isAddonKey(videoId)) {
         const resolved = await timed('addon stream', videoId, () => streamForKey(videoId));
         this.checkCurrent(generation);
-        if (!resolved) throw new UnplayableError('The addon has no stream for this track');
+        if (!resolved) throw new UnplayableError(t('The addon has no stream for this track'));
         return await this.startAddonStream(player, videoId, resolved, meta, startSec, autoplay, generation);
       }
       // A YouTube Music track: its addon copy is looked for from the start
@@ -1093,7 +1094,7 @@ export class YouTubeEngine {
     if (!picked) refuseUpgrades(playing.key);
     const reload: Promise<LoadedTrack> = picked
       ? streamForKey(playing.key, { fresh: true }).then(async (resolved) => {
-          if (!resolved) throw new UnplayableError('The addon has no stream for this track');
+          if (!resolved) throw new UnplayableError(t('The addon has no stream for this track'));
           const generation = ++this.generation;
           return this.startAddonStream(await this.ensurePlayer(), playing.key, resolved, playing.meta, resumeAt, wasPlaying, generation);
         })

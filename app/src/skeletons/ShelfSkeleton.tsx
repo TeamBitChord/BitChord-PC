@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import { shelfHeader, shelfKinds, shelfList, shelfSection, type ShelfKind } from '@/components/shelf';
 import { SkeletonBlock, SkeletonLine } from '@/components/Skeleton';
 

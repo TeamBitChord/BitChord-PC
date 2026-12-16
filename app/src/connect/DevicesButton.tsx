@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import { Check, Laptop, Loader2, MonitorSmartphone, Settings, Smartphone, Tablet } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import { useEffect, useRef, useState } from 'react';
@@ -22,14 +23,14 @@ export function DevicesButton({ className }: { className: string }) {
       <button
         ref={ref}
         className={className}
-        aria-label="Devices"
+        aria-label={t('Devices')}
         aria-pressed={remote !== null || anchor !== null}
         onClick={() => setAnchor(anchor ? null : ref.current)}
       >
         <Smartphone size={18} strokeWidth={1.75} className={remote ? 'text-[var(--color-key,#fa2d48)]' : undefined} />
       </button>
       {anchor && (
-        <Menu anchor={anchor} placement="above-end" label="Devices" onClose={() => setAnchor(null)} panelClassName="w-[300px]">
+        <Menu anchor={anchor} placement="above-end" label={t('Devices')} onClose={() => setAnchor(null)} panelClassName="w-[300px]">
           <DevicesPanel onDone={() => setAnchor(null)} />
         </Menu>
       )}
@@ -51,10 +52,10 @@ function DevicesPanel({ onDone }: { onDone: () => void }) {
 
   return (
     <div className="flex flex-col gap-1 p-2">
-      <Header>Current device</Header>
+      <Header>{t('Current device')}</Header>
       <Row
         icon={snapshot?.form === 'desktop' ? <MonitorSmartphone size={18} /> : <Laptop size={18} />}
-        title="This computer"
+        title={t('This computer')}
         subtitle={snapshot?.name}
         active={!remote}
         onClick={() => {
@@ -62,7 +63,7 @@ function DevicesPanel({ onDone }: { onDone: () => void }) {
           onDone();
         }}
       />
-      {ready.length > 0 && <Header>Play on</Header>}
+      {ready.length > 0 && <Header>{t('Play on')}</Header>}
       {ready.map((d) => (
         <Row
           key={d.id}
@@ -78,52 +79,48 @@ function DevicesPanel({ onDone }: { onDone: () => void }) {
       ))}
       {pairing && (pairing.status === 'connecting' || pairing.status === 'waiting') && (
         <div className="mx-1 mt-1 rounded-[12px] bg-white/8 p-3">
-          <div className="type-footnote text-secondary">Pairing with {pairing.name}</div>
+          <div className="type-footnote text-secondary">{t('Pairing with')}{' '}{pairing.name}</div>
           {pairing.code ? (
             <>
               <div className="mt-1 font-mono text-[26px] tracking-[0.2em] text-primary">
                 {pairing.code.slice(0, 3)} {pairing.code.slice(3)}
               </div>
-              <div className="type-footnote text-secondary">Check the phone shows the same code, and tap Pair there.</div>
+              <div className="type-footnote text-secondary">{t('Check the phone shows the same code, and tap Pair there.')}</div>
             </>
           ) : (
             <Loader2 size={18} className="mt-2 animate-spin text-secondary" />
           )}
-          <button className="mt-2 type-footnote text-secondary underline" onClick={() => void cancelPairing()}>
-            Cancel
-          </button>
+          <button className="mt-2 type-footnote text-secondary underline" onClick={() => void cancelPairing()}>{t('Cancel')}</button>
         </div>
       )}
       {pairing && (pairing.status === 'declined' || pairing.status === 'failed') && (
         <div className="mx-1 type-footnote text-secondary">
-          {pairing.status === 'declined' ? `${pairing.name} said no.` : `Couldn’t pair with ${pairing.name}.`}
+          {pairing.status === 'declined' ? t('{0} said no.', { 0: pairing.name }) : t('Couldn’t pair with {0}.', { 0: pairing.name })}
         </div>
       )}
-      {found.length > 0 && <Header>Phones on this network</Header>}
+      {found.length > 0 && <Header>{t('Phones on this network')}</Header>}
       {found.map((d) => (
         <Row
           key={d.id}
           icon={iconOf(d)}
           title={d.name}
-          subtitle="Pair to play on it"
+          subtitle={t('Pair to play on it')}
           onClick={() => void pairWith(d.id)}
-          trailing={<span className="rounded-pill bg-white/12 px-2.5 py-0.5 type-footnote text-primary">Pair</span>}
+          trailing={<span className="rounded-pill bg-white/12 px-2.5 py-0.5 type-footnote text-primary">{t('Pair')}</span>}
         />
       ))}
-      {away.length > 0 && <Header>Paired, not here</Header>}
+      {away.length > 0 && <Header>{t('Paired, not here')}</Header>}
       {away.map((d) => (
-        <Row key={d.id} icon={iconOf(d)} title={d.name} subtitle="Open BitChord on it, on this network" disabled />
+        <Row key={d.id} icon={iconOf(d)} title={d.name} subtitle={t('Open BitChord on it, on this network')} disabled />
       ))}
       {devices.length === 0 && (
-        <p className="px-2 py-1.5 type-footnote text-secondary">
-          Open BitChord on your phone, on the same Wi-Fi, its hotspot or USB tethering. It shows up here to pair.
-        </p>
+        <p className="px-2 py-1.5 type-footnote text-secondary">{t('Open BitChord on your phone, on the same Wi-Fi, its hotspot or USB tethering. It shows up here to pair.')}</p>
       )}
       <div className="mx-2 my-1 h-px bg-white/10" />
       <Row
         icon={<Settings size={18} />}
-        title="Connect to Phone Settings"
-        subtitle="Name, paired phones, addons"
+        title={t('Connect to Phone Settings')}
+        subtitle={t('Name, paired phones, addons')}
         onClick={() => {
           onDone();
           navigate('/settings/connect');
@@ -169,8 +166,8 @@ function iconOf(d: ConnectDevice) {
 }
 
 function subtitleOf(d: ConnectDevice, active: boolean): string {
-  if (active) return d.state?.playing ? 'Playing' : 'Paused';
+  if (active) return d.state?.playing ? t('Playing') : t('Paused');
   const s = d.state;
-  if (s?.active && s.playing && s.track) return `Playing ${s.track.title}`;
-  return 'BitChord · Same network';
+  if (s?.active && s.playing && s.track) return t('Playing {0}', { 0: s.track.title });
+  return t('BitChord · Same network');
 }

@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import { AudioLines, Cpu, FileText, SlidersHorizontal, Volume2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -23,7 +24,7 @@ const STAGE_ICONS: Record<PipelineStageId, typeof FileText> = {
 
 function cleanDeviceLabel(raw: string): string {
   // Chromium prefixes OS default device names with "Default - " or "Communications - ".
-  return raw.replace(/^Default\s*-\s*/i, '').trim() || 'System Default';
+  return raw.replace(/^Default\s*-\s*/i, '').trim() || t('System Default');
 }
 
 function useOutputDeviceLabel(open: boolean, sinkId: string | null): string | null {
@@ -438,9 +439,7 @@ function AudioPipelineModal() {
         aria-describedby="audio-pipeline-subtitle"
       >
         <div className="px-5 pt-4 pb-3 text-center">
-          <h2 id="audio-pipeline-title" className="text-[17px] leading-[22px] font-bold tracking-[-0.01em] text-white">
-            Audio Pipeline
-          </h2>
+          <h2 id="audio-pipeline-title" className="text-[17px] leading-[22px] font-bold tracking-[-0.01em] text-white">{t('Audio Pipeline')}</h2>
           <p id="audio-pipeline-subtitle" className="mt-1 truncate text-[13px] leading-[18px] text-white/75">
             {model.subtitle}
           </p>
@@ -601,9 +600,7 @@ function AudioPipelineModal() {
           onClick={close}
           autoFocus
           className="w-full cursor-pointer py-3.5 text-[16px] leading-[22px] font-semibold text-white transition-colors hover:bg-white/8 focus-visible:bg-white/10 focus-visible:outline-none active:bg-white/12"
-        >
-          Done
-        </button>
+        >{t('Done')}</button>
       </div>
     </div>,
     document.body,

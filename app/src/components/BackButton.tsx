@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import { ChevronLeft } from 'lucide-react';
 import { useNavigate } from 'react-router';
 
@@ -23,7 +24,7 @@ export const overlayGlassButtonClass = `${base} ${variants.overlay}`;
 export function BackButton({
   className = '',
   fallback = '/home',
-  label = 'Back',
+  label = t('Back'),
   variant = 'default',
 }: {
   className?: string;

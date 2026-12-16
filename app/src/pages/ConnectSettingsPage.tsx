@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import { Laptop, Monitor, Plus, Smartphone, Wifi } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ConnectAddon, ConnectDevice } from '@bitchord/shared/connect';
@@ -26,12 +27,12 @@ export default function ConnectSettingsPage() {
 
   return (
     <div className={settingsUi.centered}>
-      <PageHeader title="Connect to Phone" back fallback="/settings" />
+      <PageHeader title={t('Connect to Phone')} back fallback="/settings" />
       <div className={settingsUi.body}>
         <section className={settingsUi.group}>
           <Toggle
-            label="Find Phones on This Network"
-            detail="Play on BitChord for Android over the same Wi-Fi or Ethernet, the phone's hotspot, or USB tethering. Only phones you pair can be controlled."
+            label={t('Find Phones on This Network')}
+            detail={t('Play on BitChord for Android over the same Wi-Fi or Ethernet, the phone\'s hotspot, or USB tethering. Only phones you pair can be controlled.')}
             icon={<Wifi size={18} />}
             checked={snapshot?.enabled ?? true}
             onChange={(on) => void setConnect({ enabled: on })}
@@ -39,8 +40,8 @@ export default function ConnectSettingsPage() {
           <div className={settingsUi.controlRow}>
             <span className={settingsUi.rowIcon}>{snapshot?.form === 'desktop' ? <Monitor size={18} /> : <Laptop size={18} />}</span>
             <span className={settingsUi.rowText}>
-              <span>Name</span>
-              <span className={settingsUi.rowDetail}>What phones call this computer.</span>
+              <span>{t('Name')}</span>
+              <span className={settingsUi.rowDetail}>{t('What phones call this computer.')}</span>
             </span>
             <input
               className={settingsUi.input}
@@ -57,8 +58,8 @@ export default function ConnectSettingsPage() {
           <div className={settingsUi.controlRow}>
             <span className={settingsUi.rowIcon} />
             <span className={settingsUi.rowText}>
-              <span>Show As</span>
-              <span className={settingsUi.rowDetail}>The icon phones show for it.</span>
+              <span>{t('Show As')}</span>
+              <span className={settingsUi.rowDetail}>{t('The icon phones show for it.')}</span>
             </span>
             <span className="flex gap-1.5">
               {(['laptop', 'desktop'] as const).map((form) => (
@@ -67,14 +68,14 @@ export default function ConnectSettingsPage() {
                   className={snapshot?.form === form ? settingsUi.primaryButton : settingsUi.secondaryButton}
                   onClick={() => void setConnect({ form })}
                 >
-                  {form === 'laptop' ? 'Laptop' : 'Desktop'}
+                  {form === 'laptop' ? t('Laptop') : t('Desktop')}
                 </button>
               ))}
             </span>
           </div>
         </section>
 
-        <h2 className={settingsUi.sectionHeader}>Your Phones</h2>
+        <h2 className={settingsUi.sectionHeader}>{t('Your Phones')}</h2>
         <section className={settingsUi.group}>
           {paired.length === 0 && (
             <div className={settingsUi.controlRow}>
@@ -82,8 +83,8 @@ export default function ConnectSettingsPage() {
                 <Smartphone size={18} />
               </span>
               <span className={settingsUi.rowText}>
-                <span>No phones paired yet</span>
-                <span className={settingsUi.rowDetail}>Open BitChord on your phone on this network, then pair it below.</span>
+                <span>{t('No phones paired yet')}</span>
+                <span className={settingsUi.rowDetail}>{t('Open BitChord on your phone on this network, then pair it below.')}</span>
               </span>
             </div>
           )}
@@ -94,7 +95,7 @@ export default function ConnectSettingsPage() {
 
         {found.length > 0 && (
           <>
-            <h2 className={settingsUi.sectionHeader}>Phones on This Network</h2>
+            <h2 className={settingsUi.sectionHeader}>{t('Phones on This Network')}</h2>
             <section className={settingsUi.group}>
               {found.map((d) => (
                 <div key={d.id} className={settingsUi.controlRow}>
@@ -104,25 +105,18 @@ export default function ConnectSettingsPage() {
                   <span className={settingsUi.rowText}>
                     <span>{d.name}</span>
                     {snapshot?.pairing?.deviceId === d.id && snapshot.pairing.code ? (
-                      <span className={settingsUi.rowDetail}>
-                        Code <b className="font-mono text-primary">{snapshot.pairing.code}</b> — accept it on the phone
-                      </span>
+                      <span className={settingsUi.rowDetail}>{t('Code')}{' '}<b className="font-mono text-primary">{snapshot.pairing.code}</b>{' '}{t('— accept it on the phone')}</span>
                     ) : (
-                      <span className={settingsUi.rowDetail}>BitChord for Android</span>
+                      <span className={settingsUi.rowDetail}>{t('BitChord for Android')}</span>
                     )}
                   </span>
-                  <button className={settingsUi.primaryButton} onClick={() => void pairWith(d.id)}>
-                    Pair
-                  </button>
+                  <button className={settingsUi.primaryButton} onClick={() => void pairWith(d.id)}>{t('Pair')}</button>
                 </div>
               ))}
             </section>
           </>
         )}
-        <p className={settingsUi.footer}>
-          A paired phone reconnects by itself, after a restart or a new IP address. Its address is looked up again each time: by
-          name on the network, where it was last, and as the gateway when this computer is on its hotspot or USB tether.
-        </p>
+        <p className={settingsUi.footer}>{t('A paired phone reconnects by itself, after a restart or a new IP address. Its address is looked up again each time: by name on the network, where it was last, and as the gateway when this computer is on its hotspot or USB tether.')}</p>
       </div>
     </div>
   );
@@ -141,18 +135,16 @@ function PhoneRow({ device }: { device: ConnectDevice }) {
           <span className={settingsUi.rowDetail}>
             {device.connected
               ? device.state?.active && device.state.track
-                ? `Playing ${device.state.track.title}`
-                : 'Connected'
-              : 'Not on this network'}
+                ? t('Playing {0}', { 0: device.state.track.title })
+                : t('Connected')
+              : t('Not on this network')}
           </span>
         </span>
-        <button className={settingsUi.secondaryButton} onClick={() => void forgetDevice(device.id)}>
-          Forget
-        </button>
+        <button className={settingsUi.secondaryButton} onClick={() => void forgetDevice(device.id)}>{t('Forget')}</button>
       </div>
       {addons.length > 0 && (
         <div className="px-4 pb-3">
-          <div className="mb-1 type-footnote text-secondary">Addons on {device.name}</div>
+          <div className="mb-1 type-footnote text-secondary">{t('Addons on')}{' '}{device.name}</div>
           {addons.map((addon) => (
             <AddonRow key={addon.url} addon={addon} />
           ))}
@@ -169,13 +161,12 @@ function AddonRow({ addon }: { addon: ConnectAddon }) {
     <div className="flex items-center gap-2 py-1">
       <span className="min-w-0 flex-1 truncate type-callout text-primary">{addon.name}</span>
       {phoneOnly ? (
-        <span className="type-footnote text-tertiary">Phone only</span>
+        <span className="type-footnote text-tertiary">{t('Phone only')}</span>
       ) : here ? (
-        <span className="type-footnote text-secondary">Added</span>
+        <span className="type-footnote text-secondary">{t('Added')}</span>
       ) : (
         <button className={settingsUi.inlineButton} onClick={() => void installAddon(addon)}>
-          <Plus size={12} className="inline" /> Add
-        </button>
+          <Plus size={12} className="inline" />{' '}{t('Add')}</button>
       )}
     </div>
   );

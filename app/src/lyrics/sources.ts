@@ -1,20 +1,21 @@
+import { t } from '@/i18n';
 /**
  * The lyric providers, in default priority: LyricsSource.kt's declaration
  * order, minus its hidden entries (SimpMusic and Megalobiz). The user can
  * reorder and switch them off, as on the desktop (useLyricsSettings).
  */
 export const LYRICS_SOURCES = [
-  { id: 'lrc-red', label: 'lrc.red', detail: 'Apple timings by recording, syllable by syllable', wordSynced: true },
-  { id: 'bini', label: 'BiniLyrics', detail: 'The same Apple timings, matched on the recording itself', wordSynced: true },
-  { id: 'better-lyrics', label: 'BetterLyrics', detail: 'Apple Music timings, word by word', wordSynced: true },
-  { id: 'better-lyrics-portato', label: 'BetterLyrics Portato', detail: 'QQ Music karaoke timings through BetterLyrics', wordSynced: true },
-  { id: 'lyrics-plus', label: 'LyricsPlus', detail: 'Syllable by syllable, on community mirrors', wordSynced: true },
-  { id: 'unison', label: 'Unison', detail: 'Contributed by listeners, so it has what nobody licensed', wordSynced: true },
-  { id: 'youtube-captions', label: 'YouTube captions', detail: 'Timed captions matched to the exact playing video', wordSynced: false },
-  { id: 'youtube-music', label: 'YouTube Music', detail: 'Timed lyrics from the playing video’s Lyrics tab', wordSynced: false },
-  { id: 'kugou', label: 'KuGou', detail: 'Whole lines, strong outside the English catalogue', wordSynced: false },
-  { id: 'lrclib', label: 'LRCLIB', detail: 'Whole lines only, and always up', wordSynced: false },
-  { id: 'genius', label: 'Genius', detail: 'Plain text fallback, massive web catalogue', wordSynced: false },
+  { id: 'lrc-red', label: 'lrc.red', detail: t('Apple timings by recording, syllable by syllable'), wordSynced: true },
+  { id: 'bini', label: t('BiniLyrics'), detail: t('The same Apple timings, matched on the recording itself'), wordSynced: true },
+  { id: 'better-lyrics', label: t('BetterLyrics'), detail: t('Apple Music timings, word by word'), wordSynced: true },
+  { id: 'better-lyrics-portato', label: t('BetterLyrics Portato'), detail: t('QQ Music karaoke timings through BetterLyrics'), wordSynced: true },
+  { id: 'lyrics-plus', label: t('LyricsPlus'), detail: t('Syllable by syllable, on community mirrors'), wordSynced: true },
+  { id: 'unison', label: t('Unison'), detail: t('Contributed by listeners, so it has what nobody licensed'), wordSynced: true },
+  { id: 'youtube-captions', label: t('YouTube captions'), detail: t('Timed captions matched to the exact playing video'), wordSynced: false },
+  { id: 'youtube-music', label: t('YouTube Music'), detail: t('Timed lyrics from the playing video’s Lyrics tab'), wordSynced: false },
+  { id: 'kugou', label: t('KuGou'), detail: t('Whole lines, strong outside the English catalogue'), wordSynced: false },
+  { id: 'lrclib', label: t('LRCLIB'), detail: t('Whole lines only, and always up'), wordSynced: false },
+  { id: 'genius', label: t('Genius'), detail: t('Plain text fallback, massive web catalogue'), wordSynced: false },
 ] as const;
 
 export type LyricsSourceId = (typeof LYRICS_SOURCES)[number]['id'];

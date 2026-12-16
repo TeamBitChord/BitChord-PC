@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import { PageHeader } from '@/components/PageHeader';
 import { Shelves } from '@/components/music/ShelfView';
 import { LoadError, NeedsExtension } from '@/components/music/States';
@@ -12,7 +13,7 @@ export default function NewPage() {
   if (missing) {
     return (
       <>
-        <PageHeader title="New" />
+        <PageHeader title={t('New')} />
         <NeedsExtension />
       </>
     );
@@ -20,7 +21,7 @@ export default function NewPage() {
   if (explore.isError) {
     return (
       <>
-        <PageHeader title="New" />
+        <PageHeader title={t('New')} />
         <LoadError error={explore.error} onRetry={() => void explore.refetch()} />
       </>
     );
@@ -28,7 +29,7 @@ export default function NewPage() {
   if (!explore.data) return <NewSkeleton />;
   return (
     <>
-      <PageHeader title="New" />
+      <PageHeader title={t('New')} />
       <Shelves shelves={explore.data} />
     </>
   );

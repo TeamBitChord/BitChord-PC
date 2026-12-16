@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import { Check, Plus, Shuffle } from 'lucide-react';
 import { useState } from 'react';
 import { BackButton } from '@/components/BackButton';
@@ -117,26 +118,24 @@ export function DetailHeader({ info, onPlay, onShuffle, canPlay, extra, rightAct
               <DescriptionText text={info.description} />
             </p>
             {!expanded && info.description.length > 180 && (
-              <button className="shrink-0 ps-[5px] type-subhead-emphasized text-primary" onClick={() => setExpanded(true)}>
-                MORE
-              </button>
+              <button className="shrink-0 ps-[5px] type-subhead-emphasized text-primary" onClick={() => setExpanded(true)}>{t('MORE')}</button>
             )}
           </div>
         )}
         <div className="mt-3.5 flex flex-wrap items-center gap-3.5 self-end [grid-area:actions] max-md:mt-5 max-md:justify-center">
-          <button className={detailButton.circle} aria-label="Shuffle" onClick={onShuffle} disabled={!canPlay}>
+          <button className={detailButton.circle} aria-label={t('Shuffle')} onClick={onShuffle} disabled={!canPlay}>
             <Shuffle size={18} strokeWidth={2.2} />
           </button>
           <button className={detailButton.pill} onClick={onPlay} disabled={!canPlay}>
             <PlayIcon size={18} />
-            <span>Play</span>
+            <span>{t('Play')}</span>
           </button>
           {library && (
             <button
               className={detailButton.circle}
-              aria-label={library.saved ? 'Remove from Library' : 'Add to Library'}
+              aria-label={library.saved ? t('Remove from Library') : t('Add to Library')}
               aria-pressed={library.saved}
-              title={library.saved ? 'In your library' : 'Add to Library'}
+              title={library.saved ? t('In your library') : t('Add to Library')}
               disabled={setSaved.isPending}
               onClick={() => setSaved.mutate({ playlistId: library.playlistId, saved: !library.saved })}
             >

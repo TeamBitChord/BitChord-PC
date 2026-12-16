@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import { lazy, Suspense } from 'react';
 import { useUi } from '@/state/ui';
 import { UpNext } from './UpNext';
@@ -15,7 +16,7 @@ export function SidePanel({ suppressed = false }: { suppressed?: boolean }) {
   return (
     <aside
       className="absolute inset-y-0 right-0 z-(--z-web-chrome) flex w-(--side-panel-width) animate-slide-in flex-col glass-material shadow-glass will-change-transform [contain:layout_style] max-sm:w-full"
-      aria-label={panel === 'up-next' ? 'Up Next' : 'Lyrics'}
+      aria-label={panel === 'up-next' ? t('Up Next') : t('Lyrics')}
     >
       {panel === 'up-next' ? (
         <UpNext sidePanel />

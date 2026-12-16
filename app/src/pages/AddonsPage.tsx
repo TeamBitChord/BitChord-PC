@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { ChevronDown, ChevronUp, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -28,7 +29,7 @@ import { settingsUi } from './settingsStyles';
 /** The phone's "Track length tolerance" slider, as a menu: 0 to 10 seconds. */
 const SLACK_CHOICES = Array.from({ length: MAX_LENGTH_SLACK_SEC - MIN_LENGTH_SLACK_SEC + 1 }, (_, i) => {
   const sec = MIN_LENGTH_SLACK_SEC + i;
-  return { value: sec, label: `${sec} s${sec === DEFAULT_LENGTH_SLACK_SEC ? ' (default)' : ''}` };
+  return { value: sec, label: sec === DEFAULT_LENGTH_SLACK_SEC ? t('{0} s (default)', { 0: sec }) : t('{0} s', { 0: sec }) };
 });
 
 /** Addons (the phone's Sources screen, for addons): add, test, order, switch off, pick a quality. */
@@ -47,71 +48,63 @@ export default function AddonsPage() {
   if (!config.desktop) {
     return (
       <div className={settingsUi.centered}>
-        <PageHeader title="Addons" back fallback="/settings" />
-        <p className={`${settingsUi.footer} mt-5`}>Addons are available in the BitChord desktop app and the Android app.</p>
+        <PageHeader title={t('Addons')} back fallback="/settings" />
+        <p className={`${settingsUi.footer} mt-5`}>{t('Addons are available in the BitChord desktop app and the Android app.')}</p>
       </div>
     );
   }
 
   return (
     <div className={settingsUi.centered}>
-      <PageHeader title="Addons" back fallback="/settings" />
+      <PageHeader title={t('Addons')} back fallback="/settings" />
       <div className={settingsUi.body}>
         <section className={settingsUi.group}>
           <Toggle
-            label="Play From Addons"
-            detail="When an addon has a song, play it from there, in the best quality it offers. YouTube Music plays the rest."
+            label={t('Play From Addons')}
+            detail={t('When an addon has a song, play it from there, in the best quality it offers. YouTube Music plays the rest.')}
             checked={playFromAddons}
             onChange={setPlayFromAddons}
           />
           {/* Off for the length of a party, as on the phone: a sync must never wait on an addon. */}
           <Toggle
-            label="Direct Source Stream"
+            label={t('Direct Source Stream')}
             detail={
               inParty
-                ? 'Off while you’re in a Listen Together party.'
-                : 'Wait for your addons before a song starts, so it plays from one from the first note. Off, a song starts on whichever answers first, and a better copy takes over mid-song.'
+                ? t('Off while you’re in a Listen Together party.')
+                : t('Wait for your addons before a song starts, so it plays from one from the first note. Off, a song starts on whichever answers first, and a better copy takes over mid-song.')
             }
             checked={directSourceStream && !inParty}
             onChange={setDirectSourceStream}
             disabled={inParty}
           />
           <div className={settingsUi.integrationPlain}>
-            <span className={settingsUi.integrationName}>Track Length Tolerance</span>
+            <span className={settingsUi.integrationName}>{t('Track Length Tolerance')}</span>
             <Select<number>
               value={lengthSlackSec}
               options={SLACK_CHOICES}
               onChange={setLengthSlackSec}
-              label="Track length tolerance"
+              label={t('Track length tolerance')}
             />
           </div>
         </section>
-        <p className={settingsUi.footer}>
-          How far an addon’s copy may run from the song’s length and still count as the same recording. Larger accepts more
-          matches; smaller is stricter. The default is {DEFAULT_LENGTH_SLACK_SEC} seconds. When a song plays from YouTube, the
-          addons keep looking, and a lossless copy, or one clearly better than YouTube’s, takes over. Upgrade Quality and Revert to
-          Original in the song’s menu do it by hand.
-        </p>
+        <p className={settingsUi.footer}>{t('How far an addon’s copy may run from the song’s length and still count as the same recording. Larger accepts more matches; smaller is stricter. The default is')}{' '}{DEFAULT_LENGTH_SLACK_SEC}{' '}{t('seconds. When a song plays from YouTube, the addons keep looking, and a lossless copy, or one clearly better than YouTube’s, takes over. Upgrade Quality and Revert to Original in the song’s menu do it by hand.')}</p>
 
-        <h2 className={settingsUi.sectionHeader}>Your Addons</h2>
+        <h2 className={settingsUi.sectionHeader}>{t('Your Addons')}</h2>
         <section className={settingsUi.group}>
           {loaded && sources.map((source, i) => <AddonRow key={source.id} source={source} first={i === 0} last={i === sources.length - 1} />)}
           <AddAddon />
         </section>
-        <p className={settingsUi.footer}>
-          An addon is a server you host or were given a link to. BitChord asks it for songs over plain HTTP; no code is downloaded or run.
-          Addons are asked in this order, before YouTube Music.
-        </p>
+        <p className={settingsUi.footer}>{t('An addon is a server you host or were given a link to. BitChord asks it for songs over plain HTTP; no code is downloaded or run. Addons are asked in this order, before YouTube Music.')}</p>
       </div>
     </div>
   );
 }
 
 function healthLine(health: AddonHealth | undefined, pending: boolean): { text: string; tone: string } {
-  if (pending || !health) return { text: 'Checking…', tone: 'text-secondary' };
-  if (health.kind === 'ok') return { text: health.detail ? `Working · ${health.detail}` : 'Working', tone: 'text-secondary' };
+  if (pending || !health) return { text: t('Checking…'), tone: 'text-secondary' };
+  if (health.kind === 'ok') return { text: health.detail ? t('Working · {0}', { 0: health.detail }) : t('Working'), tone: 'text-secondary' };
   if (health.kind === 'rejected') return { text: health.reason, tone: 'text-red' };
-  return { text: `Not answering: ${health.reason}`, tone: 'text-secondary' };
+  return { text: t('Not answering: {0}', { 0: health.reason }), tone: 'text-secondary' };
 }
 
 function AddonRow({ source, first, last }: { source: AddonConfig; first: boolean; last: boolean }) {
@@ -122,7 +115,7 @@ function AddonRow({ source, first, last }: { source: AddonConfig; first: boolean
     staleTime: 60_000,
     enabled: source.enabled,
   });
-  const line = source.enabled ? healthLine(health.data, health.isFetching) : { text: 'Off', tone: 'text-secondary' };
+  const line = source.enabled ? healthLine(health.data, health.isFetching) : { text: t('Off'), tone: 'text-secondary' };
   const dot = !source.enabled ? 'bg-tertiary' : health.data?.kind === 'ok' ? 'bg-green' : health.data?.kind === 'rejected' ? 'bg-red' : 'bg-tertiary';
   let host = '';
   try {
@@ -139,25 +132,25 @@ function AddonRow({ source, first, last }: { source: AddonConfig; first: boolean
           <span className="truncate">{addonName(source)}</span>
           <span className={`${settingsUi.rowDetail} truncate`}>{host}</span>
           <span className={`${settingsUi.rowDetail} ${line.tone}`}>{line.text}</span>
-          {source.bitchordAuth === true && <span className={settingsUi.rowDetail}>Asks for BitChord verification</span>}
+          {source.bitchordAuth === true && <span className={settingsUi.rowDetail}>{t('Asks for BitChord verification')}</span>}
         </div>
       </div>
       <div className="flex flex-none items-center gap-1.5">
         {source.qualityOptions.length > 1 && (
           <Select<string>
-            label={`Quality for ${addonName(source)}`}
+            label={t('Quality for {0}', { 0: addonName(source) })}
             value={source.pickedQuality ?? source.qualityOptions[0]!.value}
             options={source.qualityOptions.map((o) => ({ value: o.value, label: o.label }))}
             onChange={(value) => addonsEditor.setPickedQuality(source.id, value === source.qualityOptions[0]!.value ? null : value)}
           />
         )}
-        <button className={iconButton} disabled={first} onClick={() => addonsEditor.move(source.id, -1)} aria-label="Ask it earlier">
+        <button className={iconButton} disabled={first} onClick={() => addonsEditor.move(source.id, -1)} aria-label={t('Ask it earlier')}>
           <ChevronUp size={16} />
         </button>
-        <button className={iconButton} disabled={last} onClick={() => addonsEditor.move(source.id, 1)} aria-label="Ask it later">
+        <button className={iconButton} disabled={last} onClick={() => addonsEditor.move(source.id, 1)} aria-label={t('Ask it later')}>
           <ChevronDown size={16} />
         </button>
-        <button className={iconButton} onClick={() => setConfirming(true)} aria-label={`Remove ${addonName(source)}`}>
+        <button className={iconButton} onClick={() => setConfirming(true)} aria-label={t('Remove {0}', { 0: addonName(source) })}>
           <Trash2 size={15} />
         </button>
         <input
@@ -165,21 +158,19 @@ function AddonRow({ source, first, last }: { source: AddonConfig; first: boolean
           className={settingsUi.switch}
           checked={source.enabled}
           onChange={(e) => addonsEditor.setEnabled(source.id, e.currentTarget.checked)}
-          aria-label={`Use ${addonName(source)}`}
+          aria-label={t('Use {0}', { 0: addonName(source) })}
         />
       </div>
       {confirming && (
         <ConfirmDialog
-          title={`Remove ${addonName(source)}?`}
-          confirmLabel="Remove"
+          title={t('Remove {0}?', { 0: addonName(source) })}
+          confirmLabel={t('Remove')}
           onConfirm={() => {
             setConfirming(false);
             addonsEditor.remove(source.id);
           }}
           onCancel={() => setConfirming(false)}
-        >
-          BitChord stops asking it for songs. You can add it again with its URL.
-        </ConfirmDialog>
+        >{t('BitChord stops asking it for songs. You can add it again with its URL.')}</ConfirmDialog>
       )}
     </div>
   );
@@ -197,8 +188,8 @@ function AddAddon() {
           <Plus size={16} strokeWidth={2.4} />
         </span>
         <span className={settingsUi.rowText}>
-          <span className="text-key">Add an Addon</span>
-          <span className={settingsUi.rowDetail}>Point BitChord at an addon server you host or were given a link to</span>
+          <span className="text-key">{t('Add an Addon')}</span>
+          <span className={settingsUi.rowDetail}>{t('Point BitChord at an addon server you host or were given a link to')}</span>
         </span>
       </button>
       {open && <AddAddonDialog onClose={() => setOpen(false)} />}
@@ -211,12 +202,12 @@ function AddAddonDialog({ onClose }: { onClose: () => void }) {
   const add = useMutation({
     mutationFn: async (raw: string) => {
       const duplicate = duplicateOf(raw);
-      if (duplicate) throw new Error(`${addonName(duplicate)} already uses this address`);
+      if (duplicate) throw new Error(t('{0} already uses this address', { 0: addonName(duplicate) }));
       return identifyAddon(raw);
     },
     onSuccess: (source) => {
       addonsEditor.add(source);
-      toast(`Added ${addonName(source)}`);
+      toast(t('Added {0}', { 0: addonName(source) }));
       onClose();
     },
   });
@@ -225,15 +216,15 @@ function AddAddonDialog({ onClose }: { onClose: () => void }) {
   };
   return (
     <Dialog
-      title="Add an Addon"
-      description="Paste the addon’s URL, either its root or its manifest.json. BitChord reads what it can search and stream, then asks it for tracks over plain HTTP."
+      title={t('Add an Addon')}
+      description={t('Paste the addon’s URL, either its root or its manifest.json. BitChord reads what it can search and stream, then asks it for tracks over plain HTTP.')}
       onClose={onClose}
       onSubmit={submit}
       actions={
         <>
-          <DialogButton onClick={onClose}>Cancel</DialogButton>
+          <DialogButton onClick={onClose}>{t('Cancel')}</DialogButton>
           <DialogButton tone="primary" type="submit" disabled={!url.trim() || add.isPending}>
-            {add.isPending ? 'Checking…' : 'Add'}
+            {add.isPending ? t('Checking…') : t('Add')}
           </DialogButton>
         </>
       }
@@ -242,7 +233,7 @@ function AddAddonDialog({ onClose }: { onClose: () => void }) {
         <input
           className={dialogField}
           type="url"
-          placeholder="https://addon.example.com"
+          placeholder={t('https://addon.example.com')}
           value={url}
           spellCheck={false}
           autoComplete="off"
@@ -251,7 +242,7 @@ function AddAddonDialog({ onClose }: { onClose: () => void }) {
             setUrl(e.currentTarget.value);
             add.reset();
           }}
-          aria-label="Addon URL"
+          aria-label={t('Addon URL')}
           aria-invalid={!!add.error}
         />
         {add.error && <span className="type-callout text-red">{add.error.message}</span>}

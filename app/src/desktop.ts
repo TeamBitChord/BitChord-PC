@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import type { ConnectEvent, ConnectSnapshot, SessionMessage } from '@bitchord/shared/connect';
 import type { Track } from '@/data/music/types';
@@ -364,8 +365,8 @@ export function fallbackExclusiveCapabilities(platform = desktop?.platform ?? nu
         platform: 'win32',
         osName: 'Windows',
         backend: 'wasapi',
-        backendLabel: 'WASAPI Exclusive',
-        decoderLabel: 'Windows Media Foundation (Native)',
+        backendLabel: t('WASAPI Exclusive'),
+        decoderLabel: t('Windows Media Foundation (Native)'),
         supported: false,
       };
     default:
@@ -373,8 +374,8 @@ export function fallbackExclusiveCapabilities(platform = desktop?.platform ?? nu
         platform: platform ?? 'unknown',
         osName: platform ?? 'Desktop',
         backend: 'none',
-        backendLabel: 'Native Exclusive Audio',
-        decoderLabel: 'Chromium Media Engine',
+        backendLabel: t('Native Exclusive Audio'),
+        decoderLabel: t('Chromium Media Engine'),
         supported: false,
       };
   }
