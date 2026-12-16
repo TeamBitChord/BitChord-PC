@@ -55,8 +55,6 @@ interface ConnectState {
 
 export const useConnect = create<ConnectState>()(() => ({ snapshot: null, remote: null }));
 
-export const connectAvailable = () => !!desktop?.connect;
-
 const PHONE_SOURCE = (name: string): QueueSource => ({ title: `From ${name}`, type: 'other' });
 
 /** The phone this computer plays for, when one sent its music here. */
@@ -135,6 +133,9 @@ export async function transferTo(id: string) {
   const { queue, index, status, repeat } = usePlayer.getState();
   const device = deviceOf(id);
   if (!device?.connected) return;
+  // From one phone to another: the first stops, or both play.
+  const previous = useConnect.getState().remote;
+  if (previous && previous !== id) void send(previous, { t: 'release', stop: true });
   if (index < 0 || !queue[index]) {
     // Nothing here to send: just become its remote.
     enterRemote(id);
@@ -153,6 +154,13 @@ export async function transferTo(id: string) {
   connectPlayer.pause();
   servingFor = null;
   enterRemote(id);
+}
+
+/** No longer a phone's remote: this computer's own volume, repeat and shuffle come back. */
+function exitRemote() {
+  useConnect.setState({ remote: null });
+  if (localSettings) connectPlayer.restoreSettings(localSettings);
+  localSettings = null;
 }
 
 /** This computer's own settings while it mirrors a phone, to put back after. */
@@ -176,9 +184,7 @@ function leaveRemote(play: boolean) {
   const id = useConnect.getState().remote;
   if (!id) return;
   const device = deviceOf(id);
-  useConnect.setState({ remote: null });
-  if (localSettings) connectPlayer.restoreSettings(localSettings);
-  localSettings = null;
+  exitRemote();
   const queue = device?.queue;
   if (!device || !queue || !queue.tracks[queue.index]) return;
   const { tracks, index } = portable(queue.tracks, queue.index);
@@ -249,11 +255,7 @@ function onLoad(from: string, load: Load) {
     void send(from, { t: 'error', code: 'unplayable' });
     return;
   }
-  if (useConnect.getState().remote) {
-    useConnect.setState({ remote: null });
-    if (localSettings) connectPlayer.restoreSettings(localSettings);
-    localSettings = null;
-  }
+  if (useConnect.getState().remote) exitRemote();
   servingFor = from;
   if (load.repeat) usePlayer.setState({ repeat: load.repeat });
   void connectPlayer
@@ -426,7 +428,10 @@ function onEvent(event: ConnectEvent) {
     // stays where it was, and this computer stops pretending to drive it.
     const stillThere = !remote || event.snapshot.devices.some((d) => d.id === remote && d.connected);
     if (!stillThere) leaveRemote(false);
+    const before = new Set(connected().map((d) => d.id));
     useConnect.setState({ snapshot: event.snapshot });
+    // A phone that just connected hears what plays here now, not at the next track change.
+    if (connected().some((d) => !before.has(d.id))) publish(true);
     if (servingFor && !event.snapshot.devices.some((d) => d.id === servingFor && d.connected)) servingFor = null;
     return;
   }
@@ -467,9 +472,7 @@ function onEvent(event: ConnectEvent) {
       return;
     case 'error':
       if (message.code === 'unplayable' && useConnect.getState().remote === from) {
-        useConnect.setState({ remote: null });
-        if (localSettings) connectPlayer.restoreSettings(localSettings);
-        localSettings = null;
+        exitRemote();
         toast(`That track can’t play on ${deviceOf(from)?.name ?? 'the phone'}`);
       }
       return;

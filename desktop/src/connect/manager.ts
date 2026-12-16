@@ -176,6 +176,8 @@ export class ConnectManager {
   }
 
   rescan() {
+    // A finished pairing's outcome has been seen by now; the next look starts clean.
+    if (this.pairing && this.pairing.status !== 'connecting' && this.pairing.status !== 'waiting') this.pairing = null;
     this.scanSoon();
   }
 
@@ -262,15 +264,20 @@ export class ConnectManager {
         candidates.push({ id: null, name: null, host, port: CONNECT_DEFAULT_PORT, via: 'gateway' });
       }
     }
-    await Promise.all(candidates.map((candidate) => this.consider(candidate)));
+    // A busy (or hostile) network can answer with any number of services: the first few are plenty.
+    const seen = await Promise.all(candidates.slice(0, 16).map((candidate) => this.consider(candidate)));
+    // Phones seen once and gone since drop off the list; paired ones stay as paired.
+    for (const [id, entry] of this.live) {
+      if (!entry.link && !seen.includes(id) && this.pairing?.deviceId !== id) this.live.delete(id);
+    }
     this.changed();
   }
 
-  /** Says hello to one candidate; resumes the session when it is a paired phone, lists it when not. */
-  private async consider(candidate: Found) {
-    if (candidate.id && this.live.get(candidate.id)?.link) return;
+  /** Says hello to one candidate; resumes the session when it is a paired phone, lists it when not. The id that answered. */
+  private async consider(candidate: Found): Promise<string | null> {
+    if (candidate.id && this.live.get(candidate.id)?.link) return candidate.id;
     const key = `${candidate.host}:${candidate.port}`;
-    if (this.dialling.has(key)) return;
+    if (this.dialling.has(key)) return candidate.id;
     this.dialling.add(key);
     try {
       const greeting = await greet(candidate.host, candidate.port, this.own(), candidate.via === 'mdns' ? 3000 : 1500);
@@ -281,34 +288,46 @@ export class ConnectManager {
       entry.hello = { name: greeting.hello.name, platform: greeting.hello.platform, form: greeting.hello.form };
       if (entry.link) {
         greeting.socket.close('duplicate');
-        return;
+        return id;
       }
       const phone = this.phones.find((p) => p.id === id);
       if (!phone) {
         // Not ours (yet): listed, so the page can offer to pair with it.
         greeting.socket.close('later');
-        return;
+        return id;
       }
       if (!greeting.hello.known) {
         // The phone forgot this computer: the key here is no use any more.
         greeting.socket.close('unpaired');
         this.phones = this.phones.filter((p) => p.id !== id);
         this.savePhones();
-        return;
+        return id;
       }
       const link = await Link.resume(greeting, Buffer.from(phone.key, 'base64'), this.own(), (m) => this.onMessage(id, m));
+      // Forgotten while it was dialling: not relinked.
+      if (!this.phones.some((p) => p.id === id)) {
+        link.close('forgotten');
+        return id;
+      }
       this.attach(id, link, found);
+      return id;
     } catch (error) {
       if (error instanceof HandshakeError && error.code === 'unpaired' && candidate.id) {
         this.phones = this.phones.filter((p) => p.id !== candidate.id);
         this.savePhones();
       }
+      return candidate.id;
     } finally {
       this.dialling.delete(key);
     }
   }
 
   private attach(id: string, link: Link, found: Found) {
+    // Turned off while a scan or pairing was on its way: halt() has already let everything go.
+    if (!this.enabled) {
+      link.close('off');
+      return;
+    }
     const entry = this.entry(id);
     entry.link?.close('replaced');
     entry.link = link;
@@ -364,9 +383,6 @@ export class ConnectManager {
         if (entry.hello) entry.hello.name = message.name;
         break;
       }
-      case 'ping':
-        entry.link?.send({ t: 'pong', at: message.at });
-        return;
       case 'addonsRequest':
         // Answered by the page, which owns the addon list.
         break;
