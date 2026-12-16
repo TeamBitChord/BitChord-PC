@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router';
 import { AlbumActions, playlistShareUrl, useTrackListControls } from '@/components/music/AlbumActions';
 import { DetailHeader } from '@/components/music/DetailHeader';
+import { PlaylistMenu, ReorderSongs } from '@/components/music/PlaylistActions';
 import { playList, shuffleList } from '@/components/music/play';
 import { LoadError, LoadMoreError, NeedsExtension } from '@/components/music/States';
 import { TrackList } from '@/components/music/TrackList';
-import { drainPlaylist, usePlaylist, useYouTubeReady } from '@/data/music/queries';
+import { isOwnedPlaylist } from '@/data/music/playlistEdit';
+import { drainPlaylist, usePlaylist, useSignedIn, useYouTubeReady } from '@/data/music/queries';
 import { useArtworkColor } from '@/lib/artworkColor';
 import { usePageTint } from '@/lib/usePageTint';
 import { PlaylistSkeleton } from '@/skeletons/PageSkeletons';
@@ -15,7 +17,10 @@ import { detailFooter } from './pageStyles';
 export default function PlaylistPage() {
   const id = decodeURIComponent(useParams().id ?? '');
   const { missing } = useYouTubeReady();
+  const signedIn = useSignedIn();
   const playlist = usePlaylist(id);
+  // Which playlist is being reordered: moving on to another playlist's page leaves it.
+  const [reorderingId, setReorderingId] = useState<string | null>(null);
   const header = playlist.data?.pages[0]?.header ?? null;
   usePageTint(useArtworkColor(header?.thumbnail));
 
@@ -69,7 +74,9 @@ export default function PlaylistPage() {
           />
         }
       />
-      {controls.visibleTracks.length > 0 || !controls.normalizedQuery ? (
+      {reorderingId === id ? (
+        <ReorderSongs id={id} onClose={() => setReorderingId(null)} />
+      ) : controls.visibleTracks.length > 0 || !controls.normalizedQuery ? (
         <TrackList
           tracks={controls.visibleTracks}
           variant="playlist"
@@ -89,8 +96,8 @@ export default function PlaylistPage() {
           No songs matching “{controls.searchQuery.trim()}”
         </div>
       )}
-      {isFetchingNextPage && <div className="flex justify-center py-5 type-callout text-secondary">Loading more songs…</div>}
-      {playlist.isFetchNextPageError && <LoadMoreError onRetry={() => void fetchNextPage()} />}
+      {reorderingId !== id && isFetchingNextPage && <div className="flex justify-center py-5 type-callout text-secondary">Loading more songs…</div>}
+      {reorderingId !== id && playlist.isFetchNextPageError && <LoadMoreError onRetry={() => void fetchNextPage()} />}
       <footer className={detailFooter}>
         <p>{header.meta}</p>
       </footer>
