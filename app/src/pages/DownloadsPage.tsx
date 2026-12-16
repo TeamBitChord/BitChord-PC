@@ -33,7 +33,7 @@ import { playList, shuffleList, type ListContext } from '@/components/music/play
 import type { Track } from '@/data/music/types';
 import { desktop } from '@/desktop';
 import {
-  cancelAlbumDownload,
+  cancelCollectionDownload,
   cancelDownload,
   clearDownloadFailure,
   collectionDownloadProgress,
@@ -369,20 +369,20 @@ function ActiveDownloadsStrip({ entriesById }: { entriesById: Map<string, Downlo
           const fraction = collectionDownloadProgress(batch, active);
           const pct = Math.round(fraction * 100);
           return (
-            <div key={batch.albumId} className="flex items-center gap-3 px-4 py-2.5">
+            <div key={batch.collectionId} className="flex items-center gap-3 px-4 py-2.5">
               <span className="text-primary">
                 <DownloadProgressRing fraction={fraction} size={20} stopSquare />
               </span>
               <div className="min-w-0 flex-1">
                 <div className="truncate type-body-emphasized text-primary">{batch.title}</div>
                 <div className="type-caption-1 text-secondary tabular-nums">
-                  Album · {batch.completed} of {batch.total} songs
+                  {batch.collectionType === 'playlist' ? 'Playlist' : 'Album'} · {batch.completed} of {batch.total} songs
                 </div>
               </div>
               {pct > 0 && <span className="type-caption-1 font-semibold text-primary tabular-nums">{pct}%</span>}
               <button
                 type="button"
-                onClick={() => cancelAlbumDownload(batch.albumId)}
+                onClick={() => cancelCollectionDownload(batch.collectionId)}
                 className="rounded-pill bg-quaternary px-3 py-1 type-caption-1 font-semibold text-primary hover:brightness-125"
               >
                 Cancel

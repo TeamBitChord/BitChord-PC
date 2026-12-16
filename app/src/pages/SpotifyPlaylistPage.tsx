@@ -3,6 +3,7 @@ import { ListPlus } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { DetailHeader, detailButton } from '@/components/music/DetailHeader';
+import { PlaylistActions } from '@/components/music/PlaylistActions';
 import { playList, shuffleList } from '@/components/music/play';
 import { EmptyState, LoadError, NeedsExtension } from '@/components/music/States';
 import { TrackList } from '@/components/music/TrackList';
@@ -38,6 +39,7 @@ export default function SpotifyPlaylistPage() {
 
   const playable = rows.rows.filter((t) => !t.unavailable);
   const missing = rows.rows.filter((t) => t.unavailable === 'missing');
+  const matchingReady = rows.status === 'ready' && rows.matching === 0;
   const total = Math.max(rows.total, info.data.total);
   const meta = [
     `${total} ${total === 1 ? 'song' : 'songs'}`,
@@ -66,7 +68,22 @@ export default function SpotifyPlaylistPage() {
         canPlay={playable.length > 0}
         onPlay={() => playList(playable, 0, context)}
         onShuffle={() => shuffleList(playable, context)}
-        extra={<ImportButton title={info.data.name} videoIds={playable.map((t) => t.videoId)} ready={rows.matching === 0} />}
+        extra={
+          <>
+            <PlaylistActions
+              collectionId={`playlist:spotify:${id}`}
+              collectionTitle={info.data.name}
+              tracks={playable}
+              context={context}
+              tracksComplete={matchingReady}
+              canDownload={matchingReady && playable.length > 0}
+              disabledDescription={
+                matchingReady ? 'No matched songs to download' : 'Wait for the playlist songs to finish matching'
+              }
+            />
+            <ImportButton title={info.data.name} videoIds={playable.map((t) => t.videoId)} ready={rows.matching === 0} />
+          </>
+        }
       />
       <TrackList tracks={rows.rows} variant="playlist" source={context.source} />
       <footer className={detailFooter}>

@@ -3,8 +3,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Menu, MenuHeader, MenuItem, MenuSeparator } from '@/components/Menu';
 import {
   AddToPlaylistIcon,
-  DownloadIcon,
-  DownloadedIcon,
   DownloadProgressRing,
   PlayLastIcon,
   PlayNextIcon,
@@ -12,6 +10,7 @@ import {
   SortIcon,
 } from '@/components/icons/MenuIcons';
 import { detailButton } from '@/components/music/DetailHeader';
+import { CollectionDownloadRow } from '@/components/music/CollectionDownloadRow';
 import { PlaylistChoices } from '@/components/music/TrackMenu';
 import { prepareTracks, type ListContext } from '@/components/music/play';
 import { useSignedIn } from '@/data/music/queries';
@@ -22,7 +21,6 @@ import {
   downloadAlbum,
   removeAlbumDownloads,
   useDownloads,
-  verifyDownloadedTrack,
 } from '@/playback/download';
 import { usePlayer } from '@/state/player';
 import { copyText, toast } from '@/state/toast';
@@ -50,109 +48,6 @@ export function sortAlbumTracks(tracks: Track[], sort: AlbumSortOrder): Track[] 
 }
 
 export const albumShareUrl = (albumId: string) => `https://music.youtube.com/browse/${albumId}`;
-
-/** Apple-style batch download row inside Album ⋯ menu: live progress + tap-to-cancel, or Downloaded + Remove. */
-function AlbumDownloadMenuRow({
-  albumId,
-  albumTitle,
-  playableTracks,
-  onClose,
-}: {
-  albumId: string;
-  albumTitle: string;
-  playableTracks: Track[];
-  onClose: () => void;
-}) {
-  const batch = useDownloads((s) => s.collections[albumId]);
-  const active = useDownloads((s) => s.active);
-  const downloaded = useDownloads((s) => s.downloaded);
-  const wasDownloading = useRef(false);
-
-  const uniqueTracks = useMemo(() => {
-    const seen = new Set<string>();
-    return playableTracks.filter((t) => {
-      if (!t.videoId || seen.has(t.videoId)) return false;
-      seen.add(t.videoId);
-      return true;
-    });
-  }, [playableTracks]);
-
-  const downloadedCount = uniqueTracks.filter((t) => t.videoId in downloaded).length;
-  const allDownloaded = uniqueTracks.length > 0 && downloadedCount === uniqueTracks.length;
-  const remainingCount = uniqueTracks.length - downloadedCount;
-
-  useEffect(() => {
-    const existingIds = uniqueTracks.filter((t) => t.videoId in downloaded).map((t) => t.videoId);
-    if (!existingIds.length) return;
-    void Promise.all(existingIds.map((id) => verifyDownloadedTrack(id)));
-  }, [uniqueTracks, downloaded]);
-
-  useEffect(() => {
-    if (batch) {
-      wasDownloading.current = true;
-      return;
-    }
-    if (wasDownloading.current && allDownloaded) {
-      wasDownloading.current = false;
-      const timer = setTimeout(onClose, 850);
-      return () => clearTimeout(timer);
-    }
-    wasDownloading.current = false;
-  }, [batch, allDownloaded, onClose]);
-
-  if (batch) {
-    const fraction = collectionDownloadProgress(batch, active);
-    const pct = Math.round(fraction * 100);
-    return (
-      <MenuItem
-        icon={
-          <span className="text-primary">
-            <DownloadProgressRing fraction={fraction} size={17} stopSquare />
-          </span>
-        }
-        description={`${batch.completed} of ${batch.total} song${batch.total === 1 ? '' : 's'}`}
-        trailing={
-          <span className="type-caption-1 font-semibold text-primary tabular-nums">
-            {pct > 0 ? `${pct}% · Cancel` : 'Cancel'}
-          </span>
-        }
-        onSelect={() => cancelAlbumDownload(albumId)}
-      >
-        Downloading
-      </MenuItem>
-    );
-  }
-
-  if (allDownloaded) {
-    return (
-      <MenuItem
-        icon={
-          <span className="text-primary">
-            <DownloadedIcon size={17} />
-          </span>
-        }
-        trailing={<span className="type-caption-1 font-medium text-primary">Remove</span>}
-        onSelect={() => {
-          onClose();
-          void removeAlbumDownloads(albumTitle, uniqueTracks);
-        }}
-      >
-        Downloaded
-      </MenuItem>
-    );
-  }
-
-  return (
-    <MenuItem
-      icon={<DownloadIcon size={17} />}
-      description={downloadedCount > 0 ? `${remainingCount} of ${uniqueTracks.length} remaining` : null}
-      disabled={uniqueTracks.length === 0}
-      onSelect={() => void downloadAlbum(albumId, albumTitle, uniqueTracks)}
-    >
-      Download all
-    </MenuItem>
-  );
-}
 
 function AlbumMenuItems({
   albumId,
@@ -218,10 +113,14 @@ function AlbumMenuItems({
         Add to queue
       </MenuItem>
       <MenuSeparator />
-      <AlbumDownloadMenuRow
-        albumId={albumId}
-        albumTitle={albumTitle}
-        playableTracks={playableTracks}
+      <CollectionDownloadRow
+        collectionId={albumId}
+        collectionType="album"
+        collectionTitle={albumTitle}
+        tracks={playableTracks}
+        onDownload={() => void downloadAlbum(albumId, albumTitle, playableTracks)}
+        onCancel={() => cancelAlbumDownload(albumId)}
+        onRemove={() => void removeAlbumDownloads(albumTitle, playableTracks)}
         onClose={onClose}
       />
       <MenuSeparator />

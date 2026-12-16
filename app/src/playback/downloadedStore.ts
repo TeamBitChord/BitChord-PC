@@ -15,7 +15,10 @@ export interface DownloadedTrackMeta {
 }
 
 export interface CollectionDownload {
-  albumId: string;
+  collectionId: string;
+  collectionType: 'album' | 'playlist';
+  /** Kept for album callers that still identify their batch by album id. */
+  albumId?: string;
   title: string;
   total: number;
   completed: number;
@@ -31,7 +34,7 @@ export interface ResolvedLocalDownload {
   meta: DownloadedTrackMeta | null;
 }
 
-/** Tracks being saved, completed paths, rich metadata, failure reasons, and active album batches. */
+/** Tracks being saved, completed paths, rich metadata, failure reasons, and active collection batches. */
 export interface DownloadsState {
   active: Record<string, number>;
   activeMeta: Record<string, Track>;
