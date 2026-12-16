@@ -17,6 +17,9 @@ export function clock(seconds: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
+/** Between redraws of a steadily playing bar (see the draw loop). */
+const STEADY_MS = 250;
+
 export interface UseScrubberOptions {
   /** Fade out elapsed/remaining timestamps while "Mixing" replaces them (fullscreen); miniplayer keeps them hover-only. */
   hideTimestampsDuringMix?: boolean;
@@ -56,11 +59,15 @@ export function useScrubber(pausedByHost = false, { hideTimestampsDuringMix = tr
     const element = bar.current;
     if (!element || (!audio && !nowPlaying)) return;
     let frame = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     let lastElapsed = '';
     let lastRemaining = '';
     let lastMixActive = false;
     const reducedMotion = prefersReducedMotion();
     const draw = () => {
+      // A seek draws straight away: whatever was already scheduled goes, or each seek adds a loop.
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
       const duration =
         audio && Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : (nowPlaying?.durationSec ?? 0);
       // during a loop mix the element is paused under the decks: the mix's own playhead
@@ -121,8 +128,12 @@ export function useScrubber(pausedByHost = false, { hideTimestampsDuringMix = tr
         lastRemaining = nextRemaining;
         remaining.current.textContent = nextRemaining;
       }
-      if (!pausedByHost && (audio || isRemote()) && (!paused || dragging !== null || mix.active || beat)) {
-        frame = requestAnimationFrame(draw);
+      if (!pausedByHost && (audio || isRemote())) {
+        if (dragging !== null || mix.active || beat) frame = requestAnimationFrame(draw);
+        // Plain playback moves the bar a pixel or two a second: four redraws a second are enough,
+        // rather than one per display refresh for as long as music plays. Still through a frame,
+        // so a hidden window doesn't draw at all.
+        else if (!paused) timer = setTimeout(() => (frame = requestAnimationFrame(draw)), STEADY_MS);
       }
     };
     draw();
@@ -149,16 +160,15 @@ export function useScrubber(pausedByHost = false, { hideTimestampsDuringMix = tr
     if (pausedByHost || !audio) {
       return () => {
         cancelAnimationFrame(frame);
+        clearTimeout(timer);
         resetMixStyles();
       };
     }
-    const onSeeked = () => {
-      cancelAnimationFrame(frame);
-      draw();
-    };
+    const onSeeked = () => draw();
     audio.addEventListener('seeked', onSeeked);
     return () => {
       cancelAnimationFrame(frame);
+      clearTimeout(timer);
       audio.removeEventListener('seeked', onSeeked);
       resetMixStyles();
     };
