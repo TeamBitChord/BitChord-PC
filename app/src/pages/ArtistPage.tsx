@@ -1,3 +1,4 @@
+import { tr } from '@/i18n';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useMemo, useState, type CSSProperties } from 'react';
 import { useParams } from 'react-router';
@@ -143,10 +144,10 @@ function extractSongCount(meta: string | undefined, trackCount: number | undefin
   const match = meta?.match(/\b(\d+)\s+songs?\b/i);
   if (match) {
     const count = Number(match[1]);
-    return `${count} ${count === 1 ? 'song' : 'songs'}`;
+    return `${count} ${count === 1 ? tr('song') : tr('songs')}`;
   }
   if (trackCount && trackCount > 0) {
-    return `${trackCount} ${trackCount === 1 ? 'song' : 'songs'}`;
+    return `${trackCount} ${trackCount === 1 ? tr('song') : tr('songs')}`;
   }
   return null;
 }
@@ -227,9 +228,9 @@ function LatestReleaseCard({ item }: { item: MusicItem }) {
   );
 
   return (
-    <section className="min-w-0 w-fit max-w-full" aria-label="Latest Release">
+    <section className="min-w-0 w-fit max-w-full" aria-label={tr("Latest Release")}>
       <div className="mb-3.5 flex min-h-[22px] items-center">
-        <h2 className="type-title-2-emphasized">Latest Release</h2>
+        <h2 className="type-title-2-emphasized">{tr("Latest Release")}</h2>
       </div>
       <div className="inline-flex max-w-full items-center gap-4">
         <div className="group/art relative aspect-square size-[180px] sm:size-[196px] shrink-0 overflow-hidden rounded-artwork-lg shadow-[0_8px_24px_-6px_#00000066]">
@@ -240,7 +241,7 @@ function LatestReleaseCard({ item }: { item: MusicItem }) {
             <button
               type="button"
               className="absolute inset-0 z-1 rounded-[inherit]"
-              aria-label={`Play ${item.title}`}
+              aria-label={tr("Play {0}", item.title)}
               onClick={() => void onPlay()}
             />
           )}
@@ -248,7 +249,7 @@ function LatestReleaseCard({ item }: { item: MusicItem }) {
           <button
             type="button"
             className="pointer-events-auto absolute bottom-2.5 left-2.5 z-3 grid size-8 place-items-center rounded-full bg-[#00000066] text-white opacity-0 shadow-[0_2px_8px_#0000004d] ring-1 ring-white/15 [backdrop-filter:saturate(180%)_blur(16px)] transition-[opacity,transform,background-color] duration-150 group-hover/art:opacity-100 focus-visible:opacity-100 hover:scale-105 hover:bg-(--artist-icon,var(--keyColorBG)) active:scale-95 disabled:opacity-45"
-            aria-label={`Play ${item.title}`}
+            aria-label={tr("Play {0}", item.title)}
             disabled={playing}
             onClick={(e) => {
               e.preventDefault();
@@ -303,9 +304,9 @@ function LatestAndTopSongs({
         <div className="shrink-0 max-md:px-(--body-gutter) md:snap-start">
           <LatestReleaseCard item={latestRelease} />
         </div>
-        <section className="min-w-0 md:flex-none" aria-label="Top Songs">
+        <section className="min-w-0 md:flex-none" aria-label={tr("Top Songs")}>
           <ShelfTitle
-            title="Top Songs"
+            title={tr("Top Songs")}
             to={topSongsSeeAll ? browseHref(topSongsSeeAll) : null}
             className="mb-3.5 flex min-h-[22px] items-center type-title-2-emphasized max-md:mx-(--body-gutter)"
           />
@@ -326,7 +327,7 @@ function LatestAndTopSongs({
 function SignedByCaption({ name, className = '' }: { name: string; className?: string }) {
   return (
     <p className={`type-callout text-secondary ${className}`.trim()}>
-      Signed by <span className="font-semibold text-primary">{name}</span>
+      {tr("Signed by")} <span className="font-semibold text-primary">{name}</span>
     </p>
   );
 }
@@ -500,7 +501,7 @@ export default function ArtistPage() {
 
   const data = artist.data;
   const aboutSignature = apple?.logoUrl ? signature : null;
-  const topSongs = { title: `${data.name}: Top Songs`, type: 'artist' as const, id: data.id };
+  const topSongs = { title: tr("{0}: Top Songs", data.name), type: 'artist' as const, id: data.id };
   const latestRelease = pickLatestRelease(data.shelves);
   const activeMotion = heroSource === 'apple-motion';
   const heroAspect = activeMotion && motionAspect && motionAspect >= 1.35 ? motionAspect : 1165 / 604;
@@ -540,9 +541,9 @@ export default function ArtistPage() {
           type="button"
           className={`${overlayGlassButtonClass} absolute ${hasWindowControls ? 'top-[52px]' : 'top-4'} right-(--body-gutter) z-2`}
           style={{ WebkitAppRegion: 'no-drag' } as CSSProperties}
-          aria-label="Share artist"
-          title="Share"
-          onClick={() => void copyText(shareUrl, 'Link copied')}
+          aria-label={tr("Share artist")}
+          title={tr("Share")}
+          onClick={() => void copyText(shareUrl, tr("Link copied"))}
         >
           <ShareIcon size={17} />
         </button>
@@ -649,7 +650,7 @@ export default function ArtistPage() {
                   } as CSSProperties)
                 : undefined
             }
-            aria-label={`Play ${data.name}`}
+            aria-label={tr("Play {0}", data.name)}
             disabled={!data.topSongs.length}
             onClick={() => playList(data.topSongs, 0, { source: topSongs })}
           >
@@ -658,13 +659,13 @@ export default function ArtistPage() {
           {!apple && appleUngranted.length > 0 && (
             // The lyrics panel's permission notice, as a pill over the photograph.
             <div className="mt-3 flex items-center gap-2.5 rounded-pill bg-[#0000004d] py-1.5 pr-2 pl-3.5 type-callout text-[#ffffffcc] [backdrop-filter:blur(20px)_saturate(1.6)]">
-              <span>Apple Music artist art needs the extension’s permission.</span>
+              <span>{tr("Apple Music artist art needs the extension’s permission.")}</span>
               <button
                 className="flex-none rounded-pill bg-[#ffffff26] px-2.5 py-1 type-callout-emphasized text-white hover:bg-[#ffffff40]"
                 // Stays until the extension confirms the grant (checked when this tab comes back).
                 onClick={requestAppleAccess}
               >
-                Allow
+                {tr("Allow")}
               </button>
             </div>
           )}
@@ -688,7 +689,7 @@ export default function ArtistPage() {
           )}
           {data.topSongs.length > 0 && (
             <TrackShelf
-              title="Top Songs"
+              title={tr("Top Songs")}
               to={data.topSongsSeeAll ? browseHref(data.topSongsSeeAll) : null}
               tracks={data.topSongs}
               source={topSongs}
@@ -702,10 +703,10 @@ export default function ArtistPage() {
       {(data.description || aboutSignature) && (
         <section
           className="mx-(--body-gutter) mt-3 mb-10 flex flex-col gap-6 md:flex-row md:items-center md:gap-10"
-          aria-label={`About ${data.name}`}
+          aria-label={tr("About {0}", data.name)}
         >
           <div className="min-w-0 md:max-w-[720px] md:flex-1">
-            <h2 className="type-title-2-emphasized">About {data.name}</h2>
+            <h2 className="type-title-2-emphasized">{tr("About")} {data.name}</h2>
             {data.description && (
               <p className="mt-2 max-w-[720px] type-body-tall whitespace-pre-line text-secondary">
                 <DescriptionText text={data.description} />

@@ -1,3 +1,4 @@
+import { tr } from '@/i18n';
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import { ChevronRight, Download, Laptop, Monitor, Palette, PlayCircle, Puzzle, Search, User, Users, Video, X } from 'lucide-react';
 import { ensureAddonsLoaded, useAddons } from '@/addons/store';
@@ -41,8 +42,8 @@ function AddonsLinkRow() {
   const loaded = useAddons((s) => s.loaded);
   useEffect(() => void ensureAddonsLoaded(), []);
   const on = sources.filter((s) => s.enabled).length;
-  const value = !loaded ? null : sources.length === 0 ? 'None' : on === 1 ? '1 on' : `${on} on`;
-  return <LinkRow to="/settings/addons" icon={<Puzzle size={20} />} title="Addons" value={value} />;
+  const value = !loaded ? null : sources.length === 0 ? tr("None") : on === 1 ? tr("1 on") : tr("{0} on", on);
+  return <LinkRow to="/settings/addons" icon={<Puzzle size={20} />} title={tr("Addons")} value={value} />;
 }
 
 /** Settings -> Connect to Phone, under Listen Together as on the phone. */
@@ -50,21 +51,21 @@ function ConnectLinkRow() {
   const snapshot = useConnect((s) => s.snapshot);
   const connected = snapshot?.devices.filter((d) => d.connected) ?? [];
   const value = !snapshot?.enabled
-    ? 'Off'
+    ? tr("Off")
     : connected.length
-      ? `Connected to ${connected.map((d) => d.name).join(', ')}`
-      : 'Play on your phone over Wi-Fi, hotspot or USB';
-  return <LinkRow to="/settings/connect" icon={<Laptop size={20} />} title="Connect to Phone" value={value} />;
+      ? tr("Connected to {0}", connected.map((d) => d.name).join(', '))
+      : tr("Play on your phone over Wi-Fi, hotspot or USB");
+  return <LinkRow to="/settings/connect" icon={<Laptop size={20} />} title={tr("Connect to Phone")} value={value} />;
 }
 
-const DESKTOP_DETAIL = desktop?.platform === 'darwin' ? 'Menu bar' : 'System tray';
+const DESKTOP_DETAIL = desktop?.platform === 'darwin' ? tr("Menu bar") : tr("System tray");
 const DEVELOPER_HREF = 'https://github.com/kushagrasinghx';
 const DESKTOP_DEVELOPER_HREF = 'https://github.com/TeamBitChord/BitChord-PC/graphs/contributors';
 const COLOPHON_LINKS = [
   { label: 'GitHub', href: 'https://github.com/TeamBitChord/BitChord-PC' },
-  { label: 'Developer', href: desktop || config.desktop ? DESKTOP_DEVELOPER_HREF : DEVELOPER_HREF },
+  { label: tr("Developer"), href: desktop || config.desktop ? DESKTOP_DEVELOPER_HREF : DEVELOPER_HREF },
   { label: 'Discord', href: 'https://discord.gg/pDdKfrdHY6' },
-  { label: 'Website', href: 'https://bitchord.kushagrasingh.in/' },
+  { label: tr("Website"), href: 'https://bitchord.kushagrasingh.in/' },
 ] as const;
 
 /** Main settings page, mirroring the Android SettingsSheet layout. */
@@ -73,23 +74,25 @@ export default function SettingsPage() {
   const [query, setQuery] = useState('');
   const q = query.trim().toLowerCase();
   const match = (title: string) => !q || title.toLowerCase().includes(q);
-  const accountMatch = match('Accounts') || match('Account & Integrations');
-  const listenTogetherMatch = match('Listen Together');
-  const addonsMatch = config.desktop && (match('Addons') || match('Sources'));
-  const desktopMatch = config.desktop && (match('Desktop') || match('Tray') || match('Menu Bar'));
+  const accountMatch = match(tr("Accounts")) || match(tr("Account & Integrations"));
+  const listenTogetherMatch = match(tr("Listen Together"));
+  const addonsMatch = config.desktop && (match(tr("Addons")) || match(tr("Sources")));
+  const desktopMatch = config.desktop && (match(tr("Desktop")) || match(tr("Tray")) || match(tr("Menu Bar")));
   const playbackMatch =
-    match('Playback') || (config.desktop && (match('Bit-Perfect') || match('Bit Perfect') || match('DAC') || match('WASAPI')));
+    match(tr("Playback")) || (config.desktop && (match('Bit-Perfect') || match('Bit Perfect') || match('DAC') || match('WASAPI')));
+  const appearanceMatch = match(tr('Appearance')) || match(tr('Language')) || match('Language');
   const generalMatch =
+    appearanceMatch ||
     addonsMatch ||
     desktopMatch ||
     playbackMatch ||
-    ['Downloads', 'Content Preference', 'Appearance'].some((title) => match(title));
-  const connectMatch = config.desktop && match('Connect to Phone');
+    [tr("Downloads"), tr("Content Preference")].some((title) => match(title));
+  const connectMatch = config.desktop && match(tr("Connect to Phone"));
   const anyMatch = accountMatch || listenTogetherMatch || connectMatch || generalMatch;
 
   return (
     <div className={settingsUi.centered}>
-      <PageHeader title="Settings" />
+      <PageHeader title={tr("Settings")} />
       <div className={settingsUi.body}>
         <div className="relative mb-3">
           <form className="relative flex items-center" role="search" onSubmit={(e) => e.preventDefault()}>
@@ -98,8 +101,8 @@ export default function SettingsPage() {
               className="h-[38px] w-full rounded-pill border border-search-border bg-page pt-1.5 pr-[30px] pb-[5px] pl-7 type-body text-primary placeholder:text-tertiary [&::-webkit-search-cancel-button]:hidden"
               type="search"
               value={query}
-              placeholder="Search settings"
-              aria-label="Search settings"
+              placeholder={tr("Search settings")}
+              aria-label={tr("Search settings")}
               autoComplete="off"
               spellCheck={false}
               onChange={(e) => setQuery(e.currentTarget.value)}
@@ -108,7 +111,7 @@ export default function SettingsPage() {
               <button
                 type="button"
                 className="absolute right-[9px] grid size-4 place-items-center rounded-full bg-tertiary text-page"
-                aria-label="Clear"
+                aria-label={tr("Clear")}
                 onClick={() => setQuery('')}
               >
                 <X size={12} strokeWidth={3} />
@@ -120,13 +123,13 @@ export default function SettingsPage() {
         {/* Accounts */}
         {(accountMatch || listenTogetherMatch || connectMatch) && (
           <>
-            <h2 className={settingsUi.sectionHeaderFirst}>Accounts</h2>
+            <h2 className={settingsUi.sectionHeaderFirst}>{tr("Accounts")}</h2>
             <Card>
               {accountMatch && (
-                <LinkRow to="/settings/account" icon={<User size={20} />} title="Account & Integrations" value="YouTube Music, Spotify, Discord and more" />
+                <LinkRow to="/settings/account" icon={<User size={20} />} title={tr("Account & Integrations")} value={tr("YouTube Music, Spotify, Discord and more")} />
               )}
               {listenTogetherMatch && (
-                <LinkRow to="/settings/listen-together" icon={<Users size={20} />} title="Listen Together" value={party.code ? `In party ${party.code}` : 'Listen in sync with friends'} />
+                <LinkRow to="/settings/listen-together" icon={<Users size={20} />} title={tr("Listen Together")} value={party.code ? tr("In party {0}", party.code) : tr("Listen in sync with friends")} />
               )}
               {connectMatch && <ConnectLinkRow />}
             </Card>
@@ -137,26 +140,26 @@ export default function SettingsPage() {
         {generalMatch && (
           <Card>
             {addonsMatch && <AddonsLinkRow />}
-            {match('Downloads') && (
-              <LinkRow to="/settings/downloads" icon={<Download size={20} />} title="Downloads" value="Offline playback" />
+            {match(tr("Downloads")) && (
+              <LinkRow to="/settings/downloads" icon={<Download size={20} />} title={tr("Downloads")} value={tr("Offline playback")} />
             )}
             {playbackMatch && (
-              <LinkRow to="/settings/playback" icon={<PlayCircle size={20} />} title="Playback" value="Autoplay, crossfade, Automix" />
+              <LinkRow to="/settings/playback" icon={<PlayCircle size={20} />} title={tr("Playback")} value={tr("Autoplay, crossfade, Automix")} />
             )}
-            {match('Content Preference') && (
-              <LinkRow to="/settings/content" icon={<Video size={20} />} title="Content Preference" value="Music-only playback" />
+            {match(tr("Content Preference")) && (
+              <LinkRow to="/settings/content" icon={<Video size={20} />} title={tr("Content Preference")} value={tr("Music-only playback")} />
             )}
-            {match('Appearance') && (
-              <LinkRow to="/settings/appearance" icon={<Palette size={20} />} title="Appearance" value="Theme and artwork" />
+            {appearanceMatch && (
+              <LinkRow to="/settings/appearance" icon={<Palette size={20} />} title={tr("Appearance")} value={tr("Theme, language and artwork")} />
             )}
             {desktopMatch && (
-              <LinkRow to="/settings/desktop" icon={<Monitor size={20} />} title="Desktop" value={DESKTOP_DETAIL} />
+              <LinkRow to="/settings/desktop" icon={<Monitor size={20} />} title={tr("Desktop")} value={DESKTOP_DETAIL} />
             )}
           </Card>
         )}
 
         {q && !anyMatch && (
-          <p className="py-10 text-center type-body text-secondary">No settings match “{query.trim()}”</p>
+          <p className="py-10 text-center type-body text-secondary">{tr("No settings match “")}{query.trim()}”</p>
         )}
 
         {!q && (

@@ -132,6 +132,7 @@ export type TrayAction =
   | 'openSong';
 
 export interface ThumbarState {
+  language?: import('@bitchord/shared/locales').Language;
   hasTrack: boolean;
   playing: boolean;
   hasNext: boolean;

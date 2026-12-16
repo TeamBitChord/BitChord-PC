@@ -1,3 +1,4 @@
+import { browseLabel, playlistLabels } from './labels';
 import type { YTMusic, YTNodes } from 'youtubei.js/web';
 import type {
   AlbumPage,
@@ -144,8 +145,7 @@ export function mapResponsiveItem(node: YTNodes.MusicResponsiveListItem): MusicI
   return {
     kind,
     id,
-    title,
-    subtitle: subtitleFor(kind, artists, album, text(node.subtitle), node.views),
+    ...playlistLabels(id, title, subtitleFor(kind, artists, album, text(node.subtitle), node.views)),
     artists,
     album,
     thumbnail: thumbnailOf(node),
@@ -163,8 +163,7 @@ export function mapTwoRowItem(node: YTNodes.MusicTwoRowItem): MusicItem | null {
   return {
     kind,
     id,
-    title: text(node.title),
-    subtitle: text(node.subtitle),
+    ...playlistLabels(id, text(node.title), text(node.subtitle)),
     artists,
     album: null,
     thumbnail: thumbnailOf(node),
@@ -260,7 +259,7 @@ export function mapShelf(node: unknown): Shelf | null {
     if (!items.length) return null;
     const fromList = shelf.contents[0]?.type === 'MusicResponsiveListItem';
     return {
-      title: text(shelf.header?.title),
+      title: browseLabel(text(shelf.header?.title)),
       strapline: text(shelf.header?.strapline) || null,
       layout: layoutFor(items, fromList),
       items,
@@ -272,7 +271,7 @@ export function mapShelf(node: unknown): Shelf | null {
     const items = shelf.contents.map(mapItem).filter((i): i is MusicItem => !!i);
     if (!items.length) return null;
     return {
-      title: text(shelf.title),
+      title: browseLabel(text(shelf.title)),
       strapline: null,
       layout: layoutFor(items, true),
       items,
@@ -335,9 +334,11 @@ export function mapAlbum(id: string, album: Pick<YTMusic.Album, 'header' | 'cont
 
 export function mapPlaylist(id: string, playlist: { header?: unknown; items: readonly unknown[] }): PlaylistPage {
   const header = playlist.header as YTNodes.MusicResponsiveHeader | undefined;
+  const info = headerInfo(header?.type === 'MusicResponsiveHeader' ? header : undefined);
   return {
     id,
-    ...headerInfo(header?.type === 'MusicResponsiveHeader' ? header : undefined),
+    ...info,
+    ...playlistLabels(id, info.title, info.subtitle),
     tracks: playlist.items.map(mapTrack).filter((t): t is Track => !!t),
   };
 }
@@ -399,8 +400,7 @@ export function mapSearch(search: { contents?: readonly unknown[] | null }): Sea
         const item: MusicItem = {
           kind,
           id,
-          title: text(card.title),
-          subtitle,
+          ...playlistLabels(id, text(card.title), subtitle),
           artists: [],
           album: null,
           thumbnail: thumbnailOf(card),
@@ -481,13 +481,13 @@ export function mapCategories(raw: unknown): CategoryGroup[] {
         const browse = button?.clickCommand?.browseEndpoint;
         if (!button || !browse?.browseId) continue;
         categories.push({
-          title: button.buttonText?.runs?.map((r) => r.text).join('') ?? '',
+          title: browseLabel(button.buttonText?.runs?.map((r) => r.text).join('') ?? ''),
           color: argbToCss(button.solid?.leftStripeColor ?? 0xff444444),
           link: { browseId: browse.browseId, params: browse.params ?? null },
         });
       }
       if (categories.length) {
-        groups.push({ title: grid.header?.gridHeaderRenderer?.title?.runs?.map((r) => r.text).join('') ?? '', categories });
+        groups.push({ title: browseLabel(grid.header?.gridHeaderRenderer?.title?.runs?.map((r) => r.text).join('') ?? ''), categories });
       }
       return;
     }
@@ -541,7 +541,7 @@ export function mapBrowse(page: { header?: unknown; sections?: readonly unknown[
   }
   const header = page.header as { title?: TextLike } | undefined;
   return {
-    title: text(header?.title) || fallbackTitle,
+    title: browseLabel(text(header?.title) || fallbackTitle),
     shelves: mapShelves(sections),
     grid,
     tracks,

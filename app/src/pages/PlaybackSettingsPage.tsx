@@ -1,3 +1,4 @@
+import { tr } from '@/i18n';
 import { AudioLines, AudioWaveform, Gauge, ListMusic, MonitorSmartphone, RefreshCw, Speaker } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
 import { PageHeader } from '@/components/PageHeader';
@@ -65,39 +66,39 @@ export default function PlaybackSettingsPage() {
   const deviceOptions = useMemo(() => {
     const list = devices.data ?? [];
     const options: { value: string; label: string }[] = [
-      { value: AUTO_EXTERNAL_VALUE, label: 'Auto (External DAC / Speaker)' },
+      { value: AUTO_EXTERNAL_VALUE, label: tr("Auto (External DAC / Speaker)") },
     ];
     const selectable = list.filter(isBitPerfectEligibleDevice);
     for (const d of selectable) {
       const tags: string[] = [];
-      if (d.isExternal) tags.push(/usb/i.test(d.enumerator) ? 'USB' : 'External');
-      if (d.isDefault) tags.push('Default');
+      if (d.isExternal) tags.push(/usb/i.test(d.enumerator) ? 'USB' : tr("External"));
+      if (d.isDefault) tags.push(tr("Default"));
       const suffix = tags.length ? ` · ${tags.join(', ')}` : '';
       options.push({ value: d.id, label: `${d.name}${suffix}` });
     }
     if (deviceId && !selectable.some((d) => d.id === deviceId)) {
-      options.push({ value: deviceId, label: 'Disconnected / unsupported device' });
+      options.push({ value: deviceId, label: tr("Disconnected / unsupported device") });
     }
     return options;
   }, [deviceId, devices.data]);
 
   const activeSummary = useMemo(() => {
     if (caps && !caps.supported) {
-      return caps.reason ?? `${caps.backendLabel} unavailable on ${caps.osName}`;
+      return caps.reason ?? tr("{0} unavailable on {1}", caps.backendLabel, caps.osName);
     }
-    if (!exclusiveOn) return 'Off — standard system audio mixer';
+    if (!exclusiveOn) return tr("Off — standard system audio mixer");
     if (exclusiveState?.active) {
-      return `Active (${caps?.backendLabel ?? 'Direct'}): ${exclusiveState.deviceName} · ${exclusiveState.outputBitDepth}-bit / ${formatRateKhz(exclusiveState.outputSampleRateHz)}`;
+      return tr("Active ({0}): {1} · {2}-bit / {3}", caps?.backendLabel ?? tr("Direct"), exclusiveState.deviceName, exclusiveState.outputBitDepth, formatRateKhz(exclusiveState.outputSampleRateHz));
     }
     const list = devices.data ?? [];
     const extCount = list.filter(isBitPerfectEligibleDevice).length;
     if (!deviceId && list.some((d) => d.isDefault && isBluetoothOutputDevice(d)) && extCount === 0) {
-      return 'Paused on Bluetooth output — Bit-Perfect is disabled for Bluetooth';
+      return tr("Paused on Bluetooth output — Bit-Perfect is disabled for Bluetooth");
     }
     if (!deviceId && extCount === 0) {
-      return 'Waiting for an external speaker or USB DAC (built-in speakers & Bluetooth stay on OS mixer)';
+      return tr("Waiting for an external speaker or USB DAC (built-in speakers & Bluetooth stay on OS mixer)");
     }
-    return 'Standby — engages automatically on Lossless, Addon, or local audio tracks';
+    return tr("Standby — engages automatically on Lossless, Addon, or local audio tracks");
   }, [caps, deviceId, devices.data, exclusiveOn, exclusiveState]);
 
   const mixerBypassed = isBitPerfectBypassActive({
@@ -118,12 +119,12 @@ export default function PlaybackSettingsPage() {
 
   return (
     <div className={settingsUi.centered}>
-      <PageHeader title="Playback" back fallback="/settings" />
+      <PageHeader title={tr("Playback")} back fallback="/settings" />
       <div className={settingsUi.body}>
         <section className={settingsUi.group}>
           <Toggle
-            label="AutoPlay"
-            detail="When the queue ends, keep playing similar music."
+            label={tr("AutoPlay")}
+            detail={tr("When the queue ends, keep playing similar music.")}
             icon={<ListMusic size={18} />}
             checked={autoplay}
             onChange={setAutoplay}
@@ -135,19 +136,19 @@ export default function PlaybackSettingsPage() {
               <AudioLines size={18} />
             </span>
             <span className={settingsUi.rowText}>
-              <span>Crossfade</span>
+              <span>{tr("Crossfade")}</span>
               {mixerBypassed ? (
-                <span className={settingsUi.rowDetail}>Unavailable while Bit-Perfect DAC output is active</span>
+                <span className={settingsUi.rowDetail}>{tr("Unavailable while Bit-Perfect DAC output is active")}</span>
               ) : (
-                inParty && <span className={settingsUi.rowDetail}>Off during a Listen Together party, so everyone changes track together</span>
+                inParty && <span className={settingsUi.rowDetail}>{tr("Off during a Listen Together party, so everyone changes track together")}</span>
               )}
             </span>
             <Select<number | 'automix'>
-              label="Crossfade"
+              label={tr("Crossfade")}
               value={automix ? 'automix' : crossfadeSec}
               disabled={mixingHeld}
               options={[
-                ...CROSSFADE_CHOICES.map((seconds) => ({ value: seconds, label: seconds === 0 ? 'Off' : `${seconds} seconds` })),
+                ...CROSSFADE_CHOICES.map((seconds) => ({ value: seconds, label: seconds === 0 ? tr("Off") : tr("{0} seconds", seconds) })),
                 { value: 'automix', label: 'Automix' },
               ]}
               onChange={(value) => (value === 'automix' ? automixWarning.turnOn() : setCrossfade(value))}
@@ -162,32 +163,32 @@ export default function PlaybackSettingsPage() {
                 <AudioWaveform size={18} />
               </span>
               <span className={settingsUi.rowText}>
-                <span>Blend Length</span>
+                <span>{tr("Blend Length")}</span>
                 {mixerBypassed ? (
-                  <span className={settingsUi.rowDetail}>Resumes automatically when switching back to OS mixer</span>
+                  <span className={settingsUi.rowDetail}>{tr("Resumes automatically when switching back to OS mixer")}</span>
                 ) : (
-                  inParty && <span className={settingsUi.rowDetail}>Resumes when you leave the party</span>
+                  inParty && <span className={settingsUi.rowDetail}>{tr("Resumes when you leave the party")}</span>
                 )}
               </span>
               <Select
-                label="Blend Length"
+                label={tr("Blend Length")}
                 value={automixBars}
                 disabled={mixingHeld}
-                options={AUTOMIX_BARS.map((bars) => ({ value: bars, label: `Up to ${bars} bars` }))}
+                options={AUTOMIX_BARS.map((bars) => ({ value: bars, label: tr("Up to {0} bars", bars) }))}
                 onChange={setAutomixBars}
               />
             </label>
           )}
           <Toggle
-            label="Show Stats for Nerds"
-            detail="Codec, bitrate and sample rate under the artist in the full-screen player, and what Automix is doing."
+            label={tr("Show Stats for Nerds")}
+            detail={tr("Codec, bitrate and sample rate under the artist in the full-screen player, and what Automix is doing.")}
             icon={<Gauge size={18} />}
             checked={showNerdStats}
             onChange={setShowNerdStats}
           />
           <Toggle
-            label="Sync Song"
-            detail="Sync your song across Desktop and Mobile Application logged in with same Account"
+            label={tr("Sync Song")}
+            detail={tr("Sync your song across Desktop and Mobile Application logged in with same Account")}
             icon={<MonitorSmartphone size={18} />}
             checked={syncSong}
             onChange={setSyncSong}
@@ -195,22 +196,20 @@ export default function PlaybackSettingsPage() {
         </section>
         {automix && (
           <p className={`${settingsUi.footer} ${mixingHeld ? 'opacity-50' : ''}`}>
-            Automix finds each song’s tempo, key and phrases, then blends on the beat: the next song is time-stretched to match, and
-            the bass swaps over halfway. Where it can, it loops a few instrumental bars of each song and ramps the tempo between
-            them. Songs it can’t read in time play to the end and crossfade. Based on AutoMix by David Finnegan (AGPL-3.0).
+            {tr("Automix finds each song’s tempo, key and phrases, then blends on the beat: the next song is time-stretched to match, and the bass swaps over halfway. Where it can, it loops a few instrumental bars of each song and ramps the tempo between them. Songs it can’t read in time play to the end and crossfade. Based on AutoMix by David Finnegan (AGPL-3.0).")}
           </p>
         )}
 
         {supportsPlatformAudio && (
           <div className="mt-5">
             <h2 className={settingsUi.sectionHeader}>
-              Experimental · Bit-Perfect Audio ({caps?.osName ?? 'Desktop'})
+              {tr("Experimental · Bit-Perfect Audio (")}{caps?.osName ?? tr("Desktop")})
             </h2>
             <section className={settingsUi.group}>
               <Toggle
-                label={`${caps?.backendLabel ?? 'Exclusive'} Pass-Through`}
+                label={tr("{0} Pass-Through", caps?.backendLabel ?? tr("Exclusive"))}
                 detail={
-                  'Bypass the Windows audio mixer and send native PCM directly to external speakers or USB DACs at the track’s original sample rate.'
+                  tr("Bypass the Windows audio mixer and send native PCM directly to external speakers or USB DACs at the track’s original sample rate.")
                 }
                 icon={<BitPerfectMark className="h-3 w-[18px]" />}
                 checked={exclusiveOn}
@@ -227,9 +226,9 @@ export default function PlaybackSettingsPage() {
                       <span className={settingsUi.rowIcon} aria-hidden="true">
                         <Speaker size={18} />
                       </span>
-                      <span className={settingsUi.rowLabel}>Output DAC / Speaker</span>
+                      <span className={settingsUi.rowLabel}>{tr("Output DAC / Speaker")}</span>
                       <Select<string>
-                        label="Output DAC / Speaker"
+                        label={tr("Output DAC / Speaker")}
                         value={deviceId ?? AUTO_EXTERNAL_VALUE}
                         options={deviceOptions}
                         onChange={(next) => {
@@ -245,7 +244,7 @@ export default function PlaybackSettingsPage() {
                       <RefreshCw size={18} />
                     </span>
                     <span className={settingsUi.rowLabel}>
-                      <span className="block">Status</span>
+                      <span className="block">{tr("Status")}</span>
                       <span className="mt-0.5 block type-caption-1 font-normal text-secondary">{activeSummary}</span>
                     </span>
                     {exclusiveSupported.data && (
@@ -254,7 +253,7 @@ export default function PlaybackSettingsPage() {
                         className="cursor-pointer rounded-[6px] bg-quaternary px-2.5 py-1 type-caption-1 text-primary hover:brightness-125"
                         onClick={() => void devices.refetch()}
                       >
-                        Refresh
+                        {tr("Refresh")}
                       </button>
                     )}
                   </div>
@@ -262,9 +261,7 @@ export default function PlaybackSettingsPage() {
               )}
             </section>
             <p className={settingsUi.footer}>
-              Experimental Windows feature. While WASAPI Exclusive is active, BitChord locks the chosen DAC at the track’s sample rate and
-              bypasses app digital volume, Crossfade, and Automix DSP. Other Windows apps cannot play to that exclusive endpoint until
-              playback pauses or switches back.
+              {tr("Experimental Windows feature. While WASAPI Exclusive is active, BitChord locks the chosen DAC at the track’s sample rate and bypasses app digital volume, Crossfade, and Automix DSP. Other Windows apps cannot play to that exclusive endpoint until playback pauses or switches back.")}
             </p>
           </div>
         )}

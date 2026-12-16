@@ -1,3 +1,4 @@
+import { tr } from '@/i18n';
 import type { DetectedExtension } from '@bitchord/shared/bridge';
 import { create } from 'zustand';
 import type { Track } from '@/data/music/types';
@@ -917,7 +918,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
   },
 
   async startRadio(track) {
-    const source: QueueSource = { title: `${track.title} Radio`, type: 'radio', id: `RDAMVM${track.videoId}` };
+    const source: QueueSource = { title: tr("{0} Radio", track.title), type: 'radio', id: `RDAMVM${track.videoId}` };
     const before = get();
     const myRadioToken = ++radioToken;
     if (!before.radioActive && before.queue.length > 0 && before.index >= 0) {
@@ -999,7 +1000,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
         index: null,
         plays: null,
       },
-      { title: 'Debug', type: 'other' },
+      { title: tr("Debug"), type: 'other' },
     );
   },
 
@@ -1325,9 +1326,9 @@ async function startAt(
   if (!extensionReady() && !hasLocalDownload(entry.track.videoId)) {
     usePlayer.setState({
       index: at,
-      nowPlaying: { ...hintOf(entry.track), title: entry.track.title || 'Can’t play this here yet' },
+      nowPlaying: { ...hintOf(entry.track), title: entry.track.title || tr("Can’t play this here yet") },
       status: 'error',
-      error: 'YouTube playback needs the BitChord extension.',
+      error: tr("YouTube playback needs the BitChord extension."),
     });
     return;
   }
@@ -1690,7 +1691,7 @@ function refillAutoplay(force = false, anySeed = false): Promise<void> {
         exhaustedSeeds.add(seed.videoId);
         return;
       }
-      const source: QueueSource = { title: `${seed.title} Radio`, type: 'radio', id: `RDAMVM${seed.videoId}` };
+      const source: QueueSource = { title: tr("{0} Radio", seed.title), type: 'radio', id: `RDAMVM${seed.videoId}` };
       // Still on the same track? One that moved on gets its own top-up.
       if (current.queue[current.index]?.track.videoId !== playing.videoId || !current.autoplay) {
         autoplaySeed = null;
@@ -2215,7 +2216,7 @@ function bindExclusiveEvents() {
         const atSec = front.engine.currentTimeSec();
         exclusiveMuteHold = false;
         front.engine.clearExclusiveSession(true);
-        toast('External DAC disconnected — switched to system output');
+        toast(tr("External DAC disconnected — switched to system output"));
         void rebindAudioOutputMode(atSec);
         return;
       }
@@ -2395,7 +2396,7 @@ function updatePositionState() {
 
 // ---- The party's door (party/partySync.ts): moves the player, reports nothing ----------
 
-const PARTY_SOURCE: QueueSource = { title: 'Listen Together', type: 'queue' };
+const PARTY_SOURCE: QueueSource = { title: tr("Listen Together"), type: 'queue' };
 
 export const partyPlayer = {
   /** Puts the party's running order on the player at [index], at [startSec]; starts it only when [play]. */
@@ -2543,7 +2544,7 @@ export function restoreLastPlayback({
   restoredTrackActive = true;
   const nowPlaying = hintOf(track);
   usePlayer.setState((s) => ({
-    queue: [asEntry(track, 'context', source ?? { title: 'Continue Listening', type: 'other' })],
+    queue: [asEntry(track, 'context', source ?? { title: tr("Continue Listening"), type: 'other' })],
     index: 0,
     nowPlaying,
     status: 'paused',

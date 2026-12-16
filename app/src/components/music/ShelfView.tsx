@@ -1,3 +1,4 @@
+import { tr } from '@/i18n';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { PrefetchLink } from '@/components/PrefetchLink';
@@ -81,7 +82,7 @@ export function ShelfArrows({
     <>
       <button
         className={`${arrow} left-1.5`}
-        aria-label="Previous Page"
+        aria-label={tr("Previous Page")}
         disabled={edges.start}
         onClick={() => page(-1)}
       >
@@ -89,7 +90,7 @@ export function ShelfArrows({
       </button>
       <button
         className={`${arrow} right-1.5`}
-        aria-label="Next Page"
+        aria-label={tr("Next Page")}
         disabled={edges.end}
         onClick={() => page(1)}
       >

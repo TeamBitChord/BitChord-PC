@@ -1,3 +1,4 @@
+import { tr } from '@/i18n';
 import { PrefetchLink } from '@/components/PrefetchLink';
 import { PauseIcon, PlayIcon } from '@/components/icons/Transport';
 import type { MusicItem } from '@/data/music/types';
@@ -48,7 +49,7 @@ function PlayPlatter({ item }: { item: MusicItem }) {
   return (
     <button
       className="pointer-events-auto absolute bottom-2.5 left-2.5 grid size-[30px] place-items-center rounded-full bg-thin-material text-white group-hover/art:[backdrop-filter:saturate(180%)_blur(16px)] group-focus-visible/art:[backdrop-filter:saturate(180%)_blur(16px)] hover:bg-key-bg"
-      aria-label={`Play ${item.title}`}
+      aria-label={tr("Play {0}", item.title)}
       onClick={(e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -84,7 +85,7 @@ function LockupArtwork({ item, width, aspect }: { item: MusicItem; width: number
       {href ? (
         <PrefetchLink to={href} className={overlayLink} aria-label={item.title} />
       ) : (
-        <button className={overlayLink} aria-label={`Play ${item.title}`} onClick={() => playTrack(item)} />
+        <button className={overlayLink} aria-label={tr("Play {0}", item.title)} onClick={() => playTrack(item)} />
       )}
       {/* Hover scrim and platter (report §2: --lockupHoverBGColor, opacity .1s ease-in). */}
       <div className="pointer-events-none absolute inset-0 z-2 rounded-[inherit] bg-lockup-hover opacity-0 transition-opacity duration-100 ease-in group-focus-visible/art:opacity-100 group-hover/art:opacity-100">{isPlayable(item) && <PlayPlatter item={item} />}</div>
@@ -174,7 +175,7 @@ export function TrackLockup({ item, onPlay }: { item: MusicItem; onPlay?: () => 
     <div className="group/track grid h-[55px] grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-x-3 py-[7.5px] pr-3.5 pl-0 [contain:layout_style]">
       <button
         className="group/art relative w-10 rounded-artwork-sm"
-        aria-label={playing ? `Pause ${item.title}` : `Play ${item.title}`}
+        aria-label={playing ? tr("Pause {0}", item.title) : tr("Play {0}", item.title)}
         onClick={onArtClick}
       >
         <Artwork src={item.thumbnail} displayWidth={40} radius="var(--radius-artwork-small)" />

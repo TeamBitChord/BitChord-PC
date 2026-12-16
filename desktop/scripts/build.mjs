@@ -5,7 +5,7 @@
 //   node scripts/build.mjs              main + preload only
 //   node scripts/build.mjs --with-app   the site too (needs VITE_PARTY_SERVER_URL, as app's build does)
 
-import { cpSync, existsSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
@@ -36,7 +36,25 @@ if (process.argv.includes('--with-app')) {
   console.log('renderer/ ← app/dist');
 }
 
+// esbuild does not implement Vite's import.meta.glob. Bundle the same JSON
+// files as static imports so the sandboxed tray preload needs no filesystem access.
+const localesDir = fileURLToPath(new URL('../../shared/src/locales/', import.meta.url));
+const localePlugin = {
+  name: 'bitchord-locales',
+  setup(builder) {
+    builder.onLoad({ filter: /[\\/]locales[\\/]files\.js$/ }, () => {
+      const names = readdirSync(localesDir).filter((name) => name.endsWith('.json')).sort();
+      const entries = names.map((name) => {
+        const path = JSON.stringify('./' + name);
+        return path + ': require(' + path + ')';
+      });
+      return { contents: 'export default {' + entries.join(',') + '}', resolveDir: localesDir };
+    });
+  },
+};
+
 const common = {
+  plugins: [localePlugin],
   bundle: true,
   sourcemap: true,
   external: ['electron'],
