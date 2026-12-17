@@ -39,7 +39,9 @@ jobs:
             os: windows-latest
             target: --win
           - name: macOS
-            os: macos-latest
+            # The app builds both arm64 and x64 DMGs either way; the Intel
+            # runner keeps macOS off the shared arm64 queue.
+            os: macos-15-intel
             target: --mac
           - name: Linux
             os: ubuntu-latest
