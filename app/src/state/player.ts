@@ -29,6 +29,7 @@ import { toast } from '@/state/toast';
 import { equalPowerCrossfade } from '@/playback/equalPowerFade';
 import { hasLocalDownload } from '@/playback/downloadedStore';
 import { useKaraoke } from '@/playback/karaoke/store';
+import { getEpisode, recordEpisode, resumeAtMs } from '@/playback/podcast/progress';
 import { trackLog } from '@/playback/trackLog';
 import type { LoadedTrack, SourceMergeResult, StreamStats, TrackMeta, YouTubeEngine } from '@/playback/youtube/engine';
 import type { AutomixGraph, AutoDJSnapshot } from '@/playback/automix';
@@ -1304,6 +1305,36 @@ function insertUser(tracks: Track[], source: QueueSource | null, isNext: boolean
   usePlayer.setState({ queue: [...queue.slice(0, at), ...entries, ...queue.slice(at)] });
 }
 
+// ---- Podcast progress -------------------------------------------------------------
+
+/** How often a playing episode's position is saved: the most a closed tab can lose. */
+const EPISODE_SAVE_INTERVAL_MS = 10_000;
+let episodeSavedAt = 0;
+
+/** Where the episode in front got to, so it can resume. Never music, never in a party (the host owns the position). */
+function saveEpisode(force = false) {
+  const { queue, index } = usePlayer.getState();
+  const track = queue[index]?.track;
+  const audio = decks?.[active]?.audio;
+  if (!track?.isPodcast || !audio || inParty()) return;
+  const now = Date.now();
+  if (!force && now - episodeSavedAt < EPISODE_SAVE_INTERVAL_MS) return;
+  episodeSavedAt = now;
+  recordEpisode(track.videoId, audio.currentTime * 1000, audio.duration * 1000, now);
+}
+
+/** Where an episode starting from the top should start instead, in seconds. */
+function episodeStartSec(track: Track): number {
+  if (!track.isPodcast || inParty()) return 0;
+  try {
+    return resumeAtMs(getEpisode(track.videoId)) / 1000;
+  } catch {
+    return 0; // Storage blocked: play from the top.
+  }
+}
+
+if (typeof window !== 'undefined') window.addEventListener('pagehide', () => saveEpisode(true));
+
 // ---- Loading and moving through the queue -------------------------------------------
 
 /** Loads queue[at] into the deck in front and plays it. `auto` marks a move the player made on its own. */
@@ -1314,6 +1345,7 @@ async function startAt(
   const state = usePlayer.getState();
   let entry = state.queue[at];
   if (!entry) return;
+  saveEpisode(true); // The one being left, while it is still in front.
   restoredTrackActive = false;
   prefetching = null;
   prefetchedVideoId = null;
@@ -1359,6 +1391,7 @@ async function startAt(
     all[1 - active]!.engine.stop().catch(() => {});
     deck.gain = 1;
     applyVolumes();
+    if (startSec === 0) startSec = episodeStartSec(entry.track);
     const track = await deck.engine.load(entry.track.videoId, { startSec, autoplay, meta: metaOf(entry.track), inParty: inParty() });
     if (token !== loadToken) return;
     applyTrack(track, entry.track);
@@ -2181,6 +2214,7 @@ export function onUserSeek(listener: () => void): () => void {
 }
 
 function handleFrontEnded() {
+  saveEpisode(true);
   restoredTrackActive = false;
   endedListeners.forEach((listener) => listener());
   // The sleep timer's "After this song": the next one is loaded, paused.
@@ -2305,6 +2339,7 @@ function bindElement(deck: Deck, n: number) {
   });
   element.addEventListener('pause', () => {
     if (!element.ended) set('paused');
+    if (inFront()) saveEpisode(true);
   });
   element.addEventListener('waiting', () => set('buffering'));
   element.addEventListener('ended', () => {
@@ -2315,6 +2350,7 @@ function bindElement(deck: Deck, n: number) {
     if (!inFront()) return;
     maybeCrossfade();
     ensureAutoplay();
+    saveEpisode();
   });
   for (const event of ['durationchange', 'ratechange', 'seeked'] as const) {
     element.addEventListener(event, () => {
