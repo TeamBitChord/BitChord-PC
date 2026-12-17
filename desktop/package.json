@@ -1,5 +1,6 @@
 {
   "name": "@bitchord/desktop",
+  "desktopName": "bitchord",
   "private": true,
   "version": "1.11.0",
   "description": "BitChord for Windows, macOS and Linux",

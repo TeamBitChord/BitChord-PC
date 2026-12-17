@@ -1,7 +1,7 @@
 // First: the `browser` global the extension's lib code expects.
 import { chromeUserAgent, EXTENSION_ORIGIN, extensionStorage, setTabsHost } from './browserShim';
 
-import { app, BrowserWindow, ipcMain, net, protocol, session } from 'electron';
+import { app, BrowserWindow, ipcMain, nativeImage, net, protocol, session } from 'electron';
 import { existsSync, statSync } from 'node:fs';
 import { join, normalize, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -95,6 +95,7 @@ app.commandLine.appendSwitch('disable-background-timer-throttling');
 // minutes. Measured: 273 MB → 123 MB in the page's process.
 app.commandLine.appendSwitch('js-flags', '--expose-gc');
 
+if (process.platform === 'linux') app.setDesktopName('bitchord');
 if (!app.requestSingleInstanceLock()) app.quit();
 
 let mainWindow: BrowserWindow | null = null;
@@ -269,7 +270,7 @@ function createMainWindow(): void {
     // at the top of the sidebar, above the BitChord logo, which the sidebar
     // leaves room for (app/src/shell/Sidebar.tsx, MAC_TRAFFIC_LIGHTS).
     ...(process.platform === 'darwin' && { trafficLightPosition: { x: 18, y: 18 } }),
-    icon: join(__dirname, '..', 'build', 'icon.png'),
+    icon: nativeImage.createFromPath(join(__dirname, '..', 'build', 'icon.png')),
     webPreferences: {
       preload: join(__dirname, 'preload.cjs'),
       sandbox: true,
