@@ -417,7 +417,10 @@ export async function buildPresence(token: string, track: DiscordNowPlaying, opt
           start: Math.round(now - track.positionMs / rate),
           end: Math.round(now + Math.max(0, track.durationMs - track.positionMs) / rate),
         },
-        assets: { large_image: largeImage, small_image: null, large_text: null, small_text: null },
+        // The card's optional third information line, as on the phone
+        // (DiscordRPC.updateSong): the page measured the stream and sends the
+        // line only for a premium format, so ordinary lossy streams stay bare.
+        assets: { large_image: largeImage, small_image: null, large_text: track.audioQuality ?? null, small_text: null },
         ...(buttons.length && {
           buttons: buttons.map(([label]) => label),
           metadata: { button_urls: buttons.map(([, url]) => url) },
