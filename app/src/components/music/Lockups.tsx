@@ -5,6 +5,7 @@ import { usePlayer } from '@/state/player';
 import { Artwork } from './Artwork';
 import { ExplicitBadge } from './ExplicitBadge';
 import { artistHref, hrefFor } from './links';
+import { EpisodeMarkLabel, EpisodeProgressBar, useEpisodeMark } from './EpisodeMark';
 import { playTrack, toTrack } from './play';
 import { isMusicItemCurrent, isTrackRowCurrent } from './nowPlayingMatch';
 import { PlayingIndicator } from './PlayingIndicator';
@@ -201,6 +202,7 @@ export function TrackLockup({ item, onPlay }: { item: MusicItem; onPlay?: () => 
   );
   const playing = usePlayer((s) => current && (s.status === 'playing' || s.status === 'buffering'));
   const togglePlay = usePlayer((s) => s.togglePlay);
+  const mark = useEpisodeMark(item.id, item.kind === 'episode');
   const play = onPlay ?? (() => playTrack(item));
   const onArtClick = () => (current ? togglePlay() : play());
   return (
@@ -217,6 +219,7 @@ export function TrackLockup({ item, onPlay }: { item: MusicItem; onPlay?: () => 
           aspect={item.wide ? 16 / 9 : 1}
           radius="var(--radius-artwork-small)"
         />
+        <EpisodeProgressBar mark={mark} />
         {current && (
           <PlayingIndicator
             playing={playing}
@@ -236,6 +239,7 @@ export function TrackLockup({ item, onPlay }: { item: MusicItem; onPlay?: () => 
             {item.title}
           </button>
           {item.explicit && <ExplicitBadge />}
+          <EpisodeMarkLabel mark={mark} />
         </div>
         <div className="truncate type-callout text-secondary">
           <Byline item={item} />
