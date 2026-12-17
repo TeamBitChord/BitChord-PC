@@ -6,6 +6,7 @@ import { isMotionQuality, useAppleSettings } from './data/apple/motionArt';
 import { useArtistSignatureSettings } from './data/artistSignature';
 import { orderedSources, type LyricsSourceId } from './lyrics/sources';
 import { useLyricsSettings } from './lyrics/settings';
+import { useKeybinds } from './state/keybinds';
 
 /**
  * Mirrors the web app's settings into the desktop app's config/settings.json
@@ -63,8 +64,14 @@ export function startConfigSync(): (() => void) | undefined {
         disabled: s.disabled,
         preferSyllables: s.preferSyllables,
         offsetMs: s.offsetMs,
+        showRomanization: s.showRomanization,
+        showTranslation: s.showTranslation,
+        translationTarget: s.translationTarget,
       },
     });
+  };
+  const pushKeybinds = () => {
+    void cfg.set({ keybinds: useKeybinds.getState().bindings });
   };
   let cancelled = false;
   void cfg
@@ -94,7 +101,15 @@ export function startConfigSync(): (() => void) | undefined {
       }
       const lyrics = saved?.lyrics;
       if (lyrics && typeof lyrics === 'object') {
-        const entry = lyrics as { order?: unknown; disabled?: unknown; preferSyllables?: unknown; offsetMs?: unknown };
+        const entry = lyrics as {
+          order?: unknown;
+          disabled?: unknown;
+          preferSyllables?: unknown;
+          offsetMs?: unknown;
+          showRomanization?: unknown;
+          showTranslation?: unknown;
+          translationTarget?: unknown;
+        };
         useLyricsSettings.getState().hydrate({
           ...(Array.isArray(entry.order) && {
             order: orderedSources(entry.order.filter((id): id is LyricsSourceId => typeof id === 'string')),
@@ -104,18 +119,31 @@ export function startConfigSync(): (() => void) | undefined {
           }),
           ...(typeof entry.preferSyllables === 'boolean' && { preferSyllables: entry.preferSyllables }),
           ...(typeof entry.offsetMs === 'number' && Number.isFinite(entry.offsetMs) && { offsetMs: entry.offsetMs }),
+          ...(typeof entry.showRomanization === 'boolean' && { showRomanization: entry.showRomanization }),
+          ...(typeof entry.showTranslation === 'boolean' && { showTranslation: entry.showTranslation }),
+          ...(typeof entry.translationTarget === 'string' && { translationTarget: entry.translationTarget }),
         });
       } else {
         pushLyrics();
+      }
+      const keybinds = saved?.keybinds;
+      if (keybinds && typeof keybinds === 'object') {
+        useKeybinds.getState().hydrate(keybinds as Record<string, unknown>);
+      } else {
+        pushKeybinds();
       }
     })
     .catch(() => {
       pushApple();
       pushSignature();
       pushLyrics();
+      pushKeybinds();
     });
   const unsubSignature = useArtistSignatureSettings.subscribe(pushSignature);
   const unsubLyrics = useLyricsSettings.subscribe(pushLyrics);
+  const unsubKeybinds = useKeybinds.subscribe((s, prev) => {
+    if (s.bindings !== prev.bindings) pushKeybinds();
+  });
 
   return () => {
     cancelled = true;
@@ -125,5 +153,6 @@ export function startConfigSync(): (() => void) | undefined {
     unsubApple();
     unsubSignature();
     unsubLyrics();
+    unsubKeybinds();
   };
 }

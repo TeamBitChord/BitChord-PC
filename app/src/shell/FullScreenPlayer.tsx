@@ -1,4 +1,4 @@
-﻿import { ChevronDown, Maximize, Minimize } from 'lucide-react';
+﻿import { ChevronDown, Maximize, Minimize, PictureInPicture2 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router';
 import {
@@ -24,6 +24,8 @@ import { highestArtwork, sizedArtwork } from '@/lib/artwork';
 import { useDownloads } from '@/playback/downloadedStore';
 import { usePlayer } from '@/state/player';
 import { useUi } from '@/state/ui';
+import { formatKeycaps, useKeybinds } from '@/state/keybinds';
+import { useMiniPlayer } from '@/state/miniPlayer';
 import { desktop } from '@/desktop';
 import { useHasVideo } from '@/state/video';
 import { useLyrics } from '@/lyrics/useLyrics';
@@ -373,6 +375,7 @@ export function FullScreenPlayer() {
   const volumeRevealToken = useUi((s) => s.volumeRevealToken);
   const setFullScreen = useUi((s) => s.setFullScreen);
   const setFullScreenPhase = useUi((s) => s.setFullScreenPhase);
+  const miniCombo = useKeybinds((s) => s.bindings.miniPlayer);
   const finishCloseFullScreen = useUi((s) => s.finishCloseFullScreen);
   const video = useHasVideo(nowPlaying?.videoId);
   const [idle, setIdle] = useState(false);
@@ -850,35 +853,38 @@ export function FullScreenPlayer() {
       <button ref={close} data-fs-corner className={`${corner} top-4 left-5`} aria-label="Close" onClick={() => setFullScreen(false)}>
         <ChevronDown size={22} />
       </button>
-      {/* The music video's quality, just inside the full-screen button. */}
-      {video && (
+      {/* Top-right controls: VideoQuality, Mini player, and Window full screen. */}
+      {(video || Boolean(desktop?.miniPlayer) || showWindowFullScreen) && (
         <div
           data-fs-corner
-          className={`absolute top-[18px] z-3 transition-[opacity,right] duration-300 ease-panel${hidden}${
-            showWindowFullScreen
-              ? videoLyricsOpen
-                ? ' right-15 sm:right-[400px]'
-                : ' right-15'
-              : videoLyricsOpen
-                ? ' right-5 sm:right-[360px]'
-                : ' right-5'
+          className={`absolute top-4 z-3 flex items-center gap-2 transition-[opacity,right] duration-300 ease-panel${hidden}${
+            videoLyricsOpen ? ' right-5 sm:right-[360px]' : ' right-5'
           }`}
         >
-          <VideoQuality />
+          {video && <VideoQuality />}
+          {desktop?.miniPlayer && (
+            <button
+              className={chromeStyle}
+              aria-label="Mini player"
+              title={`Mini player (${formatKeycaps(miniCombo).join('+')})`}
+              onClick={() => void useMiniPlayer.getState().toggle(video)}
+            >
+              <PictureInPicture2 size={17} />
+            </button>
+          )}
+          {/* Shown except when the window is already maximized (the player already fills the
+              screen there). In OS full screen it becomes an exit toggle, so the user can
+              leave full screen from the app. */}
+          {showWindowFullScreen && (
+            <button
+              className={chromeStyle}
+              aria-label={windowFullScreen ? 'Exit full screen' : 'Enter full screen'}
+              onClick={toggleWindowFullScreen}
+            >
+              {windowFullScreen ? <Minimize size={18} /> : <Maximize size={18} />}
+            </button>
+          )}
         </div>
-      )}
-      {/* Shown except when the window is already maximized (the player already fills the
-          screen there). In OS full screen it becomes an exit toggle, so the user can
-          leave full screen from the app. */}
-      {showWindowFullScreen && (
-        <button
-          data-fs-corner
-          className={`${corner} top-4 ${videoLyricsOpen ? 'right-5 sm:right-[360px]' : 'right-5'}`}
-          aria-label={windowFullScreen ? 'Exit full screen' : 'Enter full screen'}
-          onClick={toggleWindowFullScreen}
-        >
-          {windowFullScreen ? <Minimize size={18} /> : <Maximize size={18} />}
-        </button>
       )}
 
       {/* Apple's grid areas "controls lyrics": the artwork column, then the lyrics. */}

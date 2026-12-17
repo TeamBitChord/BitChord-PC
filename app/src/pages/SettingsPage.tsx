@@ -1,5 +1,5 @@
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
-import { ChevronRight, Download, Laptop, Monitor, Palette, PlayCircle, Puzzle, Search, User, Users, Video, X } from 'lucide-react';
+import { ChevronRight, Download, Keyboard, Laptop, Monitor, Palette, PictureInPicture2, PlayCircle, Puzzle, Search, User, Users, Video, X } from 'lucide-react';
 import { ensureAddonsLoaded, useAddons } from '@/addons/store';
 import { config } from '@/config';
 import { desktop } from '@/desktop';
@@ -7,6 +7,7 @@ import { PageHeader } from '@/components/PageHeader';
 import { PrefetchLink } from '@/components/PrefetchLink';
 import { useParty } from '@/party/useParty';
 import { useConnect } from '@/connect/session';
+import { useMiniPlayer } from '@/state/miniPlayer';
 import { settingsUi } from './settingsStyles';
 
 export function Glyph({ Icon, color, ink }: { Icon: ComponentType<{ size?: number }>; color: string; ink?: string }) {
@@ -70,17 +71,22 @@ const COLOPHON_LINKS = [
 /** Main settings page, mirroring the Android SettingsSheet layout. */
 export default function SettingsPage() {
   const party = useParty();
+  const miniStyle = useMiniPlayer((s) => s.snapshot.settings.style);
   const [query, setQuery] = useState('');
   const q = query.trim().toLowerCase();
   const match = (title: string) => !q || title.toLowerCase().includes(q);
   const accountMatch = match('Accounts') || match('Account & Integrations');
   const listenTogetherMatch = match('Listen Together');
   const addonsMatch = config.desktop && (match('Addons') || match('Sources'));
+  const miniMatch = config.desktop && (match('Mini Player') || match('Pill') || match('Picture in Picture'));
+  const shortcutsMatch = match('Keyboard Shortcuts') || match('Hotkeys') || match('Keybinds');
   const desktopMatch = config.desktop && (match('Desktop') || match('Tray') || match('Menu Bar'));
   const playbackMatch =
     match('Playback') || (config.desktop && (match('Bit-Perfect') || match('Bit Perfect') || match('DAC') || match('WASAPI')));
   const generalMatch =
     addonsMatch ||
+    miniMatch ||
+    shortcutsMatch ||
     desktopMatch ||
     playbackMatch ||
     ['Downloads', 'Content Preference', 'Appearance'].some((title) => match(title));
@@ -148,6 +154,17 @@ export default function SettingsPage() {
             )}
             {match('Appearance') && (
               <LinkRow to="/settings/appearance" icon={<Palette size={20} />} title="Appearance" value="Theme and artwork" />
+            )}
+            {miniMatch && (
+              <LinkRow
+                to="/settings/mini-player"
+                icon={<PictureInPicture2 size={20} />}
+                title="Mini Player"
+                value={miniStyle === 'pill' ? 'Pill' : 'Strip'}
+              />
+            )}
+            {shortcutsMatch && (
+              <LinkRow to="/settings/shortcuts" icon={<Keyboard size={20} />} title="Keyboard Shortcuts" value="Customize keybindings" />
             )}
             {desktopMatch && (
               <LinkRow to="/settings/desktop" icon={<Monitor size={20} />} title="Desktop" value={DESKTOP_DETAIL} />

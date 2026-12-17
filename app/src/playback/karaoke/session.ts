@@ -132,8 +132,8 @@ export function startKaraoke(): () => void {
     }
     const { nowPlaying, queue, index } = usePlayer.getState();
     const id = nowPlaying?.videoId ?? '';
-    const { level, singable } = useKaraoke.getState();
-    post({ type: 'level', value: id && id === singable ? level : 1 });
+    const { level } = useKaraoke.getState();
+    post({ type: 'level', value: id ? level : 1 });
     anchor();
     if (!id) return;
     if (id !== current) {

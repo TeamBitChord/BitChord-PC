@@ -14,6 +14,7 @@ import {
 import { join } from 'node:path';
 import { FileStorage } from './storage';
 import { configSet } from './configStore';
+import { disableGhostModeIfActive } from './miniPlayer';
 
 /**
  * Closing the window can keep BitChord running in the system tray (the menu
@@ -133,9 +134,11 @@ export const onSessionEnd = letGo;
 const trayImage = () => nativeImage.createFromPath(join(__dirname, '..', 'build', 'tray.png'));
 
 function showWindow(window: BrowserWindow | null, create: () => void): void {
+  disableGhostModeIfActive();
   if (!window || window.isDestroyed()) return create();
   if (window.isMinimized()) window.restore();
   window.show();
+  window.moveTop();
   window.focus();
 }
 

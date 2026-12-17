@@ -13,6 +13,8 @@ import { LYRIC_ORIGINS } from '../../extension/lib/lyricHosts';
 import { installRules } from '../../extension/lib/rules';
 import { installEngine, type RequestContext } from './dnr';
 import { releaseMemoryWhileHidden } from './memory';
+import { disableGhostModeIfActive, attachMiniWindow, flushMiniPlayerSettings, readInitialMiniTransparentSync, setUpMiniPlayer } from './miniPlayer';
+import { flushGlobalShortcuts, setUpGlobalShortcuts, unregisterGlobalShortcuts } from './globalShortcuts';
 import { attachTrayWindow, closeToTray, flushDesktopSettings, onSessionEnd, resolveTrayRpc, settingsNow, setUpTray, updateTrayPlayback } from './tray';
 import { setUpThumbar, type ThumbarController } from './thumbar';
 import { ensureAppFolders } from './appPaths';
@@ -95,10 +97,14 @@ app.commandLine.appendSwitch('disable-background-timer-throttling');
 // minutes. Measured: 273 MB → 123 MB in the page's process.
 app.commandLine.appendSwitch('js-flags', '--expose-gc');
 
-if (!app.requestSingleInstanceLock()) app.quit();
+if (!app.requestSingleInstanceLock()) {
+  console.warn('BitChord: another instance is already running (quit BitChord from the System Tray before restarting).');
+  app.quit();
+}
 
 let mainWindow: BrowserWindow | null = null;
 let thumbar: ThumbarController | null = null;
+let pillTransparent = false;
 
 // ---- The site, from the app's own files ------------------------------------------
 
@@ -261,7 +267,8 @@ function createMainWindow(): void {
     minHeight: 560,
     title: 'BitChord',
     show: false,
-    backgroundColor: '#000000',
+    transparent: pillTransparent,
+    backgroundColor: pillTransparent ? '#00000000' : '#000000',
     autoHideMenuBar: true,
     frame: false,
     titleBarStyle: 'hidden',
@@ -281,9 +288,30 @@ function createMainWindow(): void {
     },
   });
 
-  mainWindow.once('ready-to-show', () => mainWindow?.show());
+  let shown = false;
+  const revealMainWindow = () => {
+    if (shown) return;
+    shown = true;
+    clearTimeout(showFallback);
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    mainWindow.show();
+    mainWindow.focus();
+  };
+  const showFallback = setTimeout(revealMainWindow, 2500);
+
+  mainWindow.once('ready-to-show', revealMainWindow);
+  mainWindow.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
+    if (!isMainFrame || errorCode === -3) return;
+    console.error('[main] failed to load', validatedURL, errorCode, errorDescription);
+    revealMainWindow();
+    if (DEV && validatedURL.startsWith(DEV_ORIGIN) && mainWindow && !mainWindow.isDestroyed()) {
+      const html = `<!doctype html><html><body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#121214;color:#f4f4f5;font-family:system-ui,sans-serif;text-align:center;padding:24px"><div style="max-width:420px"><h2 style="margin:0 0 8px">Dev server tidak berjalan</h2><p style="margin:0 0 16px;color:#a1a1aa;font-size:14px">Jalankan <code style="background:#27272a;padding:2px 6px;border-radius:4px">pnpm dev</code> di terminal lain agar <code style="background:#27272a;padding:2px 6px;border-radius:4px">${DEV_ORIGIN}</code> aktif, lalu klik Retry.</p><button onclick="location.href='${DEV_ORIGIN}/'" style="padding:8px 18px;border:0;border-radius:999px;background:#fa586a;color:#fff;font-weight:600;cursor:pointer">Retry</button></div></body></html>`;
+      void mainWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+    }
+  });
   thumbar?.attach(mainWindow);
   attachTrayWindow(mainWindow);
+  attachMiniWindow(mainWindow);
 
   // Tell the page when the window enters or leaves OS full screen, so the
   // full-screen player can show or hide its own toggle accordingly.
@@ -323,21 +351,36 @@ function createMainWindow(): void {
   releaseMemoryWhileHidden(mainWindow);
 
   mainWindow.on('closed', () => {
+    clearTimeout(showFallback);
     mainWindow = null;
     discord.allPagesClosed();
     // Sign-in windows don't outlive the player (macOS keeps the app itself running).
     for (const { id } of browserWindows()) closeBrowserWindow(id);
   });
 
-  void mainWindow.loadURL(`${PAGE_ORIGIN}/`);
-  if (DEV) mainWindow.webContents.openDevTools({ mode: 'detach' });
+  void mainWindow.loadURL(`${PAGE_ORIGIN}/`).catch((err: unknown) => console.error('[main] loadURL failed:', err));
+  if (DEV && process.env.BITCHORD_DEVTOOLS === '1') mainWindow.webContents.openDevTools({ mode: 'detach' });
+  if (DEV) {
+    mainWindow.webContents.on('before-input-event', (event, input) => {
+      if (input.type !== 'keyDown') return;
+      const toggle =
+        input.key === 'F12' ||
+        ((input.control || input.meta) && input.shift && input.key.toLowerCase() === 'i');
+      if (!toggle || !mainWindow || mainWindow.isDestroyed()) return;
+      event.preventDefault();
+      if (mainWindow.webContents.isDevToolsOpened()) mainWindow.webContents.closeDevTools();
+      else mainWindow.webContents.openDevTools({ mode: 'detach' });
+    });
+  }
 }
 
 /** Brings the window back: from the tray, the dock, or launching BitChord again. */
 function showMainWindow(): void {
+  disableGhostModeIfActive();
   if (!mainWindow) return createMainWindow();
   if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.show();
+  mainWindow.moveTop();
   mainWindow.focus();
 }
 
@@ -384,6 +427,9 @@ app.whenReady().then(async () => {
   installHeaderRules();
   serveBridge();
   await serveDesktopSettings();
+  pillTransparent = readInitialMiniTransparentSync();
+  await setUpMiniPlayer(() => mainWindow, fromPage, pillTransparent);
+  await setUpGlobalShortcuts(() => mainWindow, fromPage);
   // BitChord Connect: phones running BitChord on this network (connect/manager.ts).
   serveConnect(() => mainWindow, fromPage);
   // Software updates from TeamBitChord/BitChord-PC's releases (updates.ts).
@@ -503,17 +549,20 @@ app.whenReady().then(async () => {
 
   createMainWindow();
   app.on('activate', showMainWindow);
-});
+})?.catch((err: unknown) => console.error('[main] startup failed:', err));
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
 
 app.on('before-quit', () => {
+  unregisterGlobalShortcuts();
+  flushGlobalShortcuts();
   disposeExclusiveSync();
   thumbar?.dispose();
   playbackFlush();
   extensionStorage().flush();
   flushDesktopSettings();
+  flushMiniPlayerSettings();
   configFlush();
 });
