@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   advance,
   clearEpisode,
+  continueListening,
   type EpisodeProgress,
   episodeMark,
   getEpisode,
@@ -83,5 +84,34 @@ describe('episode marks', () => {
     stop();
     recordEpisode('ep2', 60_000, 3_600_000, 3, s);
     expect(heard).toHaveLength(3);
+  });
+});
+
+// The same cases as ContinueListeningTest.kt.
+const continueCases = JSON.parse(
+  readFileSync(fileURLToPath(new URL('../../../../fixtures/podcast-continue.json', import.meta.url)), 'utf8'),
+) as {
+  continue: { name: string; limit: number; all: Record<string, EpisodeProgress>; expected: string[] }[];
+  advance: { name: string; before: EpisodeProgress | null; positionMs: number; durationMs: number; now: number; after: EpisodeProgress }[];
+};
+
+describe('continue listening', () => {
+  it.each(continueCases.continue)('continue: $name', (c) =>
+    expect(continueListening(c.all, c.limit).map(([id]) => id)).toEqual(c.expected),
+  );
+  it.each(continueCases.advance)('advance: $name', (c) => expect(advance(c.before, c.positionMs, c.durationMs, c.now)).toEqual(c.after));
+
+  it('shows at most 20 by default', () => {
+    const all = Object.fromEntries(
+      Array.from({ length: 25 }, (_, i) => [`e${i}`, { positionMs: 900_000, durationMs: 3_600_000, played: false, updatedAt: i, title: `E${i}` }]),
+    );
+    expect(continueListening(all)).toHaveLength(20);
+  });
+
+  it('saves the snapshot with progress, and a save without one keeps the last', () => {
+    const s = memory();
+    recordEpisode('ep1', 60_000, 3_600_000, 1, s, { title: 'Ep', show: 'Show', artworkUrl: 'art' });
+    recordEpisode('ep1', 70_000, 3_600_000, 2, s);
+    expect(getEpisode('ep1', s)).toMatchObject({ positionMs: 70_000, title: 'Ep', show: 'Show', artworkUrl: 'art' });
   });
 });

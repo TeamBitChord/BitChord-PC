@@ -14,7 +14,7 @@ let seen = -1;
 let episodes: Record<string, EpisodeProgress> = {};
 
 /** The store, parsed once per change rather than once per row. */
-function allEpisodes(): Record<string, EpisodeProgress> {
+export function allEpisodes(): Record<string, EpisodeProgress> {
   if (seen !== episodesVersion()) {
     try {
       episodes = getAllEpisodes();

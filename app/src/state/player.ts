@@ -1387,7 +1387,11 @@ function saveEpisode(force = false) {
   const now = Date.now();
   if (!force && now - episodeSavedAt < EPISODE_SAVE_INTERVAL_MS) return;
   episodeSavedAt = now;
-  recordEpisode(frontEpisode.videoId, audio.currentTime * 1000, audio.duration * 1000, now);
+  recordEpisode(frontEpisode.videoId, audio.currentTime * 1000, audio.duration * 1000, now, localStorage, {
+    title: frontEpisode.title,
+    show: frontEpisode.artists.map((a) => a.name).join(', ') || undefined,
+    artworkUrl: frontEpisode.thumbnail ?? undefined,
+  });
 }
 
 /** Where an episode starting from the top should start instead, in seconds. */
