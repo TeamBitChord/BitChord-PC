@@ -1,6 +1,8 @@
 # BitChord desktop: Windows (NSIS installer), macOS (DMG, Apple silicon and
-# Intel) and Linux (AppImage and .deb). Built in CI by
-# .github/workflows/desktop.yml, one runner per OS.
+# Intel) and Linux (AppImage, .deb, .rpm, pacman and Flatpak; the AUR recipe
+# and the npm package are made from the release by scripts/aur.mjs and
+# scripts/npm-package.mjs). Built in CI by .github/workflows/desktop.yml, one
+# runner per OS.
 appId: in.bitchord.desktop
 productName: BitChord
 copyright: Copyright © Kushagra Singh
@@ -52,8 +54,83 @@ linux:
   category: AudioVideo;Audio;Player
   maintainer: Kushagra Singh
   synopsis: Music player for YouTube Music
+  # Match the .desktop file, StartupWMClass and Electron's app_id to the app id
+  # (the Flatpak target already names its desktop file in.bitchord.desktop.desktop).
+  syncDesktopName: true
+  # hicolor sizes (scripts/icon.mjs); Flatpak ignores icons larger than 512 px.
+  icon: build/icons
   target:
     - target: AppImage
       arch: [x64]
     - target: deb
       arch: [x64]
+    - target: rpm
+      arch: [x64]
+    - target: pacman
+      arch: [x64]
+    - target: flatpak
+      arch: [x64]
+
+deb:
+  packageName: bitchord
+
+rpm:
+  packageName: bitchord
+  # electron-builder's defaults, plus libsecret (safeStorage for addon tokens);
+  # the parenthesised names cover Fedora/RHEL and openSUSE spellings.
+  depends:
+    - gtk3
+    - libnotify
+    - nss
+    - libXScrnSaver
+    - (libXtst or libXtst6)
+    - xdg-utils
+    - at-spi2-core
+    - (libuuid or libuuid1)
+    - (libsecret or libsecret-1-0)
+
+pacman:
+  packageName: bitchord
+  # electron-builder's pacman default arch name for x64 is `x64`; keep the RPM
+  # style arch string so every Linux arch package reads the same.
+  artifactName: ${productName}-${version}-linux-x86_64.${ext}
+  # electron-builder's defaults list packages that are no longer in the Arch
+  # repositories (http-parser, libappindicator-gtk3); these match the AUR recipe.
+  depends:
+    - alsa-lib
+    - at-spi2-core
+    - gtk3
+    - libdrm
+    - libnotify
+    - libpulse
+    - libsecret
+    - libxml2
+    - libxss
+    - libxtst
+    - nss
+    - util-linux-libs
+    - xdg-utils
+
+flatpak:
+  # The repo's LICENSE is one level above desktop/.
+  license: ../LICENSE
+  runtime: org.freedesktop.Platform
+  runtimeVersion: '25.08'
+  sdk: org.freedesktop.Sdk
+  base: org.electronjs.Electron2.BaseApp
+  baseVersion: '25.08'
+  finishArgs:
+    - --socket=wayland
+    - --socket=fallback-x11
+    - --share=ipc
+    - --device=dri
+    - --socket=pulseaudio
+    - --share=network
+    # Downloads live in $XDG_MUSIC_DIR/BitChord; settings live in the
+    # sandbox's own userData directory.
+    - --filesystem=xdg-music
+    - --talk-name=org.freedesktop.Notifications
+    # safeStorage (addon tokens) uses the session keyring.
+    - --talk-name=org.freedesktop.secrets
+    # The tray icon (StatusNotifierItem).
+    - --talk-name=org.kde.StatusNotifierWatcher

@@ -23,7 +23,42 @@ export interface UpdateAsset {
 }
 
 /** How this copy of the app was installed, which decides the installer it takes. */
-export type InstallKind = 'nsis' | 'dmg' | 'appimage' | 'deb';
+export type InstallKind = 'nsis' | 'dmg' | 'appimage' | 'deb' | 'rpm' | 'pacman' | 'flatpak' | 'npm';
+
+const INSTALL_KINDS: readonly InstallKind[] = ['nsis', 'dmg', 'appimage', 'deb', 'rpm', 'pacman', 'flatpak', 'npm'];
+
+/** The Linux package managers that can own an install under /opt/BitChord. */
+export type LinuxPackageManager = 'dpkg' | 'rpm' | 'pacman';
+
+export interface InstallProbe {
+  platform: NodeJS.Platform;
+  env: Record<string, string | undefined>;
+  /** Inside a Flatpak sandbox (FLATPAK_ID, or /.flatpak-info exists). */
+  flatpak?: boolean;
+  /** Whether [manager] installed the running executable. */
+  ownedBy?: (manager: LinuxPackageManager) => boolean;
+}
+
+/**
+ * How this copy is installed. The npm launcher sets BITCHORD_INSTALL_KIND;
+ * AppImage and Flatpak set APPIMAGE and FLATPAK_ID; deb, rpm and pacman (and
+ * the AUR bitchord-bin package) install to /opt/BitChord, so the package
+ * manager that owns the executable is asked.
+ */
+export function detectInstallKind({ platform, env, flatpak = false, ownedBy = () => false }: InstallProbe): InstallKind {
+  const declared = env.BITCHORD_INSTALL_KIND;
+  if (declared && (INSTALL_KINDS as readonly string[]).includes(declared)) return declared as InstallKind;
+  if (platform === 'win32') return 'nsis';
+  if (platform === 'darwin') return 'dmg';
+  if (env.APPIMAGE) return 'appimage';
+  if (flatpak || env.FLATPAK_ID) return 'flatpak';
+  if (ownedBy('dpkg')) return 'deb';
+  if (ownedBy('rpm')) return 'rpm';
+  if (ownedBy('pacman')) return 'pacman';
+  // An unpacked tarball or an AppImage run without its environment: the .deb is
+  // the closest installer.
+  return 'deb';
+}
 
 export interface AvailableUpdate {
   /** The release's tag without its `v`, as GitHub shows it: `1.12`. */
@@ -76,6 +111,15 @@ function assetPatterns(kind: InstallKind, arch: string): RegExp[] {
       return arch === 'x64' ? [/-linux-x86_64\.AppImage$/i] : [];
     case 'deb':
       return arch === 'x64' ? [/-linux-amd64\.deb$/i] : [];
+    case 'rpm':
+      return arch === 'x64' ? [/-linux-x86_64\.rpm$/i] : [];
+    // Flatpak, pacman and npm installs update through their own tool
+    // (flatpak update, paru/pacman, npm install -g), so the dialog sends the
+    // user to the release page instead of downloading an installer.
+    case 'pacman':
+    case 'flatpak':
+    case 'npm':
+      return [];
   }
 }
 

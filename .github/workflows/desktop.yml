@@ -10,7 +10,9 @@ name: Desktop
 # - A published GitHub release: the same, versioned from its tag (v1.10 →
 #   1.10.0), signed where the signing secrets exist, and the installers and
 #   SHA256SUMS are attached to that release. Files the release already has
-#   are never replaced, so their download counts stay.
+#   are never replaced, so their download counts stay. Linux also builds the
+#   AUR recipe and the npm package; when AUR_SSH_PRIVATE_KEY / NPM_TOKEN exist
+#   it publishes them to the AUR and npm.
 on:
   push:
     branches: [main]
@@ -37,7 +39,9 @@ jobs:
             os: windows-latest
             target: --win
           - name: macOS
-            os: macos-latest
+            # The app builds both arm64 and x64 DMGs either way; the Intel
+            # runner keeps macOS off the shared arm64 queue.
+            os: macos-15-intel
             target: --mac
           - name: Linux
             os: ubuntu-latest
@@ -46,12 +50,17 @@ jobs:
     permissions:
       # Attaching the installers to a release.
       contents: write
+      # npm provenance for the published package (NPM_TOKEN).
+      id-token: write
     # Code signing turns on by itself for published releases once its secrets
     # exist; until then every build is unsigned (macOS ad-hoc), as before.
     # See "Code signing" in desktop/README.md.
     env:
       SIGN_MAC: ${{ github.event_name == 'release' && matrix.name == 'macOS' && secrets.MAC_CSC_LINK != '' }}
       SIGN_WINDOWS: ${{ github.event_name == 'release' && matrix.name == 'Windows' && secrets.SIGNPATH_API_TOKEN != '' }}
+      # Publishing the AUR recipe and the npm package also waits for its secret.
+      PUBLISH_AUR: ${{ github.event_name == 'release' && matrix.name == 'Linux' && secrets.AUR_SSH_PRIVATE_KEY != '' }}
+      PUBLISH_NPM: ${{ github.event_name == 'release' && matrix.name == 'Linux' && secrets.NPM_TOKEN != '' }}
     defaults:
       run:
         shell: bash
@@ -124,6 +133,16 @@ jobs:
             exit 1
           fi
 
+      # .rpm needs rpmbuild, .pacman's fpm needs bsdtar (libarchive-tools), and
+      # the Flatpak target needs flatpak-builder and pulls its runtime, SDK and
+      # Electron BaseApp from Flathub.
+      - name: Linux packaging tools
+        if: matrix.name == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends flatpak flatpak-builder libarchive-tools rpm
+          flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+
       # macOS with SIGN_MAC: signed with the Developer ID certificate
       # (MAC_CSC_LINK, a base64 .p12, and MAC_CSC_KEY_PASSWORD), picked by the
       # team id, with the hardened runtime, then notarized by electron-builder
@@ -151,6 +170,23 @@ jobs:
             export CSC_IDENTITY_AUTO_DISCOVERY=false
           fi
           pnpm exec electron-builder "${args[@]}"
+
+      # The AUR recipe wraps the .deb and the npm package carries out/ and
+      # renderer/, both built above.
+      - name: Make the AUR recipe
+        if: matrix.name == 'Linux'
+        working-directory: desktop
+        env:
+          TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || '' }}
+        run: |
+          args=()
+          if [ -n "$TAG" ]; then args+=(--tag "$TAG"); fi
+          node scripts/aur.mjs "${args[@]}"
+
+      - name: Make the npm package
+        if: matrix.name == 'Linux'
+        working-directory: desktop
+        run: node scripts/npm-package.mjs --pack
 
       # Windows with SIGN_WINDOWS: the installer goes to SignPath, which signs
       # it with the certificate the SignPath Foundation issues to open-source
@@ -196,6 +232,19 @@ jobs:
             desktop/release/*.dmg
             desktop/release/*.AppImage
             desktop/release/*.deb
+            desktop/release/*.rpm
+            desktop/release/*.pacman
+            desktop/release/*.flatpak
+            desktop/release/*.tgz
+          if-no-files-found: error
+
+      - name: Upload the AUR recipe
+        if: matrix.name == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: aur-recipe
+          path: desktop/release/aur
+          include-hidden-files: true
           if-no-files-found: error
 
       # Only files the release doesn't have yet. Replacing one resets its
@@ -211,13 +260,61 @@ jobs:
         run: |
           shopt -s nullglob
           have=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
-          for file in *.exe *.dmg *.AppImage *.deb; do
+          for file in *.exe *.dmg *.AppImage *.deb *.rpm *.pacman *.flatpak *.tgz; do
             if grep -qxF "$file" <<< "$have"; then
               echo "::notice::$file is already on $TAG, so it stays (and keeps its download count)."
             else
               gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" "$file"
             fi
           done
+
+      # Both publishing steps run after the release attachments, so a missing
+      # token scope doesn't keep the installers off the release. Until the
+      # secret exists they are skipped; the artifacts above still hold the
+      # recipe and the tarball.
+      - name: Publish to the AUR
+        if: env.PUBLISH_AUR == 'true'
+        working-directory: desktop/release/aur
+        env:
+          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          install -dm700 "$HOME/.ssh"
+          printf '%s\n' "$AUR_SSH_PRIVATE_KEY" > "$HOME/.ssh/aur"
+          chmod 600 "$HOME/.ssh/aur"
+          ssh-keyscan -t ed25519,rsa aur.archlinux.org >> "$HOME/.ssh/known_hosts"
+          export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/aur -o IdentitiesOnly=yes"
+          export GIT_TERMINAL_PROMPT=0
+          repo="ssh://aur@aur.archlinux.org/bitchord-bin.git"
+          checkout="$RUNNER_TEMP/bitchord-aur"
+          rm -rf "$checkout"
+          if git clone -q "$repo" "$checkout"; then
+            cp PKGBUILD .SRCINFO "$checkout/"
+          else
+            mkdir -p "$checkout"
+            git -C "$checkout" init -q -b master
+            cp PKGBUILD .SRCINFO "$checkout/"
+            git -C "$checkout" remote add origin "$repo"
+          fi
+          cd "$checkout"
+          git add PKGBUILD .SRCINFO
+          if git diff --cached --quiet; then
+            echo "::notice::The AUR package already has this recipe."
+            exit 0
+          fi
+          git -c user.name="BitChord CI" -c user.email="bitchord@users.noreply.github.com" commit -q -m "Update to ${TAG}"
+          git push origin master
+
+      - name: Publish to npm
+        if: env.PUBLISH_NPM == 'true'
+        working-directory: desktop/release/npm
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -euo pipefail
+          echo "//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}" > "$HOME/.npmrc"
+          npm publish --provenance --access public
 
   # Once every installer is built: SHA256SUMS, and a GitHub build provenance
   # attestation for each installer and for SHA256SUMS, which ties the file to

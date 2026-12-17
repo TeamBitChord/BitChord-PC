@@ -47,11 +47,24 @@ This writes the installer for the current OS to `release/`. CI (`.github/workflo
 
 - **Windows**: NSIS installer (x64)
 - **macOS**: DMG (Apple silicon and Intel), ad-hoc signed
-- **Linux**: AppImage and .deb (x64)
+- **Linux**: AppImage, .deb, .rpm, pacman package and Flatpak (x64)
+
+The Linux build also makes the AUR recipe (`release/aur/PKGBUILD` and `.SRCINFO` for `bitchord-bin`, which wraps the .deb) and the npm package (`bitchord-desktop`, in `release/npm/` and packed as `release/bitchord-desktop-<version>.tgz`):
+
+```bash
+corepack pnpm --dir desktop aur-recipe    # needs the .deb in release/
+corepack pnpm --dir desktop npm-package   # packs release/npm/ into a tarball
+```
+
+Both need the built app (`build:app`). On Linux, the rpm target needs `rpmbuild`, the pacman target needs `bsdtar` (`libarchive-tools` on Debian/Ubuntu), and the Flatpak target needs `flatpak-builder` plus the Flathub runtime, SDK and Electron BaseApp (`org.freedesktop.Platform`, `org.freedesktop.Sdk` and `org.electronjs.Electron2.BaseApp` 25.08).
 
 A push to `main` or a pull request builds all three and keeps the installers as run artifacts. *Run workflow* does the same on any branch and adds `SHA256SUMS` and build provenance attestations. When a GitHub release is published, the workflow builds with the version from the tag (`v1.10` becomes `1.10.0`), signs where the signing secrets exist, and attaches the installers and `SHA256SUMS` to that release. A release build needs the repository secrets `VITE_PARTY_SERVER_URL` and `BITCHORD_ADDON_AUTH_URL`.
 
-The icon is `build/icon.png`, rendered from `app/public/favicon.svg` by `corepack pnpm --dir desktop icon`.
+On a published release the Linux job also publishes the AUR recipe to `ssh://aur@aur.archlinux.org/bitchord-bin.git` when `AUR_SSH_PRIVATE_KEY` exists (an SSH key registered with the AUR account), and publishes the npm package when `NPM_TOKEN` exists (an npm token allowed to publish `bitchord-desktop`). Without those secrets the recipe stays in the `aur-recipe` artifact and the npm tarball is attached to the release.
+
+Update checks follow the install: AppImage replaces itself, .deb and .rpm open the system package installer, and Flatpak, pacman/AUR and npm installs point to `flatpak update`, `paru -S bitchord-bin` (or `pacman -U`) and `npm install -g bitchord-desktop@latest`.
+
+The icons are rendered from `app/public/favicon.svg` by `corepack pnpm --dir desktop icon`: `build/icon.png` (Windows and macOS, and the window icon), `build/tray*.png`, and the Linux hicolor set in `build/icons/` (16 to 512 px).
 
 ## Code signing
 
@@ -93,4 +106,4 @@ gh attestation verify BitChord-1.11.0-win-x64.exe -R TeamBitChord/BitChord-PC
 
 - **Windows**: SmartScreen warns on first run. Choose *More info*, then *Run anyway*. A signed installer still warns until it has built up download reputation.
 - **macOS**: Gatekeeper blocks the first launch. Right-click the app, choose *Open*, or run `xattr -cr /Applications/BitChord.app`.
-- **Linux**: Linux has no OS signing. On distributions that restrict unprivileged user namespaces (Ubuntu 24.04 and later), the AppImage may refuse to start. In that case, use the .deb, or start the AppImage with `--no-sandbox`.
+- **Linux**: Linux has no OS signing. On distributions that restrict unprivileged user namespaces (Ubuntu 24.04 and later), the AppImage may refuse to start. In that case, use the .deb, .rpm, pacman or Flatpak package, or start the AppImage with `--no-sandbox`.

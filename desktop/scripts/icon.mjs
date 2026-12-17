@@ -1,8 +1,9 @@
 // Renders the desktop app's icon (build/icon.png, which electron-builder turns
-// into .ico, .icns and the Linux sizes) and its tray icon (build/tray.png at
-// 16 px, with @2x and @3x for high-density screens) from the site's app icon
-// (app/public/favicon.svg). The PNG is committed; run this again only
-// when the logo changes:
+// into .ico and .icns), the Linux hicolor icon set (build/icons/<size>x<size>.png,
+// installed by the deb, rpm, pacman and Flatpak packages) and its tray icon
+// (build/tray.png at 16 px, with @2x and @3x for high-density screens) from the
+// site's app icon (app/public/favicon.svg). The PNGs are committed; run this
+// again only when the logo changes:
 //
 //   corepack pnpm --dir desktop icon
 
@@ -14,6 +15,16 @@ mkdirSync(new URL('../build/', import.meta.url), { recursive: true });
 const png = new Resvg(source, { fitTo: { mode: 'width', value: 1024 } }).render().asPng();
 writeFileSync(new URL('../build/icon.png', import.meta.url), png);
 console.log('build/icon.png');
+
+// Freedesktop hicolor icon sizes. Flatpak ignores icons larger than 512 px, so
+// the set has to include the smaller sizes it can actually install.
+const linuxSizes = [16, 32, 48, 64, 128, 256, 512];
+mkdirSync(new URL('../build/icons/', import.meta.url), { recursive: true });
+for (const size of linuxSizes) {
+  const icon = new Resvg(source, { fitTo: { mode: 'width', value: size } }).render().asPng();
+  writeFileSync(new URL(`../build/icons/${size}x${size}.png`, import.meta.url), icon);
+  console.log(`build/icons/${size}x${size}.png`);
+}
 
 for (const [scale, suffix] of [[1, ''], [2, '@2x'], [3, '@3x']]) {
   const tray = new Resvg(source, { fitTo: { mode: 'width', value: 16 * scale } }).render().asPng();

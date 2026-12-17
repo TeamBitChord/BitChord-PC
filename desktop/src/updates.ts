@@ -1,12 +1,20 @@
 import { app, ipcMain, net, shell, type BrowserWindow } from 'electron';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createWriteStream, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { chmod, copyFile, rename, rm } from 'node:fs/promises';
 import { once } from 'node:events';
 import { join } from 'node:path';
 import { openExternally } from './windows';
-import { LATEST_RELEASE_API, RELEASES_PAGE, readRelease, type AvailableUpdate, type InstallKind } from './updateRelease';
+import {
+  LATEST_RELEASE_API,
+  RELEASES_PAGE,
+  detectInstallKind,
+  readRelease,
+  type AvailableUpdate,
+  type InstallKind,
+  type LinuxPackageManager,
+} from './updateRelease';
 
 /**
  * Software updates, as the Android app does them (AppUpdateChecker): the
@@ -21,7 +29,10 @@ import { LATEST_RELEASE_API, RELEASES_PAGE, readRelease, type AvailableUpdate, t
  * - macOS: the DMG is opened and the app quits, so the new one can be dragged
  *   over it.
  * - Linux AppImage: the file replaces the running AppImage and the app restarts.
- * - Linux .deb: handed to the system's package installer.
+ * - Linux .deb and .rpm: handed to the system's package installer.
+ * - Flatpak, pacman/AUR and npm installs: not replaced here; the dialog points
+ *   at their own update tool (flatpak update, paru -S bitchord-bin or
+ *   pacman -U, npm install -g bitchord-desktop@latest).
  */
 
 export type UpdateDownload =
@@ -44,8 +55,24 @@ const FIRST_CHECK_DELAY_MS = 10_000;
 const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const PROGRESS_INTERVAL_MS = 150;
 
-const installKind: InstallKind =
-  process.platform === 'win32' ? 'nsis' : process.platform === 'darwin' ? 'dmg' : process.env.APPIMAGE ? 'appimage' : 'deb';
+/** Asks the Linux package manager whether it installed the running executable. */
+function packageManagerOwns(manager: LinuxPackageManager): boolean {
+  const command = manager === 'dpkg' ? 'dpkg-query' : manager;
+  const args = manager === 'dpkg' ? ['-S', process.execPath] : manager === 'rpm' ? ['-qf', process.execPath] : ['-Qo', process.execPath];
+  try {
+    execFileSync(command, args, { stdio: 'ignore', timeout: 2000 });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const installKind: InstallKind = detectInstallKind({
+  platform: process.platform,
+  env: process.env,
+  flatpak: existsSync('/.flatpak-info'),
+  ownedBy: packageManagerOwns,
+});
 
 let available: AvailableUpdate | null = null;
 let download: UpdateDownload = { state: 'idle' };
@@ -191,11 +218,16 @@ async function install(): Promise<boolean> {
       app.quit();
       return true;
     }
-    case 'deb': {
+    case 'deb':
+    case 'rpm': {
       const error = await shell.openPath(file);
       if (error) throw new Error(error);
       return true;
     }
+    case 'flatpak':
+    case 'pacman':
+    case 'npm':
+      return false;
   }
 }
 

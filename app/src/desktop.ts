@@ -297,8 +297,8 @@ export interface UpdateSnapshot {
   currentVersion: string;
   available: AvailableUpdate | null;
   download: UpdateDownload;
-  /** How Install works here: nsis (Windows), dmg (macOS), appimage or deb (Linux). */
-  installKind: 'nsis' | 'dmg' | 'appimage' | 'deb';
+  /** How Install works here: nsis (Windows), dmg (macOS), AppImage, or the Linux package manager (deb, rpm, pacman, flatpak, npm). */
+  installKind: 'nsis' | 'dmg' | 'appimage' | 'deb' | 'rpm' | 'pacman' | 'flatpak' | 'npm';
 }
 
 export const desktop: DesktopApi | null =

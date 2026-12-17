@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { LATEST_RELEASE_API, isNewer, pickAsset, readRelease } from './updateRelease';
+import { describe, expect, it, vi } from 'vitest';
+import { LATEST_RELEASE_API, detectInstallKind, isNewer, pickAsset, readRelease, type LinuxPackageManager } from './updateRelease';
 
 const asset = (name: string, extra: Record<string, unknown> = {}) => ({
   name,
@@ -16,6 +16,9 @@ const ASSETS = [
   asset('BitChord-1.12.0-mac-x64.dmg'),
   asset('BitChord-1.12.0-linux-x86_64.AppImage'),
   asset('BitChord-1.12.0-linux-amd64.deb'),
+  asset('BitChord-1.12.0-linux-x86_64.rpm'),
+  asset('BitChord-1.12.0-linux-x86_64.flatpak'),
+  asset('BitChord-1.12.0-linux-x86_64.pacman'),
   asset('SHA256SUMS'),
 ];
 
@@ -54,7 +57,15 @@ describe('updateRelease', () => {
     expect(pickAsset(ASSETS, 'dmg', 'x64')?.name).toBe('BitChord-1.12.0-mac-x64.dmg');
     expect(pickAsset(ASSETS, 'appimage', 'x64')?.name).toBe('BitChord-1.12.0-linux-x86_64.AppImage');
     expect(pickAsset(ASSETS, 'deb', 'x64')?.name).toBe('BitChord-1.12.0-linux-amd64.deb');
+    expect(pickAsset(ASSETS, 'rpm', 'x64')?.name).toBe('BitChord-1.12.0-linux-x86_64.rpm');
     expect(pickAsset(ASSETS, 'deb', 'arm64')).toBeNull();
+    expect(pickAsset(ASSETS, 'rpm', 'arm64')).toBeNull();
+  });
+
+  it('hands Flatpak, pacman and npm installs to their own update tool', () => {
+    expect(pickAsset(ASSETS, 'flatpak', 'x64')).toBeNull();
+    expect(pickAsset(ASSETS, 'pacman', 'x64')).toBeNull();
+    expect(pickAsset(ASSETS, 'npm', 'x64')).toBeNull();
   });
 
   it('lets Apple silicon fall back to the Intel build, but not the other way', () => {
@@ -93,5 +104,37 @@ describe('updateRelease', () => {
     const update = readRelease(release({ assets: [] }), '1.11.0', 'nsis', 'x64');
     expect(update?.asset).toBeNull();
     expect(update?.releaseUrl).toContain('TeamBitChord/BitChord-PC');
+  });
+});
+
+describe('detectInstallKind', () => {
+  const probe = (extra: Partial<Parameters<typeof detectInstallKind>[0]> = {}) =>
+    detectInstallKind({ platform: 'linux', env: {}, ...extra });
+
+  it('reads the platform and its environment markers', () => {
+    expect(probe({ platform: 'win32' })).toBe('nsis');
+    expect(probe({ platform: 'darwin' })).toBe('dmg');
+    expect(probe({ env: { APPIMAGE: '/home/a/BitChord.AppImage' } })).toBe('appimage');
+    expect(probe({ env: { FLATPAK_ID: 'in.bitchord.desktop' } })).toBe('flatpak');
+    expect(probe({ flatpak: true })).toBe('flatpak');
+  });
+
+  it('trusts the launcher declaration over the environment', () => {
+    expect(probe({ env: { BITCHORD_INSTALL_KIND: 'npm', APPIMAGE: '/tmp/BitChord.AppImage' } })).toBe('npm');
+    expect(probe({ env: { BITCHORD_INSTALL_KIND: 'nonsense' } })).toBe('deb');
+  });
+
+  it('asks the package managers that own an install under /opt/BitChord', () => {
+    const owners = (...managers: LinuxPackageManager[]) =>
+      vi.fn((manager: LinuxPackageManager) => managers.includes(manager));
+    expect(probe({ ownedBy: owners('dpkg') })).toBe('deb');
+    expect(probe({ ownedBy: owners('rpm') })).toBe('rpm');
+    expect(probe({ ownedBy: owners('pacman') })).toBe('pacman');
+    // A Flatpak or AppImage install doesn't get probed at all.
+    const unwanted = owners('dpkg', 'rpm', 'pacman');
+    expect(probe({ env: { APPIMAGE: '/tmp/BitChord.AppImage' }, ownedBy: unwanted })).toBe('appimage');
+    expect(unwanted).not.toHaveBeenCalled();
+    // An unpacked build falls back to the .deb.
+    expect(probe({ ownedBy: owners() })).toBe('deb');
   });
 });

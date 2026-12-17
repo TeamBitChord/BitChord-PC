@@ -96,6 +96,21 @@ describe('SoftwareUpdateHost', () => {
     expect(updates.install).toHaveBeenCalledOnce();
   });
 
+  it('opens the system installer for rpm updates', () => {
+    const base = snapshot({ state: 'ready' });
+    push({
+      ...base,
+      installKind: 'rpm',
+      available: {
+        ...base.available!,
+        asset: { ...base.available!.asset!, name: 'BitChord-1.12.0-linux-x86_64.rpm' },
+      },
+    });
+    expect(dialog()?.textContent).toContain('Your package installer will open to finish the update.');
+    click(button('Install Now'));
+    expect(updates.install).toHaveBeenCalledOnce();
+  });
+
   it('offers Try Again and the release page after a failure', () => {
     push(snapshot({ state: 'failed', message: 'The download failed its SHA-256 check.' }));
     expect(dialog()?.textContent).toContain('The download failed its SHA-256 check.');
@@ -103,6 +118,22 @@ describe('SoftwareUpdateHost', () => {
     expect(updates.openRelease).toHaveBeenCalledOnce();
     click(button('Try Again'));
     expect(updates.download).toHaveBeenCalledOnce();
+  });
+
+  it('points Flatpak, pacman and npm installs at their own update tool', () => {
+    const cases = [
+      ['flatpak', 'flatpak update'],
+      ['pacman', 'paru -S bitchord-bin'],
+      ['npm', 'npm install -g bitchord-desktop@latest'],
+    ] as const;
+    for (const [installKind, updateWith] of cases) {
+      const base = snapshot();
+      push({ ...base, installKind, available: { ...base.available!, asset: null } });
+      expect(dialog()?.textContent).toContain('BitChord 1.12 is available.');
+      expect(dialog()?.textContent).toContain(updateWith);
+      expect(button('Download Now')).toBeUndefined();
+      expect(button('Open Releases Page')).toBeDefined();
+    }
   });
 
   it('asks once per release: Remind Me Later holds until a newer one, and the sidebar reopens it', () => {

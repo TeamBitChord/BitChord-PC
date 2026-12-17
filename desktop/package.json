@@ -3,9 +3,11 @@
   "private": true,
   "version": "1.11.0",
   "description": "BitChord for Windows, macOS and Linux",
+  "license": "GPL-3.0-only",
   "author": "Kushagra Singh",
-  "homepage": "https://bitchord.in",
+  "homepage": "https://bitchord.kushagrasingh.in",
   "main": "out/main.cjs",
+  "desktopName": "in.bitchord.desktop.desktop",
   "scripts": {
     "build": "node scripts/build.mjs",
     "build:app": "node scripts/build.mjs --with-app",
@@ -14,7 +16,9 @@
     "dist": "node scripts/build.mjs --with-app && electron-builder --publish never",
     "typecheck": "tsc -p .",
     "test": "vitest run --passWithNoTests",
-    "icon": "node scripts/icon.mjs"
+    "icon": "node scripts/icon.mjs",
+    "npm-package": "node scripts/npm-package.mjs --pack",
+    "aur-recipe": "node scripts/aur.mjs"
   },
   "devDependencies": {
     "@bitchord/shared": "workspace:*",

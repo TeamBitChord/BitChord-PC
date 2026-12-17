@@ -35,6 +35,17 @@ const INSTALL_HINT: Record<UpdateSnapshot['installKind'], string> = {
   dmg: 'BitChord will close and open the installer. Drag BitChord into Applications to replace this version.',
   appimage: 'BitChord will restart on the new version.',
   deb: 'Your package installer will open to finish the update.',
+  rpm: 'Your package installer will open to finish the update.',
+  flatpak: 'Update it from your software center, or run flatpak update.',
+  pacman: 'Update it with your package manager: paru -S bitchord-bin for the AUR package, or pacman -U with the new .pacman file.',
+  npm: 'Update it by running npm install -g bitchord-desktop@latest.',
+};
+
+/** For installs that update through their own tool, when there is no installer to download. */
+const UPDATE_WITH: Partial<Record<UpdateSnapshot['installKind'], string>> = {
+  flatpak: INSTALL_HINT.flatpak,
+  pacman: INSTALL_HINT.pacman,
+  npm: INSTALL_HINT.npm,
 };
 
 export function UpdateDialog({ snapshot, onClose }: { snapshot: UpdateSnapshot; onClose: () => void }) {
@@ -43,6 +54,8 @@ export function UpdateDialog({ snapshot, onClose }: { snapshot: UpdateSnapshot; 
   const name = `BitChord ${update.version}`;
   const updates = desktop?.updates;
   const openRelease = () => void updates?.openRelease();
+
+  const updateWith = UPDATE_WITH[snapshot.installKind];
 
   const message =
     download.state === 'downloading'
@@ -53,7 +66,9 @@ export function UpdateDialog({ snapshot, onClose }: { snapshot: UpdateSnapshot; 
           ? `Couldn’t download ${name}.`
           : update.asset
             ? `${name} is available to download. You have ${snapshot.currentVersion}.`
-            : `${name} is available on GitHub. You have ${snapshot.currentVersion}.`;
+            : updateWith
+              ? `${name} is available. ${updateWith} You have ${snapshot.currentVersion}.`
+              : `${name} is available on GitHub. You have ${snapshot.currentVersion}.`;
 
   const actions =
     download.state === 'downloading' ? (
