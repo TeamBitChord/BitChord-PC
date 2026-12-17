@@ -42,6 +42,8 @@ export interface NowPlaying {
   /** Largest available; size it for display with sizedArtwork(). */
   artworkUrl: string | null;
   durationSec: number;
+  /** Album name when known (helps scrobbling/metadata matching). */
+  albumName?: string | null;
   /** "251 opus 140kbps via VISIONOS", once known; for the debug panel. */
   streamInfo: string | null;
   /** The audio stream field by field, once known; for stats for nerds. */
@@ -693,6 +695,7 @@ function hintOf(track: Track, aliasVideoIds?: string[]): NowPlaying {
     artist: artistNames(track),
     artworkUrl: track.thumbnail,
     durationSec: track.durationSec ?? 0,
+    albumName: track.album?.name ?? null,
     streamInfo: null,
     stream: null,
     format: null,
