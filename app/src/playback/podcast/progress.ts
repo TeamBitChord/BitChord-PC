@@ -9,7 +9,14 @@ export interface EpisodeProgress {
   durationMs: number;
   played: boolean;
   updatedAt: number;
+  /** The episode as last heard, so Continue listening can draw it with no fetch. Absent on older entries. */
+  title?: string;
+  show?: string;
+  artworkUrl?: string;
 }
+
+/** The title, show and artwork saved with an episode's progress. */
+export type EpisodeSnapshot = Pick<EpisodeProgress, 'title' | 'show' | 'artworkUrl'>;
 
 /** Below this an episode counts as not started, and a played one as not yet replayed. */
 export const RESUME_MIN_MS = 15_000;
@@ -47,7 +54,13 @@ export function advance(
   if (prev && !prev.played && !nearEnd && position < RESUME_MIN_MS) {
     return { ...prev, durationMs: duration, updatedAt: now };
   }
-  return { positionMs: position, durationMs: duration, played: nearEnd || replaying, updatedAt: now };
+  return {
+    positionMs: position,
+    durationMs: duration,
+    played: nearEnd || replaying,
+    updatedAt: now,
+    ...(prev && { title: prev.title, show: prev.show, artworkUrl: prev.artworkUrl }),
+  };
 }
 
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
@@ -110,16 +123,26 @@ export function getEpisode(videoId: string, storage: Store = localStorage): Epis
   return load(storage)[videoId] ?? null;
 }
 
-/** The episode is at `positionMs`: save it, marking it played near the end. */
+/**
+ * The episode is at `positionMs`: save it, marking it played near the end.
+ * `snapshot` refreshes its title, show and artwork; what it leaves out keeps the last.
+ */
 export function recordEpisode(
   videoId: string,
   positionMs: number,
   durationMs: number,
   now = Date.now(),
   storage: Store = localStorage,
+  snapshot: EpisodeSnapshot = {},
 ): void {
   const all = load(storage);
-  all[videoId] = advance(all[videoId], positionMs, durationMs, now);
+  const next = advance(all[videoId], positionMs, durationMs, now);
+  all[videoId] = {
+    ...next,
+    title: snapshot.title ?? next.title,
+    show: snapshot.show ?? next.show,
+    artworkUrl: snapshot.artworkUrl ?? next.artworkUrl,
+  };
   const ids = Object.keys(all);
   if (ids.length > MAX_EPISODES) {
     ids.sort((a, b) => all[a]!.updatedAt - all[b]!.updatedAt);
@@ -141,4 +164,21 @@ export function clearEpisode(videoId: string, storage: Store = localStorage): vo
   if (!(videoId in all)) return;
   delete all[videoId];
   save(all, storage);
+}
+
+/** The most episodes Continue listening shows. */
+export const CONTINUE_LIMIT = 20;
+
+/**
+ * Continue listening: episodes a tap resumes (a `started` mark) that the shelf
+ * can draw without a fetch (a snapshot), most recently heard first.
+ */
+export function continueListening(
+  all: Record<string, EpisodeProgress>,
+  limit = CONTINUE_LIMIT,
+): [string, EpisodeProgress][] {
+  return Object.entries(all)
+    .filter(([, p]) => episodeMark(p).kind === 'started' && p.title != null)
+    .sort(([, a], [, b]) => b.updatedAt - a.updatedAt)
+    .slice(0, limit);
 }
