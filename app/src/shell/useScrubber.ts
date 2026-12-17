@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { getAudio as localAudio, getMixBeat, getPlayhead, isRemote, usePlayer } from '@/state/player';
+import { getAudio as localAudio, getMixBeat, getPlayhead, isCrossfading, isRemote, usePlayer } from '@/state/player';
 
 /** This computer's audio, or none while a phone is the one playing (BitChord Connect): then the playhead and length are the phone's. */
 const getAudio = () => (isRemote() ? null : localAudio());
@@ -74,7 +74,9 @@ export function useScrubber(pausedByHost = false) {
   const bar = useRef<HTMLDivElement>(null);
   const elapsed = useRef<HTMLSpanElement>(null);
   const remaining = useRef<HTMLSpanElement>(null);
-  /** "Mixing", in the times' place while an Automix blend runs (the phone's MixingLabel). */
+  /** The quality badge, faded out while a blend or crossfade takes the line. */
+  const qualityLabel = useRef<HTMLSpanElement>(null);
+  /** "Mixing", in the times' place while an Automix blend or crossfade runs (the phone's MixingLabel). */
   const mixLabel = useRef<HTMLSpanElement>(null);
   const pulse = useRef<Pulse>({ cover: 0, depth: 0, phase: 0, locked: false, last: performance.now() });
   const status = usePlayer((s) => s.status);
@@ -101,17 +103,30 @@ export function useScrubber(pausedByHost = false) {
       const paused = head?.paused ?? audio?.paused ?? true;
       const time = dragging !== null && duration > 0 ? dragging * duration : (head?.sec ?? audio?.currentTime ?? 0);
       const base = Math.min(1, Math.max(0, duration > 0 ? time / duration : 0));
-      const beat = dragging === null ? getMixBeat() : null;
-      const mix = stepPulse(pulse.current, performance.now(), beat, paused);
+      // An Automix blend reports its beat; a plain crossfade has none, so the
+      // pulse breathes freely while it steps. Either way the pulse, not a
+      // separate flag, is what claims the bar and swaps the label: a cancelled
+      // or failed fade simply stops feeding it and the cover settles back.
+      const mixBeat = dragging === null ? (getMixBeat() ?? (isCrossfading() ? { phase: null } : null)) : null;
+      const mix = stepPulse(pulse.current, performance.now(), mixBeat, paused);
       const progress = base + (1 - base) * mix.cover;
       element.style.transform = `scaleX(${progress})`;
       if (mix.active || lastMixActive) {
         element.style.opacity = mix.active ? String(mix.alpha) : '';
+        if (qualityLabel.current) {
+          qualityLabel.current.style.opacity = mix.active ? String(1 - mix.cover) : '';
+          // While the mix holds the line, the badge underneath is out of reach
+          // (its button included) until the cover has settled back to nothing.
+          qualityLabel.current.inert = mix.active && mix.cover > 0;
+        }
         if (mixLabel.current) {
+          // The timestamps give their place up only where the mix label exists
+          // (the full-screen player); the miniplayer never writes to them.
           for (const span of [elapsed.current, remaining.current]) {
             if (span) span.style.opacity = mix.active ? String(1 - mix.cover) : '';
           }
           mixLabel.current.style.opacity = mix.active ? String(mix.cover * (0.35 + 0.65 * mix.alpha)) : '0';
+          mixLabel.current.style.pointerEvents = mix.active && mix.cover > 0 ? 'auto' : '';
         }
         lastMixActive = mix.active;
       }
@@ -125,18 +140,23 @@ export function useScrubber(pausedByHost = false) {
         lastRemaining = nextRemaining;
         remaining.current.textContent = nextRemaining;
       }
-      if (!pausedByHost && (audio || isRemote()) && (!paused || dragging !== null || mix.active || beat)) {
+      if (!pausedByHost && (audio || isRemote()) && (!paused || dragging !== null || mix.active || mixBeat)) {
         frame = requestAnimationFrame(draw);
       }
     };
     draw();
     const resetMixStyles = () => {
       element.style.opacity = '';
+      if (qualityLabel.current) {
+        qualityLabel.current.style.opacity = '';
+        qualityLabel.current.inert = false;
+      }
       if (mixLabel.current) {
         for (const span of [elapsed.current, remaining.current]) {
           if (span) span.style.opacity = '';
         }
         mixLabel.current.style.opacity = '0';
+        mixLabel.current.style.pointerEvents = '';
       }
     };
     if (pausedByHost || !audio) {
@@ -184,5 +204,5 @@ export function useScrubber(pausedByHost = false) {
     onPointerCancel: () => setDragging(null),
   };
 
-  return { bar, elapsed, remaining, mixLabel, dragging: dragging !== null, handlers };
+  return { bar, elapsed, remaining, qualityLabel, mixLabel, dragging: dragging !== null, handlers };
 }

@@ -1,10 +1,9 @@
-import { Headphones } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import { useUpgrades } from '@/addons/upgrade';
-import { getCachedExclusiveCapabilities, useDesktopSettings, useExclusiveCapabilities } from '@/desktop';
+import { getCachedExclusiveCapabilities } from '@/desktop';
 import { usePlayer } from '@/state/player';
 import { useUi } from '@/state/ui';
-import { qualityOf } from './quality';
+import { qualityLabel, qualityOf } from './quality';
 
 /** The phone's lossless wave (ic_lossless.xml, traced from Apple Music's glyph), at its own 15×8 size. */
 const WAVE =
@@ -249,14 +248,6 @@ const shine: CSSProperties = {
   color: 'transparent',
 };
 
-const LABELS = {
-  upgrading: 'Upgrading quality',
-  dolby: 'Dolby Atmos',
-  'hi-res': 'Hi-Res Lossless',
-  lossless: 'Lossless',
-  high: 'High quality',
-} as const;
-
 /**
  * The quality badge: full label under the full-screen seek bar, or a compact
  * icon indicator inside the miniplayer (`compact`).
@@ -264,15 +255,10 @@ const LABELS = {
 export function QualityBadge({ className = '', compact = false }: { className?: string; compact?: boolean }) {
   const stream = usePlayer((s) => s.nowPlaying?.stream ?? null);
   const videoId = usePlayer((s) => s.nowPlaying?.videoId ?? null);
-  const mixing = usePlayer((s) => s.mixing);
   const exclusive = usePlayer((s) => s.exclusiveState);
-  const bitPerfect = !mixing && Boolean(exclusive?.active);
-  const desktopSettings = useDesktopSettings();
-  const exclusiveCaps = useExclusiveCapabilities();
-  const bitPerfectPreferred = Boolean(desktopSettings.data?.bitPerfectAudio) && (exclusiveCaps.data?.supported ?? true);
+  const bitPerfect = Boolean(exclusive?.active);
   const upgrading = useUpgrades((s) => !!videoId && s.upgrading.includes(videoId));
-  const quality = mixing ? null : qualityOf(stream, upgrading);
-  const upgradingToBitPerfect = !bitPerfect && quality === 'upgrading' && bitPerfectPreferred;
+  const quality = qualityOf(stream, upgrading);
 
   const [animateBitPerfectEntry, setAnimateBitPerfectEntry] = useState(() => {
     if (!bitPerfect || !videoId) return false;
@@ -296,34 +282,20 @@ export function QualityBadge({ className = '', compact = false }: { className?: 
     }
   }, [bitPerfect, videoId]);
 
-  if (!quality && !bitPerfect) return null;
-  const confirmed = bitPerfect || quality === 'dolby' || quality === 'hi-res' || quality === 'lossless';
-  const upgradingWave = !bitPerfect && quality === 'upgrading';
-  const label = bitPerfect ? 'Bit-Perfect' : upgradingToBitPerfect ? 'Upgrading To Bit-Perfect' : LABELS[quality!];
+  // Only the three measured stream tiers reach the badge; Bit-Perfect is the
+  // output mode's own state, not a stream-quality label.
+  const label = bitPerfect ? 'Bit-Perfect' : qualityLabel(quality);
+  if (!label) return null;
 
-  const iconClass = compact
-    ? confirmed || upgradingWave
-      ? 'text-primary/75'
-      : 'text-secondary'
-    : confirmed || upgradingWave
-      ? 'text-white/75'
-      : 'text-white/45';
+  const iconClass = compact ? 'text-primary/75' : 'text-white/75';
 
-  const glyph =
-    bitPerfect || upgradingToBitPerfect ? (
-      <BitPerfectMark
-        className={iconClass}
-        animated={upgradingToBitPerfect}
-        animateOnEnter={bitPerfect && animateBitPerfectEntry}
-        trackKey={videoId}
-      />
-    ) : quality === 'dolby' ? (
-      <DolbyMark className={`animate-enter motion-reduce:animate-none ${iconClass}`} />
-    ) : quality === 'high' ? (
-      <Headphones size={12} strokeWidth={2.4} className={`animate-enter motion-reduce:animate-none ${iconClass}`} aria-hidden="true" />
-    ) : (
-      <LosslessWave className={iconClass} animated={upgradingWave} trackKey={videoId} />
-    );
+  const glyph = bitPerfect ? (
+    <BitPerfectMark className={iconClass} animateOnEnter={animateBitPerfectEntry} trackKey={videoId} />
+  ) : quality === 'dolby' ? (
+    <DolbyMark className={`animate-enter motion-reduce:animate-none ${iconClass}`} />
+  ) : (
+    <LosslessWave className={iconClass} trackKey={videoId} />
+  );
 
   const openPipeline = (e: React.MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
@@ -359,14 +331,10 @@ export function QualityBadge({ className = '', compact = false }: { className?: 
       aria-haspopup="dialog"
     >
       {glyph}
-      <span key={bitPerfect ? 'bit-perfect' : upgradingToBitPerfect ? 'upgrading-bit-perfect' : quality} className="inline-block animate-morph motion-reduce:animate-none">
-        {confirmed ? (
-          <span className="animate-badge-shine" style={shine}>
-            {label}
-          </span>
-        ) : (
-          <span className={upgradingWave ? 'text-white/55 animate-badge-pulse' : 'text-white/45'}>{label}</span>
-        )}
+      <span key={bitPerfect ? 'bit-perfect' : (quality ?? 'quality')} className="inline-block animate-morph motion-reduce:animate-none">
+        <span className="animate-badge-shine" style={shine}>
+          {label}
+        </span>
       </span>
     </button>
   );

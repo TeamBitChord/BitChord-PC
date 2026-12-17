@@ -1744,7 +1744,19 @@ function ensureAutoplay() {
  */
 const FADE_STEP_MS = 40;
 
-let fade: { token: number; frame: number; pending: boolean } | null = null;
+let fade: { token: number; frame: number; pending: boolean; kind: 'crossfade' | 'version' | 'merge' } | null = null;
+
+/**
+ * True only while a plain crossfade between tracks is actually stepping: not
+ * while the next track loads (the current one plays on untouched), and not for
+ * a version or source swap, which change the same track rather than mix two.
+ * The scrubber reads this so the quality badge yields to "Mixing" for a
+ * crossfade just as it does for an Automix blend, and returns when it ends,
+ * is cancelled, or fails.
+ */
+export function isCrossfading(): boolean {
+  return fade !== null && fade.kind === 'crossfade' && !fade.pending;
+}
 
 function cancelCrossfade() {
   // AutoMix's blend or preloaded next track goes the same way as a fade: the deck in front plays on.
@@ -1795,7 +1807,7 @@ function maybeCrossfade() {
 
   const back = decks[1 - active]!;
   const token = ++loadToken;
-  fade = { token, frame: 0, pending: true };
+  fade = { token, frame: 0, pending: true, kind: 'crossfade' };
   back.gain = 0;
   applyVolumes();
 
@@ -1929,7 +1941,7 @@ async function swapVersion(entry: QueueEntry, target: Track, map: { map(ms: numb
     entry.track.videoId,
   );
   const token = ++loadToken;
-  fade = { token, frame: 0, pending: true };
+  fade = { token, frame: 0, pending: true, kind: 'version' };
   back.gain = 0;
   applyVolumes();
   let track: LoadedTrack;
@@ -2024,7 +2036,7 @@ async function swapSourceUpgrade(
   const back = decks[1 - active]!;
   cancelNextPrefetch(false);
   const token = ++loadToken;
-  fade = { token, frame: 0, pending: true };
+  fade = { token, frame: 0, pending: true, kind: 'merge' };
   back.gain = 0;
   applyVolumes();
 

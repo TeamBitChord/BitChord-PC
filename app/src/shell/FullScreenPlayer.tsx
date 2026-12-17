@@ -111,7 +111,7 @@ function useWindowFullScreen(open: boolean): { maximized: boolean; fullscreen: b
 
 /** The seek line under the track's names: thicker on hover, with the times beneath its ends. */
 function Scrubber({ paused = false }: { paused?: boolean }) {
-  const { bar, elapsed, remaining, mixLabel, dragging, handlers } = useScrubber(paused);
+  const { bar, elapsed, remaining, qualityLabel, mixLabel, dragging, handlers } = useScrubber(paused);
   const { sheenVisible } = useVersionSwitching();
   return (
     <div className="group/scrub" data-dragging={dragging || undefined}>
@@ -137,24 +137,34 @@ function Scrubber({ paused = false }: { paused?: boolean }) {
       </div>
       <div className="relative mt-0.5 flex justify-between type-[500_11px/14px] tabular-nums text-tertiary">
         <span ref={elapsed} />
-        {/* The phone's badge between the timestamps: Lossless, Hi-Res Lossless, High quality, Upgrading quality. */}
-        <span className="pointer-events-none absolute inset-x-0 flex justify-center">
-          <QualityBadge />
-        </span>
-        <span
-          ref={mixLabel}
-          role="button"
-          tabIndex={-1}
-          onClick={(e) => {
-            if (!usePlayer.getState().mixing) return;
-            e.stopPropagation();
-            useUi.getState().setAutomixOverviewOpen(true);
-          }}
-          className="pointer-events-none absolute inset-x-0 text-center text-secondary opacity-0 data-active:pointer-events-auto data-active:cursor-pointer"
-          data-active={usePlayer((s) => s.mixing) || undefined}
-          aria-hidden="true"
-        >
-          Mixing
+        {/*
+          The phone's badge between the timestamps. While a blend or crossfade
+          runs the badge fades out and "Mixing" fades in in its place
+          (MixingLabel), breathing on the bar's beat: the quality is replaced,
+          not read alongside it. Both sit in the same grid cell so the label
+          never shifts the other, and the pulse drives their opacity from
+          useScrubber; when a mix ends, is cancelled or fails, the badge
+          settles back on its own. The badge works its own label out from the
+          stream the decoder reported, so it is never a fixed word.
+        */}
+        <span className="pointer-events-none absolute inset-0 grid place-items-center">
+          <span ref={qualityLabel} className="col-start-1 row-start-1 flex items-center justify-center">
+            <QualityBadge />
+          </span>
+          <span
+            ref={mixLabel}
+            role="button"
+            tabIndex={-1}
+            onClick={(e) => {
+              e.stopPropagation();
+              useUi.getState().setAutomixOverviewOpen(true);
+            }}
+            // Plain inline text: no pill, no icon, no background, no border.
+            className="pointer-events-none col-start-1 row-start-1 flex cursor-pointer items-center justify-center text-secondary opacity-0"
+            aria-hidden="true"
+          >
+            Mixing
+          </span>
         </span>
         <span ref={remaining} />
       </div>
