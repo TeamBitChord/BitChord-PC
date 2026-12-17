@@ -1,7 +1,19 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { advance, type EpisodeProgress, getEpisode, MAX_EPISODES, recordEpisode, resumeAtMs } from './progress';
+import {
+  advance,
+  clearEpisode,
+  type EpisodeProgress,
+  episodeMark,
+  getEpisode,
+  markedPlayed,
+  markEpisodePlayed,
+  MAX_EPISODES,
+  onEpisodesChange,
+  recordEpisode,
+  resumeAtMs,
+} from './progress';
 
 // The same cases as EpisodeProgressTest.kt.
 const cases = JSON.parse(
@@ -44,5 +56,32 @@ describe('episode progress store', () => {
     expect(getEpisode('ep1', s)).toBeNull();
     recordEpisode('ep1', 60_000, 3_600_000, 1, s);
     expect(getEpisode('ep1', s)?.positionMs).toBe(60_000);
+  });
+});
+
+// The same cases as EpisodeMarkTest.kt.
+const uiCases = JSON.parse(
+  readFileSync(fileURLToPath(new URL('../../../../fixtures/podcast-progress-ui.json', import.meta.url)), 'utf8'),
+) as {
+  mark: { name: string; progress: EpisodeProgress | null; expected: { kind: string; fraction?: number; leftMs?: number } }[];
+  markPlayed: { name: string; before: EpisodeProgress | null; after: EpisodeProgress }[];
+};
+
+describe('episode marks', () => {
+  it.each(uiCases.mark)('mark: $name', (c) => expect(episodeMark(c.progress)).toEqual(c.expected));
+  it.each(uiCases.markPlayed)('markPlayed: $name', (c) => expect(markedPlayed(c.before, 7)).toEqual(c.after));
+
+  it('marks played, clears, and tells listeners each time', () => {
+    const s = memory();
+    const heard: number[] = [];
+    const stop = onEpisodesChange(() => heard.push(1));
+    recordEpisode('ep1', 60_000, 3_600_000, 1, s);
+    markEpisodePlayed('ep1', 2, s);
+    expect(getEpisode('ep1', s)).toEqual({ positionMs: 60_000, durationMs: 3_600_000, played: true, updatedAt: 2 });
+    clearEpisode('ep1', s);
+    expect(getEpisode('ep1', s)).toBeNull();
+    stop();
+    recordEpisode('ep2', 60_000, 3_600_000, 3, s);
+    expect(heard).toHaveLength(3);
   });
 });
