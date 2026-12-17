@@ -109,6 +109,73 @@ interface WindowControls {
   close(): void;
 }
 
+export type MiniPlayerStyle = 'strip' | 'pill';
+export type MiniPlayerMode = 'full' | 'strip' | 'pill' | 'video';
+export type MiniResizeEdge = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
+
+export interface MiniPlayerSettings {
+  style: MiniPlayerStyle;
+  pinned: boolean;
+  lyrics: boolean;
+  lyricsAutohide: boolean;
+  alwaysShowWave: boolean;
+  transparentLyrics: boolean;
+  lyricsOpacity: number;
+  coverBg: boolean;
+  pillExtended: boolean;
+  coverBlur: number;
+  coverOpacity: number;
+}
+
+export interface MiniPlayerSnapshot {
+  mode: MiniPlayerMode;
+  pinned: boolean;
+  ghostMode: boolean;
+  cardExpanded: boolean;
+  cardOpensUp: boolean;
+  transparentCapable: boolean;
+  restartRequired: boolean;
+  settings: MiniPlayerSettings;
+}
+
+export type GlobalShortcutCmd = 'togglePlay' | 'next' | 'prev' | 'miniPlayer' | 'lyrics' | 'ghostMode';
+
+export interface GlobalShortcutsSnapshot {
+  enabled: boolean;
+  bindings: Record<GlobalShortcutCmd, string>;
+  failed: GlobalShortcutCmd[];
+}
+
+interface GlobalShortcutsBridge {
+  snapshot(): Promise<GlobalShortcutsSnapshot | null>;
+  setEnabled(enabled: boolean): Promise<GlobalShortcutsSnapshot | null>;
+  setBinding(cmd: GlobalShortcutCmd, combo: string): Promise<GlobalShortcutsSnapshot | null>;
+  resetAll(): Promise<GlobalShortcutsSnapshot | null>;
+  onAction(callback: (cmd: GlobalShortcutCmd) => void): () => void;
+  onStateChange(callback: (snapshot: GlobalShortcutsSnapshot) => void): () => void;
+}
+
+interface MiniPlayerBridge {
+  snapshot(): Promise<MiniPlayerSnapshot | null>;
+  setSettings(patch: Partial<MiniPlayerSettings>): Promise<MiniPlayerSnapshot | null>;
+  toggle(preferVideo?: boolean): Promise<MiniPlayerSnapshot | null>;
+  enter(preferVideo?: boolean): Promise<MiniPlayerSnapshot | null>;
+  exit(): Promise<MiniPlayerSnapshot | null>;
+  setPinned(pinned: boolean): Promise<MiniPlayerSnapshot | null>;
+  setGhostMode(enabled: boolean): Promise<MiniPlayerSnapshot | null>;
+  setCard(expanded: boolean): Promise<MiniPlayerSnapshot | null>;
+  setAspectRatio(ratio: number): void;
+  setIgnoreMouseEvents(ignore: boolean): void;
+  startDrag(): void;
+  moveDrag(): void;
+  endDrag(): void;
+  startResize(edge: MiniResizeEdge): void;
+  moveResize(): void;
+  endResize(): void;
+  relaunch(): Promise<boolean>;
+  onStateChange(callback: (snapshot: MiniPlayerSnapshot) => void): () => void;
+}
+
 interface DesktopWindow {
   state(): Promise<{ maximized: boolean; fullscreen: boolean }>;
   setFullScreen(on: boolean): Promise<boolean>;
@@ -233,6 +300,8 @@ interface DesktopApi {
     sendTrayRpcResult?(result: TrayRpcResult): void;
   };
   windowControls?: WindowControls;
+  miniPlayer?: MiniPlayerBridge;
+  globalShortcuts?: GlobalShortcutsBridge;
   window?: DesktopWindow;
   openExternal?(url: string): void;
   exclusiveAudio?: {

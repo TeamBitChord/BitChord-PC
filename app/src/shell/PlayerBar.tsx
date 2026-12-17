@@ -1,4 +1,5 @@
 ﻿import { useEffect, useRef, useState } from 'react';
+import { PictureInPicture2 } from 'lucide-react';
 import {
   BackwardIcon,
   ForwardIcon,
@@ -16,6 +17,9 @@ import { TrackMenu } from '@/components/music/TrackMenu';
 import { highestArtwork } from '@/lib/artwork';
 import { meshPalette } from '@/lib/meshPalette';
 import { usePlayer } from '@/state/player';
+import { desktop } from '@/desktop';
+import { formatKeycaps, useKeybinds } from '@/state/keybinds';
+import { useMiniPlayer } from '@/state/miniPlayer';
 import { DevicesButton } from '@/connect/DevicesButton';
 import { useUi } from '@/state/ui';
 import { preloadFullScreenPlayer } from './fullScreenLoader';
@@ -60,6 +64,7 @@ export function PlayerBar() {
   const prevPulse = usePlayer((s) => s.prevPulse);
   const nextPulse = usePlayer((s) => s.nextPulse);
   const { togglePlay, next, previous, toggleShuffle, cycleRepeat } = usePlayer.getState();
+  const miniCombo = useKeybinds((s) => s.bindings.miniPlayer);
   const volumeRevealToken = useUi((s) => s.volumeRevealToken);
   const [volumeOpen, setVolumeOpen] = useState(false);
   const [shufflePulse, setShufflePulse] = useState(0);
@@ -267,6 +272,16 @@ export function PlayerBar() {
           </button>
           {/* BitChord Connect: last before the volume, which must stay last for its slider to sit right. */}
           <DevicesButton className={fading} />
+          {desktop?.miniPlayer && (
+            <button
+              className={fading}
+              aria-label="Mini player"
+              title={`Mini player (${formatKeycaps(miniCombo).join('+')})`}
+              onClick={() => void useMiniPlayer.getState().toggle(false)}
+            >
+              <PictureInPicture2 size={17} />
+            </button>
+          )}
           <VolumeControl
             open={volumeOpen}
             onOpen={() => {
