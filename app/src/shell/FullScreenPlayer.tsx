@@ -27,6 +27,7 @@ import { useUi } from '@/state/ui';
 import { desktop } from '@/desktop';
 import { useHasVideo } from '@/state/video';
 import { useLyrics } from '@/lyrics/useLyrics';
+import { EpisodeSkips } from './EpisodeSkip';
 import { Credits, PageLink, pageLink } from './Lcd';
 import { LyricsPanel, preloadLyricFont } from './LyricsPanel';
 import { MeshBackdrop } from './MeshBackdrop';
@@ -202,6 +203,7 @@ function Transport() {
       >
         <BackwardIcon size={40} pulse={prevPulse} />
       </button>
+      <EpisodeSkips forward={false} className={skip} size={32} disabled={!hasTrack} />
       <button
         className={`${transportButton} size-14 text-primary`}
         disabled={!hasTrack}
@@ -210,6 +212,7 @@ function Transport() {
       >
         {loading ? <PillLoader size={30} /> : <PlayPauseIcon playing={playing} size={48} />}
       </button>
+      <EpisodeSkips forward className={skip} size={32} disabled={!hasTrack} />
       <button
         className={skip}
         disabled={!hasTrack || !hasNext}
