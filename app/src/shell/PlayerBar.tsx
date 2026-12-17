@@ -20,6 +20,7 @@ import { DevicesButton } from '@/connect/DevicesButton';
 import { useUi } from '@/state/ui';
 import { preloadFullScreenPlayer } from './fullScreenLoader';
 import { Lcd } from './Lcd';
+import { SpeedButton } from './SpeedButton';
 import { warmMeshBackdrop } from './MeshBackdrop';
 import { fadeForVolume, VOLUME_LEAVE_GRACE_MS, VolumeControl } from './VolumeControl';
 import { useVersionSwitching } from './VersionSheen';
@@ -253,6 +254,7 @@ export function PlayerBar() {
         >
           <FavoriteButton videoId={videoId} className={fadingFavorite} />
           {track && <TrackMenu track={track} className={fading} placement="above-end" variant="now-playing" />}
+          <SpeedButton className={fading} />
           {/* Always here: the panel itself says whether this track has lyrics, and from where. */}
           <button className={fading} aria-label="Lyrics" aria-pressed={sidePanel === 'lyrics'} onClick={() => toggleSidePanel('lyrics')}>
             {sidePanel === 'lyrics' ? <LyricsActiveIcon size={18} /> : <LyricsIcon size={18} />}
