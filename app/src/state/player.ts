@@ -30,6 +30,7 @@ import { equalPowerCrossfade } from '@/playback/equalPowerFade';
 import { hasLocalDownload } from '@/playback/downloadedStore';
 import { useKaraoke } from '@/playback/karaoke/store';
 import { getEpisode, recordEpisode, resumeAtMs } from '@/playback/podcast/progress';
+import { mediaKeySkipSec, skipTargetMs } from '@/playback/podcast/skip';
 import { trackLog } from '@/playback/trackLog';
 import type { LoadedTrack, SourceMergeResult, StreamStats, TrackMeta, YouTubeEngine } from '@/playback/youtube/engine';
 import type { AutomixGraph, AutoDJSnapshot } from '@/playback/automix';
@@ -141,6 +142,8 @@ interface PlayerState extends Settings {
   previous: () => void;
   togglePlay: () => void;
   seek: (seconds: number) => void;
+  /** Back or forward by `deltaSec` inside the playing episode, short of its last second. */
+  skip: (deltaSec: number) => void;
   toggleShuffle: () => void;
   setRepeat: (repeat: RepeatMode) => void;
   cycleRepeat: () => void;
@@ -1151,6 +1154,12 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
     updatePositionState();
     for (const listener of userSeekListeners) listener();
     intent();
+  },
+
+  skip(deltaSec) {
+    const durationSec = get().nowPlaying?.durationSec ?? 0;
+    // Through seek, so a party hears it like any other press.
+    get().seek(skipTargetMs((getPlayhead()?.sec ?? 0) * 1000, durationSec * 1000, deltaSec * 1000) / 1000);
   },
 
   toggleShuffle() {
@@ -2409,8 +2418,21 @@ function updateMediaSession(track: NowPlaying | null) {
   handle('seekto', (details) => {
     if (details.seekTime !== undefined) player().seek(details.seekTime);
   });
-  handle('seekbackward', (details) => player().seek((getPlayhead()?.sec ?? 0) - (details.seekOffset ?? 10)));
-  handle('seekforward', (details) => player().seek((getPlayhead()?.sec ?? 0) + (details.seekOffset ?? 10)));
+  // An episode skips by the podcast amounts, inside the episode; music keeps today's 10 s.
+  const episode = () => {
+    const { queue, index } = player();
+    return queue[index]?.track.isPodcast;
+  };
+  handle('seekbackward', (details) => {
+    const sec = details.seekOffset ?? mediaKeySkipSec(episode(), false);
+    if (episode()) player().skip(-sec);
+    else player().seek((getPlayhead()?.sec ?? 0) - sec);
+  });
+  handle('seekforward', (details) => {
+    const sec = details.seekOffset ?? mediaKeySkipSec(episode(), true);
+    if (episode()) player().skip(sec);
+    else player().seek((getPlayhead()?.sec ?? 0) + sec);
+  });
   handle('previoustrack', () => player().previous());
   handle('nexttrack', () => player().next());
 }
