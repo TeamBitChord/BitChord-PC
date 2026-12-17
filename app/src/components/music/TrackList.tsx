@@ -6,6 +6,7 @@ import type { ArtistRef, Track } from '@/data/music/types';
 import { usePlayer } from '@/state/player';
 import { Artwork } from './Artwork';
 import { ExplicitBadge } from './ExplicitBadge';
+import { EpisodeMarkLabel, EpisodeProgressBar, useEpisodeMark } from './EpisodeMark';
 import { albumHref, artistHref, formatDuration } from './links';
 import { playList, playTrack, prepareTrack, type ListContext } from './play';
 import { isTrackRowCurrent } from './nowPlayingMatch';
@@ -110,6 +111,7 @@ function Row({ track, variant, position, fallbackArtwork, fallbackArtists, sourc
   const unavailable = track.unavailable;
   // Only the playlist row draws the thumbnail; the album row's first cell is a number.
   const video = variant === 'playlist' && track.video === true;
+  const mark = useEpisodeMark(track.videoId, track.isPodcast);
   const onPlay = () => (unavailable ? undefined : current ? togglePlay() : onPlayRow());
 
   return (
@@ -131,6 +133,7 @@ function Row({ track, variant, position, fallbackArtwork, fallbackArtists, sourc
                 aspect={video ? 16 / 9 : 1}
                 radius="var(--radius-artwork-small)"
               />
+              <EpisodeProgressBar mark={mark} />
               {current && (
                 // Android's 3-bar now-playing badge centered over the artwork.
                 <PlayingIndicator
@@ -165,6 +168,7 @@ function Row({ track, variant, position, fallbackArtwork, fallbackArtists, sourc
           <div className="flex min-w-0 items-center">
             <span className="truncate type-body text-primary">{track.title}</span>
             {track.explicit && <ExplicitBadge />}
+            <EpisodeMarkLabel mark={mark} />
           </div>
           {variant === 'album' && track.artists.length > 0 && (
             <div className="truncate type-callout">
