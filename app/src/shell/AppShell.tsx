@@ -5,6 +5,7 @@ import { startConnect } from '@/connect/session';
 import { useDiscordPresence } from '@/playback/discordPresence';
 import { startHistoryReporting } from '@/playback/historyReporting';
 import { startLivePresence } from '@/playback/livePresence';
+import { initScrobbleManager } from '@/scrobbling/manager';
 import { Outlet, useNavigate } from 'react-router';
 import { PrefetchLink } from '@/components/PrefetchLink';
 import { config } from '@/config';
@@ -61,6 +62,10 @@ export function AppShell() {
   useEffect(() => startConfigSync(), []);
   // Desktop app: BitChord Connect, phones running BitChord on this network.
   useEffect(() => startConnect(), []);
+  // Scrobbling: observe playback and submit to Last.fm/ListenBrainz.
+  useEffect(() => {
+    initScrobbleManager();
+  }, []);
   // Desktop app: persist & restore last played track + timestamp (local or YouTube account).
   useDesktopPlaybackSync(navigate);
   const extension = useExtension();

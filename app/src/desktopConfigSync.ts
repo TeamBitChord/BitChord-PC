@@ -6,6 +6,7 @@ import { isMotionQuality, useAppleSettings } from './data/apple/motionArt';
 import { useArtistSignatureSettings } from './data/artistSignature';
 import { orderedSources, type LyricsSourceId } from './lyrics/sources';
 import { useLyricsSettings } from './lyrics/settings';
+import { useScrobblingSettings } from './scrobbling/settings';
 
 /**
  * Mirrors the web app's settings into the desktop app's config/settings.json
@@ -66,6 +67,28 @@ export function startConfigSync(): (() => void) | undefined {
       },
     });
   };
+  const pushScrobbling = () => {
+    const s = useScrobblingSettings.getState();
+    void cfg.set({
+      scrobbling: {
+        lastfmEnabled: s.lastfmEnabled,
+        lastfmUsername: s.lastfmUsername,
+        lastfmSessionKey: s.lastfmSessionKey,
+        lastfmApiKey: s.lastfmApiKey,
+        lastfmSecret: s.lastfmSecret,
+        lastfmEndpoint: s.lastfmEndpoint,
+        lastfmScrobbleEnabled: s.lastfmScrobbleEnabled,
+        lastfmNowPlayingEnabled: s.lastfmNowPlayingEnabled,
+        lastfmPrimaryArtistOnly: s.lastfmPrimaryArtistOnly,
+        listenBrainzEnabled: s.listenBrainzEnabled,
+        listenBrainzToken: s.listenBrainzToken,
+        listenBrainzPrimaryArtistOnly: s.listenBrainzPrimaryArtistOnly,
+        scrobbleMinDuration: s.scrobbleMinDuration,
+        scrobbleDelayPercent: s.scrobbleDelayPercent,
+        scrobbleDelaySeconds: s.scrobbleDelaySeconds,
+      },
+    });
+  };
   let cancelled = false;
   void cfg
     .get()
@@ -108,14 +131,39 @@ export function startConfigSync(): (() => void) | undefined {
       } else {
         pushLyrics();
       }
+      const scrob = saved?.scrobbling;
+      if (scrob && typeof scrob === 'object') {
+        const e = scrob as Record<string, unknown>;
+        useScrobblingSettings.getState().hydrate({
+          ...(typeof e.lastfmEnabled === 'boolean' && { lastfmEnabled: e.lastfmEnabled }),
+          ...(typeof e.lastfmUsername === 'string' && { lastfmUsername: e.lastfmUsername }),
+          ...(typeof e.lastfmSessionKey === 'string' && { lastfmSessionKey: e.lastfmSessionKey }),
+          ...(typeof e.lastfmApiKey === 'string' && { lastfmApiKey: e.lastfmApiKey }),
+          ...(typeof e.lastfmSecret === 'string' && { lastfmSecret: e.lastfmSecret }),
+          ...(typeof e.lastfmEndpoint === 'string' && { lastfmEndpoint: e.lastfmEndpoint }),
+          ...(typeof e.lastfmScrobbleEnabled === 'boolean' && { lastfmScrobbleEnabled: e.lastfmScrobbleEnabled }),
+          ...(typeof e.lastfmNowPlayingEnabled === 'boolean' && { lastfmNowPlayingEnabled: e.lastfmNowPlayingEnabled }),
+          ...(typeof e.lastfmPrimaryArtistOnly === 'boolean' && { lastfmPrimaryArtistOnly: e.lastfmPrimaryArtistOnly }),
+          ...(typeof e.listenBrainzEnabled === 'boolean' && { listenBrainzEnabled: e.listenBrainzEnabled }),
+          ...(typeof e.listenBrainzToken === 'string' && { listenBrainzToken: e.listenBrainzToken }),
+          ...(typeof e.listenBrainzPrimaryArtistOnly === 'boolean' && { listenBrainzPrimaryArtistOnly: e.listenBrainzPrimaryArtistOnly }),
+          ...(typeof e.scrobbleMinDuration === 'number' && { scrobbleMinDuration: e.scrobbleMinDuration }),
+          ...(typeof e.scrobbleDelayPercent === 'number' && { scrobbleDelayPercent: e.scrobbleDelayPercent }),
+          ...(typeof e.scrobbleDelaySeconds === 'number' && { scrobbleDelaySeconds: e.scrobbleDelaySeconds }),
+        });
+      } else {
+        pushScrobbling();
+      }
     })
     .catch(() => {
       pushApple();
       pushSignature();
       pushLyrics();
+      pushScrobbling();
     });
   const unsubSignature = useArtistSignatureSettings.subscribe(pushSignature);
   const unsubLyrics = useLyricsSettings.subscribe(pushLyrics);
+  const unsubScrobbling = useScrobblingSettings.subscribe(pushScrobbling);
 
   return () => {
     cancelled = true;
@@ -125,5 +173,6 @@ export function startConfigSync(): (() => void) | undefined {
     unsubApple();
     unsubSignature();
     unsubLyrics();
+    unsubScrobbling();
   };
 }
