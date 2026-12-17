@@ -53,6 +53,46 @@ export function advance(
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
 const KEY = 'bitchord:episodeProgress';
 
+/** What an episode's row shows: nothing, a bar `fraction` full with `leftMs` to go, or the played tick. */
+export type EpisodeMark = { kind: 'none' } | { kind: 'started'; fraction: number; leftMs: number } | { kind: 'played' };
+
+/** The mark for `p`. A bar only where a tap resumes (`resumeAtMs`), so the two never disagree. */
+export function episodeMark(p: EpisodeProgress | null | undefined): EpisodeMark {
+  if (!p) return { kind: 'none' };
+  if (p.played) return { kind: 'played' };
+  if (resumeAtMs(p) > 0 && p.durationMs > 0) {
+    return { kind: 'started', fraction: Math.min(1, Math.max(0, p.positionMs / p.durationMs)), leftMs: p.durationMs - p.positionMs };
+  }
+  return { kind: 'none' };
+}
+
+/** "Mark as played": played, keeping the position and duration already known. */
+export function markedPlayed(prev: EpisodeProgress | null | undefined, now: number): EpisodeProgress {
+  return prev ? { ...prev, played: true, updatedAt: now } : { positionMs: 0, durationMs: 0, played: true, updatedAt: now };
+}
+
+const listeners = new Set<() => void>();
+let version = 0;
+
+/** Called after any episode's progress changes in this tab. */
+export function onEpisodesChange(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+/** Bumped on every change, so readers can cache what they parsed. */
+export const episodesVersion = () => version;
+
+function save(all: Record<string, EpisodeProgress>, storage: Store) {
+  try {
+    storage.setItem(KEY, JSON.stringify(all));
+  } catch {
+    // Storage full or blocked: the episode just won't resume.
+  }
+  version++;
+  for (const listener of listeners) listener();
+}
+
 function load(storage: Store): Record<string, EpisodeProgress> {
   try {
     const parsed: unknown = JSON.parse(storage.getItem(KEY) ?? '{}');
@@ -60,6 +100,10 @@ function load(storage: Store): Record<string, EpisodeProgress> {
   } catch {
     return {}; // A corrupt entry costs the resume points, never playback.
   }
+}
+
+export function getAllEpisodes(storage: Store = localStorage): Record<string, EpisodeProgress> {
+  return load(storage);
 }
 
 export function getEpisode(videoId: string, storage: Store = localStorage): EpisodeProgress | null {
@@ -81,9 +125,20 @@ export function recordEpisode(
     ids.sort((a, b) => all[a]!.updatedAt - all[b]!.updatedAt);
     for (const id of ids.slice(0, ids.length - MAX_EPISODES)) delete all[id];
   }
-  try {
-    storage.setItem(KEY, JSON.stringify(all));
-  } catch {
-    // Storage full or blocked: the episode just won't resume.
-  }
+  save(all, storage);
+}
+
+/** "Mark as played", from a row's menu. */
+export function markEpisodePlayed(videoId: string, now = Date.now(), storage: Store = localStorage): void {
+  const all = load(storage);
+  all[videoId] = markedPlayed(all[videoId], now);
+  save(all, storage);
+}
+
+/** "Mark as unplayed": forget the episode, so it plays from the top. */
+export function clearEpisode(videoId: string, storage: Store = localStorage): void {
+  const all = load(storage);
+  if (!(videoId in all)) return;
+  delete all[videoId];
+  save(all, storage);
 }
