@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { PageHeader } from '@/components/PageHeader';
+import { ContinueShelf, useContinueListening } from '@/components/music/ContinueListening';
 import { Shelves, TrackShelf } from '@/components/music/ShelfView';
 import { LoadError, LoadMoreError, NeedsExtension } from '@/components/music/States';
 import { useHome, useLibrary, useYouTubeReady } from '@/data/music/queries';
@@ -28,6 +29,7 @@ export default function HomePage() {
   const { missing } = useYouTubeReady();
   const home = useHome();
   const recent = useRecentlyPlayed();
+  const continuing = useContinueListening();
   const sentinel = useRef<HTMLDivElement>(null);
 
   // Loads the next shelves before the bottom comes into view; after a failed
@@ -71,6 +73,7 @@ export default function HomePage() {
   return (
     <>
       <PageHeader title="Home" />
+      <ContinueShelf tracks={continuing} />
       {recent.length > 0 && <TrackShelf title={RECENT_TITLE} to="/library/recent" tracks={recent} source={RECENT_SOURCE} />}
       <Shelves shelves={shelves} />
       <div ref={sentinel} />
