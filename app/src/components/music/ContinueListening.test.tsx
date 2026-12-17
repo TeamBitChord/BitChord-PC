@@ -1,9 +1,16 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { markEpisodePlayed, recordEpisode } from '@/playback/podcast/progress';
-import { useContinueListening } from './ContinueListening';
+import { ContinueShelf as ContinueShelfUnderTest, useContinueListening } from './ContinueListening';
+import { trackItem } from './ShelfView';
+
+let shelfProps: unknown = null;
+vi.mock('./ShelfView', async (real) => ({
+  ...(await real<typeof import('./ShelfView')>()),
+  TrackShelf: (props: unknown) => ((shelfProps = props), null),
+}));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -28,4 +35,24 @@ it('follows saves and marks, newest first', () => {
   expect(host.textContent).toBe('B/S A/S');
   act(() => markEpisodePlayed('b', 3));
   expect(host.textContent).toBe('A/S');
+});
+
+it('draws the shelf only when something is waiting, as single plays', () => {
+  act(() => root.render(<ContinueShelfUnderTest tracks={[]} />));
+  expect(shelfProps).toBeNull();
+  expect(host.innerHTML).toBe('');
+  recordEpisode('a', 900_000, 3_600_000, 1, localStorage, { title: 'A', show: 'S' });
+  act(() => root.render(<Shelf />));
+  expect(shelfProps).toMatchObject({ title: 'Continue Listening', playOne: true, tracks: [{ videoId: 'a', isPodcast: true }] });
+});
+
+function Shelf() {
+  const tracks = useContinueListening();
+  return <ContinueShelfUnderTest tracks={tracks} />;
+}
+
+it('keeps an episode an episode on a track shelf, so it gets its bar and menu', () => {
+  const base = { videoId: 'a', title: 'A', artists: [], album: null, durationSec: 1, explicit: false, thumbnail: null, index: null, plays: null };
+  expect(trackItem({ ...base, isPodcast: true }).kind).toBe('episode');
+  expect(trackItem(base).kind).toBe('song');
 });

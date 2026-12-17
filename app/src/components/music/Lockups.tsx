@@ -11,7 +11,7 @@ import { isMusicItemCurrent, isTrackRowCurrent } from './nowPlayingMatch';
 import { PlayingIndicator } from './PlayingIndicator';
 import { TrackMenu } from './TrackMenu';
 
-const isPlayable = (item: MusicItem) => item.kind === 'song' || item.kind === 'video';
+const isPlayable = (item: MusicItem) => item.kind === 'song' || item.kind === 'video' || item.kind === 'episode';
 
 /* Lockups (report §2). */
 const lockup = 'flex min-w-0 flex-col [contain:layout_style]';
