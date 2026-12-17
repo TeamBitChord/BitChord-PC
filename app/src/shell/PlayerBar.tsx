@@ -19,6 +19,7 @@ import { usePlayer } from '@/state/player';
 import { DevicesButton } from '@/connect/DevicesButton';
 import { useUi } from '@/state/ui';
 import { preloadFullScreenPlayer } from './fullScreenLoader';
+import { EpisodeSkips } from './EpisodeSkip';
 import { Lcd } from './Lcd';
 import { warmMeshBackdrop } from './MeshBackdrop';
 import { applyPlayerBarMixStyle, prefersReducedMotion, subscribeMixFrame } from './mixSync';
@@ -246,9 +247,11 @@ export function PlayerBar() {
             >
               <BackwardIcon size={26} pulse={prevPulse} />
             </button>
+            <EpisodeSkips forward={false} className={transport} size={24} disabled={!hasTrack} />
             <button className={transport} disabled={!hasTrack} aria-label={loading ? 'Loading' : playing ? 'Pause' : 'Play'} onClick={togglePlay}>
               {loading ? <PillLoader size={22} /> : <PlayPauseIcon playing={playing} size={28} />}
             </button>
+            <EpisodeSkips forward className={transport} size={24} disabled={!hasTrack} />
             <button
               className={transport}
               disabled={!hasTrack || !hasNext}
