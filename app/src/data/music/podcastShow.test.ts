@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { episodeSeconds, mapPodcastShow } from './mappers';
+import { YTNodes } from 'youtubei.js';
+import { episodeSeconds, mapItem, mapPodcastShow } from './mappers';
 
 // Trimmed from YouTube Music's /browse response for a show (MPSP…), December 2026.
 const header = {
@@ -38,3 +39,25 @@ describe('podcast show page', () => {
   });
 });
 
+
+// Home tiles (musicTwoRowItemRenderer), trimmed from a signed-in Home shelf.
+const tile = (navigationEndpoint: object, subtitle: string) =>
+  new YTNodes.MusicTwoRowItem({ title: { runs: [{ text: 'This Past Weekend w/ Theo Von' }] }, subtitle: { runs: [{ text: subtitle }] }, navigationEndpoint, thumbnailRenderer: { musicThumbnailRenderer: { thumbnail: { thumbnails: [] } } } });
+
+describe('podcast tiles on Home', () => {
+  it('opens a show rather than playing its page id as a video', () => {
+    const item = mapItem(tile({ browseEndpoint: { browseId: 'MPSPPLxyz', browseEndpointContextSupportedConfigs: { browseEndpointContextMusicConfig: { pageType: 'MUSIC_PAGE_TYPE_PODCAST_SHOW_DETAIL_PAGE' } } } }, 'Theo Von'));
+    expect(item?.kind).toBe('podcast');
+    expect(item?.id).toBe('MPSPPLxyz');
+  });
+
+  it('plays an episode as an episode, so it resumes', () => {
+    const item = mapItem(tile({ watchEndpoint: { videoId: '-LT33kvn0ds', watchEndpointMusicSupportedConfigs: { watchEndpointMusicConfig: { musicVideoType: 'MUSIC_VIDEO_TYPE_PODCAST_EPISODE' } } } }, 'Episode'));
+    expect(item?.kind).toBe('episode');
+  });
+
+  it('leaves a music video a video', () => {
+    const item = mapItem(tile({ watchEndpoint: { videoId: 'dQw4w9WgXcQ', watchEndpointMusicSupportedConfigs: { watchEndpointMusicConfig: { musicVideoType: 'MUSIC_VIDEO_TYPE_OMV' } } } }, 'Rick Astley'));
+    expect(item?.kind).toBe('video');
+  });
+});

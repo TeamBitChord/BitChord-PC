@@ -226,7 +226,8 @@ export function mapResponsiveItem(node: YTNodes.MusicResponsiveListItem): MusicI
 export function mapTwoRowItem(node: YTNodes.MusicTwoRowItem): MusicItem | null {
   const id = node.id ?? linkOf(node.endpoint)?.browseId ?? (node.endpoint?.payload as { videoId?: string })?.videoId;
   if (!id) return null;
-  const base = kindOf(node.item_type, id);
+  // YouTube.js names no kind for a podcast show's tile (MPSP…): by its subtitle alone it would come out a "video".
+  const base = id.startsWith('MPSP') ? 'podcast' : kindOf(node.item_type, id);
   const classified = classifyPlayable(node, base, node.item_type, true);
   const kind = classified ?? base;
   const artists = artistsOf(node.artists ?? (node.author ? [node.author] : undefined));
