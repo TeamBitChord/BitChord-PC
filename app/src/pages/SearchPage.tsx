@@ -13,12 +13,11 @@ import { CategoryTiles } from '@/components/music/CategoryTiles';
 import { hrefFor } from '@/components/music/links';
 import { playTrack, toTrack } from '@/components/music/play';
 import { SearchField } from '@/components/music/SearchField';
-import { Shelves } from '@/components/music/ShelfView';
+import { ShelfScroller, Shelves } from '@/components/music/ShelfView';
 import { TrackMenu } from '@/components/music/TrackMenu';
 import { EmptyState, LoadError, NeedsExtension } from '@/components/music/States';
 import { useCategories, useSearch, useYouTubeReady } from '@/data/music/queries';
 import { SearchPick, usePick, useSearchHistory } from '@/data/music/searchHistory';
-import { ShelfScroller } from '@/components/music/ShelfView';
 import type { MusicItem, SearchResults, Shelf } from '@/data/music/types';
 import { isMusicItemCurrent, isTrackRowCurrent } from '@/components/music/nowPlayingMatch';
 import { PlayingIndicator } from '@/components/music/PlayingIndicator';
@@ -189,6 +188,12 @@ function RecentlySearched() {
   useEffect(() => {
     row.current?.querySelector('ul')?.scrollTo({ left: 0 });
   }, [newest]);
+  // A removed card takes the focus with it: hand it to the card now in its place, else to the search field.
+  const refocus = (i: number) =>
+    requestAnimationFrame(() => {
+      const left = row.current?.querySelectorAll<HTMLElement>('button[aria-label^="Remove "]');
+      (left?.[Math.min(i, left.length - 1)] ?? document.querySelector<HTMLElement>('input[type="search"]'))?.focus();
+    });
   if (!items.length) return null;
   return (
     <section aria-labelledby="recently-searched">
@@ -196,7 +201,7 @@ function RecentlySearched() {
         <h2 id="recently-searched" className="flex-1 type-title-2-emphasized">
           Recently Searched
         </h2>
-        <button className="type-title-3 text-key" onClick={clear}>
+        <button className="type-title-3 text-key" onClick={() => (clear(), refocus(0))}>
           Clear
         </button>
       </div>
@@ -204,9 +209,9 @@ function RecentlySearched() {
       <div ref={row} className="mt-3 mb-8">
         <SearchPick.Provider value={record}>
           <ShelfScroller kind="results">
-            {items.map((item) => (
+            {items.map((item, i) => (
               <li key={item.id}>
-                <TopResult item={item} onRemove={() => remove(item.id)} />
+                <TopResult item={item} onRemove={() => (remove(item.id), refocus(i))} />
               </li>
             ))}
           </ShelfScroller>
