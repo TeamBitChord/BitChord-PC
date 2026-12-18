@@ -53,7 +53,8 @@ export default function HomePage() {
   const same = shown.current.order === order && shown.current.disabled === disabled && shown.current.hasRecent === hasRecent;
   const list = stableOrder(same ? shown.current.list : [], orderShelves(items, matchShelves(items, seen).ids, { order, disabled }));
   useEffect(() => {
-    shown.current = { order, disabled, hasRecent, list };
+    // Nothing is on screen while the skeleton shows, so nothing is held in place yet.
+    shown.current = { order, disabled, hasRecent, list: pages ? list : [] };
   });
 
   // Loads the next shelves before the bottom comes into view; after a failed

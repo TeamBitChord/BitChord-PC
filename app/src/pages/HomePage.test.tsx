@@ -13,7 +13,7 @@ const feed = vi.hoisted(() => ({ pages: [] as { data: unknown[] }[], recent: [] 
 
 vi.mock('@/data/music/queries', () => ({
   useYouTubeReady: () => ({ missing: false }),
-  useHome: () => ({ data: { pages: feed.pages }, hasNextPage: false, isFetchingNextPage: false, isFetchNextPageError: false, isError: false }),
+  useHome: () => ({ data: feed.pages ? { pages: feed.pages } : undefined,hasNextPage: false, isFetchingNextPage: false, isFetchNextPageError: false, isError: false }),
   useLibrary: () => ({ data: { pages: [{ data: { tracks: feed.recent } }] } }),
 }));
 vi.mock('@/components/music/ShelfView', () => ({
@@ -81,6 +81,16 @@ describe('HomePage shelves', () => {
     render();
     expect(titles()).toEqual(['Recently Played', 'Song mixes', 'Listen again']);
     expect(useHomeShelves.getState().present).toEqual(['t:recently played', 't:song mixes', 't:listen again']);
+  });
+
+  it('places Recently Played by the saved order when the history loads before the feed', () => {
+    feed.recent = [{ videoId: 'v1' }];
+    useHomeShelves.setState({ order: ['t:listen again', 't:recently played'] });
+    feed.pages = undefined as never;
+    render();
+    feed.pages = [{ data: [shelf('Listen again')] }];
+    render();
+    expect(titles()).toEqual(['Listen again', 'Recently Played']);
   });
 
   it('re-sorts when the saved layout arrives after Home has drawn', () => {
