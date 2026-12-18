@@ -6,7 +6,7 @@ describe('what a refused track tells the listener', () => {
     const bot = 'Sign in to confirm you’re not a bot';
     expect(permanentReason('LOGIN_REQUIRED', bot, false)).toMatch(/asking for a sign-in/);
     expect(permanentReason('LOGIN_REQUIRED', bot, false)).not.toMatch(/age-restricted/);
-    expect(permanentReason('LOGIN_REQUIRED', bot, true)).toMatch(/not a bot/);
+    expect(permanentReason('LOGIN_REQUIRED', bot, true)).toMatch(/^YouTube is checking for bots\./);
   });
 
   it('still calls a real age gate one', () => {
