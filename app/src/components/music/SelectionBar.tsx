@@ -8,6 +8,7 @@ import type { Track } from '@/data/music/types';
 import type { QueueSource } from '@/playback/queue/timeline';
 import { usePlayer } from '@/state/player';
 import { toast } from '@/state/toast';
+import { useUi } from '@/state/ui';
 import { PlaylistChoices } from './TrackMenu';
 
 /** A YouTube video id: what a YouTube playlist can hold (an addon's src: row or a local file isn't one). */
@@ -44,6 +45,7 @@ const action =
  */
 export function SelectionBar({ tracks, source, onClear }: { tracks: Track[]; source: QueueSource | null; onClear: () => void }) {
   const signedIn = useSignedIn();
+  const panelOpen = useUi((st) => st.sidePanel !== null);
   const [picker, setPicker] = useState<HTMLElement | null>(null);
   const closePicker = useCallback(() => setPicker(null), []);
   const done = (run: () => void) => () => {
@@ -54,7 +56,11 @@ export function SelectionBar({ tracks, source, onClear }: { tracks: Track[]; sou
     // Sticks to the window's foot, over the rows, while the list is on screen; at the list's end it takes its own
     // place under the last row rather than covering it.
     <div className="pointer-events-none sticky bottom-[calc(var(--player-bottom-offset)+var(--player-pill-height)+12px)] z-10 pt-3">
-      <div className="flex justify-center px-4">
+      {/* Moves out of a side panel's way exactly as the player pill under it does (PlayerBar). */}
+      <div
+        className="flex justify-center px-4 duration-(--duration-panel) ease-panel min-[1280px]:transition-transform min-[1280px]:data-[panel-open=true]:-translate-x-[calc(var(--side-panel-width)/2)] max-[1279px]:transition-[padding-inline-end] max-[1279px]:data-[panel-open=true]:pe-[calc(var(--side-panel-width)+20px)]"
+        data-panel-open={panelOpen}
+      >
         <div
           className="glass-pill pointer-events-auto relative flex min-h-11 max-w-full items-center gap-1 overflow-x-auto rounded-pill px-1.5 [scrollbar-width:none]"
           role="toolbar"
