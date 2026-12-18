@@ -74,6 +74,15 @@ describe('HomePage shelves', () => {
     expect(useHomeShelves.getState().seen.map((e) => e.title)).toEqual(['Quick picks']);
   });
 
+  it('puts Recently Played first when the history loads after the feed', () => {
+    feed.pages = [{ data: [shelf('Song mixes'), shelf('Listen again')] }];
+    render();
+    feed.recent = [{ videoId: 'v1' }];
+    render();
+    expect(titles()).toEqual(['Recently Played', 'Song mixes', 'Listen again']);
+    expect(useHomeShelves.getState().present).toEqual(['t:recently played', 't:song mixes', 't:listen again']);
+  });
+
   it('re-sorts when the saved layout arrives after Home has drawn', () => {
     feed.pages = [{ data: [shelf('A'), shelf('B'), shelf('C')] }];
     render();
