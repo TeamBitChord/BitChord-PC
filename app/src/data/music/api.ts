@@ -12,6 +12,7 @@ import {
   mapHome,
   mapPlaylist,
   mapPlaylistTracks,
+  mapPodcastShow,
   mapSearch,
   mapShelves,
   mapSuggestions,
@@ -157,6 +158,11 @@ export async function fetchPlaylist(id: string): Promise<{ page: PlaylistPage; m
 /** See All, moods and genres: whatever the browse id renders as. */
 export async function fetchBrowse({ browseId, params }: BrowseLink): Promise<BrowsePage> {
   const yt = await getMusicClient();
+  // A podcast's episodes only survive in the raw response (mapPodcastShow).
+  if (browseId.startsWith('MPSP')) {
+    const raw = await yt.actions.execute('/browse', { browseId, client: 'YTMUSIC' });
+    return mapPodcastShow(collect(raw.data, 'musicMultiRowListItemRenderer'), collect(raw.data, 'musicResponsiveHeaderRenderer')[0]);
+  }
   const { YTNodes } = await import('youtubei.js/web');
   const response = await yt.actions.execute('/browse', {
     browseId,
