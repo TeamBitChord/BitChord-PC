@@ -158,7 +158,11 @@ export function mapResponsiveItem(node: YTNodes.MusicResponsiveListItem): MusicI
 export function mapTwoRowItem(node: YTNodes.MusicTwoRowItem): MusicItem | null {
   const id = node.id ?? linkOf(node.endpoint)?.browseId ?? (node.endpoint?.payload as { videoId?: string })?.videoId;
   if (!id) return null;
-  const kind = kindOf(node.item_type, id);
+  // YouTube.js knows a tile only as an artist, playlist or album page, else a song or video by its subtitle,
+  // so a podcast show (MPSP…) or an episode would come out a "video" and play as one.
+  const episode = (node.endpoint?.payload as { watchEndpointMusicSupportedConfigs?: { watchEndpointMusicConfig?: { musicVideoType?: string } } })
+    ?.watchEndpointMusicSupportedConfigs?.watchEndpointMusicConfig?.musicVideoType === 'MUSIC_VIDEO_TYPE_PODCAST_EPISODE';
+  const kind = id.startsWith('MPSP') ? 'podcast' : episode ? 'episode' : kindOf(node.item_type, id);
   const artists = artistsOf(node.artists ?? (node.author ? [node.author] : undefined));
   return {
     kind,
