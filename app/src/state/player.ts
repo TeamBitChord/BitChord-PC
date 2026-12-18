@@ -1310,17 +1310,20 @@ function insertUser(tracks: Track[], source: QueueSource | null, isNext: boolean
 /** How often a playing episode's position is saved: the most a closed tab can lose. */
 const EPISODE_SAVE_INTERVAL_MS = 10_000;
 let episodeSavedAt = 0;
+/**
+ * The episode loaded on the deck in front (set by applyTrack), not queue[index]: callers
+ * replace the queue before startAt, so queue[index] can already name the next track.
+ */
+let frontEpisode: Track | null = null;
 
 /** Where the episode in front got to, so it can resume. Never music, never in a party (the host owns the position). */
 function saveEpisode(force = false) {
-  const { queue, index } = usePlayer.getState();
-  const track = queue[index]?.track;
   const audio = decks?.[active]?.audio;
-  if (!track?.isPodcast || !audio || inParty()) return;
+  if (!frontEpisode || !audio || inParty()) return;
   const now = Date.now();
   if (!force && now - episodeSavedAt < EPISODE_SAVE_INTERVAL_MS) return;
   episodeSavedAt = now;
-  recordEpisode(track.videoId, audio.currentTime * 1000, audio.duration * 1000, now);
+  recordEpisode(frontEpisode.videoId, audio.currentTime * 1000, audio.duration * 1000, now);
 }
 
 /** Where an episode starting from the top should start instead, in seconds. */
@@ -1346,6 +1349,7 @@ async function startAt(
   let entry = state.queue[at];
   if (!entry) return;
   saveEpisode(true); // The one being left, while it is still in front.
+  frontEpisode = null; // Until the next one loads.
   restoredTrackActive = false;
   prefetching = null;
   prefetchedVideoId = null;
@@ -2171,6 +2175,7 @@ async function swapSourceUpgrade(
 }
 
 function applyTrack(track: LoadedTrack, from?: Track, aliasVideoIds?: string[]) {
+  frontEpisode = from?.isPodcast ? from : null;
   const activeEntry = usePlayer.getState().queue[usePlayer.getState().index];
   const resolvedAliases = aliasVideoIds ?? (activeEntry?.track.videoId === track.videoId ? activeEntry.aliasVideoIds : undefined);
   const nowPlaying: NowPlaying = {
