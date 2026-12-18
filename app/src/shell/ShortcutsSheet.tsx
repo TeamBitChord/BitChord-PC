@@ -64,6 +64,8 @@ function ShortcutsSheet({ onClose }: { onClose: () => void }) {
   const id = useId();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // The sheet has nothing to Tab to, and the page behind it is modal-hidden: keep the focus on it.
+      if (e.key === 'Tab') return e.preventDefault();
       if (e.key !== 'Escape') return;
       // Ahead of the app's own Esc, so it doesn't also close the player behind.
       e.stopPropagation();
