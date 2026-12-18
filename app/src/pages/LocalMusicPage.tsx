@@ -27,7 +27,7 @@ type Tab = (typeof TABS)[number]['value'];
  * its `local:group:` id to LocalGroupPage, and an album or playlist lockup has
  * no play platter or menu that would ask YouTube for it.
  */
-function GroupLockup({ group }: { group: LocalGroupRow }) {
+function GroupLockup({ group, art }: { group: LocalGroupRow; art: string | null }) {
   const songs = `${group.songs.length} ${group.songs.length === 1 ? 'song' : 'songs'}`;
   const item: MusicItem = {
     kind: group.kind === 'artist' ? 'artist' : group.kind === 'album' ? 'album' : 'playlist',
@@ -37,7 +37,7 @@ function GroupLockup({ group }: { group: LocalGroupRow }) {
     subtitle: group.subtitle && group.subtitle !== group.title ? `${group.subtitle} · ${songs}` : songs,
     artists: [],
     album: null,
-    thumbnail: group.thumbnailUrl,
+    thumbnail: art,
     wide: false,
     durationSec: null,
     explicit: false,
@@ -162,7 +162,8 @@ export default function LocalMusicPage() {
             <ul className={seeAllGrid}>
               {groups.map((group) => (
                 <li key={group.browseId}>
-                  <GroupLockup group={group} />
+                  {/* An artist has no picture of its own (the phone's rule): show one of its songs' covers, as Downloads does. */}
+                  <GroupLockup group={group} art={group.thumbnailUrl ?? group.songs.map((i) => view.rows[i]?.thumbnailUrl).find(Boolean) ?? null} />
                 </li>
               ))}
             </ul>
