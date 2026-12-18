@@ -54,6 +54,14 @@ describe('playbackStore', () => {
     expect(playbackGet()?.lastYtVideoId).toBe('prevYt12345');
   });
 
+  it('keeps a podcast episode marked as one, and adds no mark to music', () => {
+    const track = { videoId: 'ep123456789', title: 'Episode', artists: [], album: null, durationSec: 1800, explicit: false, thumbnail: null, index: null, plays: null };
+    playbackSet({ accountId: 'anonymous', track: { ...track, isPodcast: true }, positionSec: 600, durationSec: 1800, source: null, savedAt: 1 });
+    expect(playbackGet()?.track.isPodcast).toBe(true);
+    playbackSet({ accountId: 'anonymous', track, positionSec: 0, durationSec: 1800, source: null, savedAt: 2 });
+    expect(playbackGet()?.track).not.toHaveProperty('isPodcast');
+  });
+
   it('writes immediately on playbackSaveNow and ignores invalid payloads', () => {
     playbackSet({ invalid: true });
     playbackFlush();
