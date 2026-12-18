@@ -515,7 +515,7 @@ export function mapArtist(id: string, artist: Pick<YTMusic.Artist, 'header' | 's
  * are grouped here, in the order YouTube ranked them.
  */
 export function mapSearch(search: { contents?: readonly unknown[] | null }): SearchResults {
-  const results: SearchResults = { top: [], songs: [], artists: [], albums: [], playlists: [], videos: [] };
+  const results: SearchResults = { top: [], songs: [], artists: [], albums: [], playlists: [], videos: [], podcasts: [], episodes: [] };
   const seen = new Set<string>();
   const add = (item: MusicItem | null) => {
     if (!item || seen.has(item.id)) return;
@@ -526,6 +526,8 @@ export function mapSearch(search: { contents?: readonly unknown[] | null }): Sea
       : item.kind === 'album' ? results.albums
       : item.kind === 'playlist' ? results.playlists
       : item.kind === 'video' ? results.videos
+      : item.kind === 'podcast' ? results.podcasts
+      : item.kind === 'episode' ? results.episodes
       : null;
     bucket?.push(item);
   };
@@ -700,4 +702,48 @@ export function mapBrowse(page: { header?: unknown; sections?: readonly unknown[
     grid,
     tracks,
   };
+}
+
+type RawRuns = { runs?: { text?: string }[] } | undefined;
+const rawText = (r: RawRuns) => r?.runs?.map((x) => x.text ?? '').join('') ?? '';
+
+/** "34 min", "1 hr 5 min", "2 hr": an episode's length as YouTube words it. */
+export function episodeSeconds(words: string): number | null {
+  const hr = /(\d+)\s*hr/.exec(words);
+  const min = /(\d+)\s*min/.exec(words);
+  const sec = /(\d+)\s*sec/.exec(words);
+  if (!hr && !min && !sec) return null;
+  return Number(hr?.[1] ?? 0) * 3600 + Number(min?.[1] ?? 0) * 60 + Number(sec?.[1] ?? 0);
+}
+
+/**
+ * A podcast's show page (MPSP…), from the raw response: youtubei.js has no
+ * parser for its episode rows (musicMultiRowListItemRenderer) and drops them,
+ * so the page would be empty. Each row becomes an episode of the show.
+ */
+export function mapPodcastShow(rows: Record<string, unknown>[], header: Record<string, unknown> | undefined): BrowsePage {
+  const title = rawText(header?.title as RawRuns);
+  const strap = (header?.straplineTextOne as { runs?: { text?: string; navigationEndpoint?: { browseEndpoint?: { browseId?: string } } }[] } | undefined)?.runs?.[0];
+  const show: ArtistRef = { name: strap?.text || title, id: strap?.navigationEndpoint?.browseEndpoint?.browseId ?? null };
+  const tracks: Track[] = [];
+  for (const row of rows) {
+    const videoId = (row.onTap as { watchEndpoint?: { videoId?: string } } | undefined)?.watchEndpoint?.videoId;
+    if (!videoId) continue;
+    const thumbs = (row.thumbnail as { musicThumbnailRenderer?: { thumbnail?: { thumbnails?: { url: string }[] } } } | undefined)
+      ?.musicThumbnailRenderer?.thumbnail?.thumbnails;
+    const progress = (row.playbackProgress as { musicPlaybackProgressRenderer?: { durationText?: RawRuns } } | undefined)?.musicPlaybackProgressRenderer;
+    tracks.push({
+      videoId,
+      title: rawText(row.title as RawRuns),
+      artists: show.name ? [show] : [],
+      album: null,
+      durationSec: episodeSeconds(rawText(progress?.durationText)),
+      explicit: false,
+      thumbnail: thumbs?.at(-1)?.url ?? null,
+      index: null,
+      plays: null,
+      isPodcast: true,
+    });
+  }
+  return { title, shelves: [], grid: [], tracks };
 }

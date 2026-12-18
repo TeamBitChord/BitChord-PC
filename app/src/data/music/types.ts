@@ -157,6 +157,8 @@ export interface SearchResults {
   albums: MusicItem[];
   playlists: MusicItem[];
   videos: MusicItem[];
+  podcasts: MusicItem[];
+  episodes: MusicItem[];
 }
 
 export interface Suggestions {
