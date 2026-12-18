@@ -81,7 +81,7 @@ interface Layout {
 }
 
 interface HomeShelves extends Layout {
-  /** Entries Home has loaded since the app opened (not saved), for "Not on Home right now". */
+  /** Entries in the feed Home last loaded, in its order (not saved), for "Not on Home right now". */
   present: string[];
   noteShelves: (shelves: readonly ShelfLike[]) => void;
   move: (id: string, by: -1 | 1) => void;
@@ -127,6 +127,15 @@ function cap(seen: ShelfEntry[], keep: Set<string>): ShelfEntry[] {
   return seen.filter((e) => extra <= 0 || keep.has(e.id) || !extra--);
 }
 
+/**
+ * Every remembered shelf in the order Home shows it: the saved order, then
+ * today's feed in YouTube's order, then shelves not in today's feed.
+ */
+export function shelfList({ order, present, seen }: Pick<HomeShelves, 'order' | 'present' | 'seen'>): string[] {
+  const known = new Set(seen.map((e) => e.id));
+  return [...new Set([...order, ...present, ...seen.map((e) => e.id)])].filter((id) => known.has(id));
+}
+
 /** Which Home shelves come first and which are switched off, on this device. */
 export const useHomeShelves = create<HomeShelves>()((set, get) => {
   const save = (change: Partial<Layout>) => {
@@ -140,12 +149,12 @@ export const useHomeShelves = create<HomeShelves>()((set, get) => {
     noteShelves: (shelves) => {
       const { ids, seen } = matchShelves(shelves, get().seen);
       const { order, disabled } = get();
-      set({ present: [...new Set([...get().present, ...ids])] });
+      // Home passes every shelf it has loaded, so this is its whole current feed, in YouTube's order.
+      set({ present: [...new Set(ids)] });
       save({ seen: cap(seen, new Set([...order, ...disabled, ...ids])) });
     },
     move: (id, by) => {
-      const { order: saved, seen } = get();
-      const order = [...saved, ...seen.map((e) => e.id).filter((e) => !saved.includes(e))];
+      const order = shelfList(get());
       const at = order.indexOf(id);
       const to = at + by;
       if (at < 0 || to < 0 || to >= order.length) return;

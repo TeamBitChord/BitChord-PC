@@ -1,7 +1,7 @@
 import { ArrowDown, ArrowUp } from 'lucide-react';
 import { LiquidSwitch } from '@/components/LiquidSwitch';
 import { dialogUi, SettingsDialog } from '@/components/SettingsDialog';
-import { entryLabel, useHomeShelves } from '@/home/layout';
+import { entryLabel, shelfList, useHomeShelves } from '@/home/layout';
 
 const { section, note, group, row, moveButton, textButton } = dialogUi;
 
@@ -9,8 +9,7 @@ const { section, note, group, row, moveButton, textButton } = dialogUi;
 export function HomeShelvesSettings({ onClose }: { onClose: () => void }) {
   const { order, disabled, seen, present, move, setEnabled, reset } = useHomeShelves();
   const byId = new Map(seen.map((e) => [e.id, e]));
-  // The saved order, then anything seen since, as Home shows it.
-  const ids = [...order.filter((id) => byId.has(id)), ...seen.map((e) => e.id).filter((id) => !order.includes(id))];
+  const ids = shelfList({ order, present, seen });
 
   return (
     <SettingsDialog title="Home Shelves" label="Home shelf settings" onClose={onClose}>

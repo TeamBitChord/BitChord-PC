@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest';
-import { entryLabel, matchShelves, orderShelves, stableOrder, useHomeShelves, type ShelfEntry } from './layout';
+import { entryLabel, matchShelves, orderShelves, shelfList, stableOrder, useHomeShelves, type ShelfEntry } from './layout';
 
 const shelf = (title: string, strapline: string | null = null, browseId: string | null = null) => ({
   title,
@@ -118,6 +118,15 @@ describe('useHomeShelves', () => {
 
   it('fills the order from what it has seen on the first move', () => {
     note('A', 'B', 'C');
+    useHomeShelves.getState().move('t:c', -1);
+    expect(useHomeShelves.getState().order).toEqual(['t:a', 't:c', 't:b']);
+  });
+
+  it("starts from Home's current order, not the order shelves were first seen", () => {
+    note('B', 'C');
+    note('A', 'B', 'C');
+    expect(useHomeShelves.getState().present).toEqual(['t:a', 't:b', 't:c']);
+    expect(shelfList(useHomeShelves.getState())).toEqual(['t:a', 't:b', 't:c']);
     useHomeShelves.getState().move('t:c', -1);
     expect(useHomeShelves.getState().order).toEqual(['t:a', 't:c', 't:b']);
   });
