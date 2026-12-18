@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { VolumeIcon } from '@/components/icons/Transport';
-import { usePlayer } from '@/state/player';
+import { desktop, useDesktopSettings } from '@/desktop';
+import { isBitPerfectVolumeLocked, usePlayer } from '@/state/player';
 import { nextVolumeFromWheel } from './wheelVolume';
 
 /**
@@ -61,6 +62,7 @@ function useVolumeWheel(onStep: () => void) {
     const el = ref.current;
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
+      if (isBitPerfectVolumeLocked()) return;
       const { volume, setVolume } = usePlayer.getState();
       const next = nextVolumeFromWheel(volume, e.deltaY);
       if (next === volume) return;
@@ -77,10 +79,13 @@ function useVolumeWheel(onStep: () => void) {
 export function VolumeControl({ open, onOpen, className, iconSize = 20 }: VolumeControlProps) {
   const volume = usePlayer((s) => s.volume);
   const muted = usePlayer((s) => s.muted);
-  const exclusiveActive = usePlayer((s) => Boolean(s.exclusiveState?.active));
+  const desktopSettings = useDesktopSettings();
+  const volumeLocked = Boolean(
+    desktop?.exclusiveAudio && desktopSettings.data?.bitPerfectAudio && desktopSettings.data?.bitPerfectLockVolume,
+  );
   const setVolume = usePlayer((s) => s.setVolume);
   const toggleMute = usePlayer((s) => s.toggleMute);
-  const level = muted ? 0 : exclusiveActive ? 1 : volume;
+  const level = volumeLocked ? 1 : muted ? 0 : volume;
   const wheelRef = useVolumeWheel(onOpen);
   const [dragging, setDragging] = useState(false);
 
@@ -108,29 +113,36 @@ export function VolumeControl({ open, onOpen, className, iconSize = 20 }: Volume
           />
         </div>
         <input
-          className={`absolute inset-0 size-full opacity-0 ${exclusiveActive ? 'cursor-not-allowed' : 'cursor-pointer'}`}
+          className={`absolute inset-0 size-full opacity-0 ${volumeLocked ? 'cursor-not-allowed' : 'cursor-pointer'}`}
           type="range"
           min={0}
           max={1}
           step={0.01}
           value={level}
-          disabled={exclusiveActive}
-          title={exclusiveActive ? 'WASAPI Exclusive pass-through: adjust volume on your external DAC or speaker' : undefined}
+          disabled={volumeLocked}
+          title={volumeLocked ? 'Volume locked at 100% for Bit-Perfect playback — unlock in Settings → Playback' : undefined}
           aria-label="Volume"
           tabIndex={open ? 0 : -1}
           onPointerDown={() => {
-            if (!exclusiveActive) setDragging(true);
+            if (!volumeLocked) setDragging(true);
           }}
           onChange={(e) => {
-            if (!exclusiveActive) setVolume(Number(e.currentTarget.value));
+            if (volumeLocked) return;
+            const raw = Number(e.currentTarget.value);
+            const clean = raw >= 0.9999 ? 1 : Math.round(raw * 100) / 100;
+            setVolume(clean);
           }}
         />
       </div>
       <button
-        className={className}
-        aria-label={muted ? 'Unmute' : 'Mute'}
-        aria-pressed={muted}
-        onClick={toggleMute}
+        className={`${className} ${volumeLocked ? 'cursor-not-allowed opacity-60' : ''}`}
+        aria-label={volumeLocked ? 'Volume locked at 100%' : muted ? 'Unmute' : 'Mute'}
+        aria-pressed={volumeLocked ? false : muted}
+        disabled={volumeLocked}
+        title={volumeLocked ? 'Volume locked at 100% for Bit-Perfect playback' : undefined}
+        onClick={() => {
+          if (!volumeLocked) toggleMute();
+        }}
         onPointerEnter={onOpen}
         onFocus={onOpen}
       >

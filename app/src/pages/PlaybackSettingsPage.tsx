@@ -1,13 +1,16 @@
-import { AudioLines, AudioWaveform, Gauge, ListMusic, MonitorSmartphone, RefreshCw, Speaker } from 'lucide-react';
-import { useEffect, useMemo } from 'react';
+import { AudioLines, AudioWaveform, Gauge, ListMusic, Lock, MonitorSmartphone, RefreshCw, Sliders, Speaker } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import { PageHeader } from '@/components/PageHeader';
 import { Select } from '@/components/Select';
 import { config } from '@/config';
 import {
   BIT_PERFECT_HIDDEN,
+  desktop,
   isBitPerfectBypassActive,
   isBitPerfectEligibleDevice,
   isBluetoothOutputDevice,
+  refreshExclusiveDevices,
+  resolveExclusivePreviewDevice,
   useDesktopSettings,
   useExclusiveCapabilities,
   useExclusiveDevices,
@@ -16,13 +19,26 @@ import {
 } from '@/desktop';
 import { useParty } from '@/party/listenTogether';
 import { AUTOMIX_BARS } from '@/playback/automix/choices';
+import { computeDrainWindowMs } from '@/playback/bitPerfectCheck';
+import { evaluatePipelineBitPerfect } from '@/shell/audioPipeline';
 import { useTurnOnAutomix } from '@/shell/AutomixWarning';
 import { BitPerfectMark } from '@/shell/QualityBadge';
-import { CROSSFADE_CHOICES, usePlayer } from '@/state/player';
+import {
+  CROSSFADE_CHOICES,
+  getAudioPipelineRuntime,
+  invalidateBitPerfectPrefetch,
+  snapBitPerfectUnityVolume,
+  usePlayer,
+} from '@/state/player';
+import { toast } from '@/state/toast';
 import { Toggle } from './IntegrationSettings';
 import { settingsUi } from './settingsStyles';
 
-const AUTO_EXTERNAL_VALUE = '__auto__';
+const AUTO_DEVICE_VALUE = '__auto__';
+
+function isAsioDevice(id: string | null | undefined, backend?: string): boolean {
+  return backend === 'asio' || (typeof id === 'string' && /^asio:/i.test(id));
+}
 
 function formatRateKhz(hz: number): string {
   if (!hz) return '';
@@ -47,64 +63,137 @@ export default function PlaybackSettingsPage() {
   const caps = capabilities.data;
   const exclusiveSupported = useExclusiveSupported();
   const exclusiveOn = settings.data?.bitPerfectAudio ?? false;
+  const backendPref = settings.data?.bitPerfectBackend ?? 'auto';
   const deviceId = settings.data?.bitPerfectDeviceId ?? null;
+  const lockVolume = settings.data?.bitPerfectLockVolume ?? false;
   const exclusiveState = usePlayer((s) => s.exclusiveState);
-  // Windows-only (WASAPI Exclusive): macOS and Linux never see this section.
-  // Hidden for now (BIT_PERFECT_HIDDEN in desktop.ts).
-  const supportsPlatformAudio = !BIT_PERFECT_HIDDEN && config.desktop && caps?.backend === 'wasapi';
+  const nowPlaying = usePlayer((s) => s.nowPlaying);
+  const volume = usePlayer((s) => s.volume);
+  const muted = usePlayer((s) => s.muted);
+  const mixing = usePlayer((s) => s.mixing);
+  const pureFromMs = usePlayer((s) => s.pureFromMs);
+  const [refreshing, setRefreshing] = useState(false);
+
+  // Windows-only (WASAPI Exclusive / ASIO): macOS and Linux never see this section.
+  const supportsPlatformAudio = !BIT_PERFECT_HIDDEN && config.desktop && (caps?.backend === 'wasapi' || caps?.backend === 'asio');
 
   const devices = useExclusiveDevices(Boolean(supportsPlatformAudio && exclusiveSupported.data));
 
   useEffect(() => {
     if (!supportsPlatformAudio || !exclusiveSupported.data || typeof navigator === 'undefined' || !navigator.mediaDevices) return;
-    const onChange = () => void devices.refetch();
+    const onChange = () => {
+      if (!exclusiveState?.active) void devices.refetch();
+    };
     navigator.mediaDevices.addEventListener?.('devicechange', onChange);
     return () => navigator.mediaDevices.removeEventListener?.('devicechange', onChange);
-  }, [devices, exclusiveSupported.data, supportsPlatformAudio]);
+  }, [devices, exclusiveSupported.data, exclusiveState?.active, supportsPlatformAudio]);
 
   const deviceOptions = useMemo(() => {
     const list = devices.data ?? [];
     const options: { value: string; label: string }[] = [
-      { value: AUTO_EXTERNAL_VALUE, label: 'Auto (External DAC / Speaker)' },
+      {
+        value: AUTO_DEVICE_VALUE,
+        label: backendPref === 'asio' ? 'Auto (First Available ASIO Driver)' : 'Auto (Active Non-Bluetooth Output)',
+      },
     ];
-    const selectable = list.filter(isBitPerfectEligibleDevice);
+    const selectable = list.filter((d) => {
+      if (!isBitPerfectEligibleDevice(d)) return false;
+      const asio = isAsioDevice(d.id, d.backend);
+      if (backendPref === 'asio') return asio;
+      if (backendPref === 'wasapi') return !asio;
+      return true;
+    });
     for (const d of selectable) {
       const tags: string[] = [];
-      if (d.isExternal) tags.push(/usb/i.test(d.enumerator) ? 'USB' : 'External');
-      if (d.isDefault) tags.push('Default');
+      if (isAsioDevice(d.id, d.backend)) {
+        tags.push('ASIO');
+      } else {
+        if (d.isExternal) tags.push(/usb/i.test(d.enumerator) ? 'USB' : 'External');
+        else tags.push('Internal');
+        if (d.isDefault) tags.push('Default');
+      }
       const suffix = tags.length ? ` · ${tags.join(', ')}` : '';
       options.push({ value: d.id, label: `${d.name}${suffix}` });
     }
-    if (deviceId && !selectable.some((d) => d.id === deviceId)) {
-      options.push({ value: deviceId, label: 'Disconnected / unsupported device' });
+    if (deviceId && !selectable.some((d) => d.id.toLowerCase() === deviceId.toLowerCase())) {
+      options.push({ value: deviceId, label: `${isAsioDevice(deviceId) ? deviceId.replace(/^asio:/i, '') : 'Disconnected device'} (unavailable)` });
     }
     return options;
-  }, [deviceId, devices.data]);
+  }, [backendPref, deviceId, devices.data]);
 
-  const activeSummary = useMemo(() => {
+  const selectedIsAsio = useMemo(() => {
+    if (isAsioDevice(deviceId)) return true;
+    if (backendPref === 'asio') return true;
+    const target = resolveExclusivePreviewDevice(devices.data ?? [], deviceId, backendPref);
+    return target ? isAsioDevice(target.id, target.backend) : false;
+  }, [backendPref, deviceId, devices.data]);
+
+  const activeStatus = useMemo(() => {
     if (caps && !caps.supported) {
-      return caps.reason ?? `${caps.backendLabel} unavailable on ${caps.osName}`;
+      return {
+        tone: 'muted' as const,
+        summary: caps.reason ?? `${caps.backendLabel} unavailable on ${caps.osName}`,
+        tooltip: caps.reason ?? `${caps.backendLabel} unavailable on ${caps.osName}`,
+      };
     }
-    if (!exclusiveOn) return 'Off — standard system audio mixer';
+    if (!exclusiveOn) {
+      return {
+        tone: 'muted' as const,
+        summary: 'DSP active / Shared — standard system audio mixer',
+        tooltip: 'DSP active / Shared — Windows mixer, Crossfade, and Automix are enabled.',
+      };
+    }
     if (exclusiveState?.active) {
-      return `Active (${caps?.backendLabel ?? 'Direct'}): ${exclusiveState.deviceName} · ${exclusiveState.outputBitDepth}-bit / ${formatRateKhz(exclusiveState.outputSampleRateHz)}`;
+      const runtime = getAudioPipelineRuntime();
+      const verdict = evaluatePipelineBitPerfect({
+        stream: nowPlaying?.stream ?? null,
+        runtime: { ...runtime, exclusive: exclusiveState, pureFromMs },
+        volume,
+        muted,
+        mixing,
+        volumeLocked: lockVolume,
+      });
+      const modeName = exclusiveState.backend === 'asio' ? 'ASIO' : 'WASAPI Exclusive';
+      const drainMs = computeDrainWindowMs(exclusiveState.latencyMs, exclusiveState.ringLatencyMs);
+      const depthInfo = verdict.paddingLabel ?? `${verdict.wirePrecisionBits || exclusiveState.outputBitDepth}-bit in ${exclusiveState.outputContainerBits}-bit`;
+      const devLabel = exclusiveState.driverName || exclusiveState.deviceName;
+      const hwLine = `${modeName} · ${devLabel} · ${depthInfo} · ${formatRateKhz(exclusiveState.outputSampleRateHz)} · ${drainMs} ms (${exclusiveState.latencyMs.toFixed(1)} ms DAC + ${Math.round(exclusiveState.ringLatencyMs ?? 0)} ms ring)`;
+      if (verdict.bitPerfect) {
+        return {
+          tone: 'good' as const,
+          summary: `Bit-perfect (${hwLine})`,
+          tooltip: `Bit-perfect verified — ${hwLine}`,
+        };
+      }
+      const blockReason = verdict.bitPerfectBlock ?? 'unverified';
+      const fullReasons = verdict.reasons.join(' · ');
+      return {
+        tone: 'warn' as const,
+        summary: `DSP bypassed (${blockReason}) — ${hwLine}`,
+        tooltip: `DSP bypassed (${fullReasons}) — ${hwLine}`,
+      };
     }
     const list = devices.data ?? [];
-    const extCount = list.filter(isBitPerfectEligibleDevice).length;
-    if (!deviceId && list.some((d) => d.isDefault && isBluetoothOutputDevice(d)) && extCount === 0) {
-      return 'Paused on Bluetooth output — Bit-Perfect is disabled for Bluetooth';
+    const target = resolveExclusivePreviewDevice(list, deviceId, backendPref);
+    if (!target) {
+      const btDefault = !deviceId && list.some((d) => d.isDefault && isBluetoothOutputDevice(d));
+      const msg = btDefault
+        ? 'DSP active / Shared — Bluetooth output selected (Bit-Perfect disabled for Bluetooth)'
+        : backendPref === 'asio'
+          ? 'DSP active / Shared — no ASIO driver available'
+          : 'DSP active / Shared — no eligible non-Bluetooth output detected';
+      return { tone: 'muted' as const, summary: msg, tooltip: msg };
     }
-    if (!deviceId && extCount === 0) {
-      return 'Waiting for an external speaker or USB DAC (built-in speakers & Bluetooth stay on OS mixer)';
-    }
-    return 'Standby — engages automatically on Lossless, Addon, or local audio tracks';
-  }, [caps, deviceId, devices.data, exclusiveOn, exclusiveState]);
+    const standby = `Standby (${isAsioDevice(target.id, target.backend) ? 'ASIO' : 'WASAPI Exclusive'}: ${target.name}) — engages on lossless, local, or addon playback`;
+    return { tone: 'muted' as const, summary: standby, tooltip: standby };
+  }, [backendPref, caps, deviceId, devices.data, exclusiveOn, exclusiveState, lockVolume, mixing, muted, nowPlaying?.stream, pureFromMs, volume]);
 
   const mixerBypassed = isBitPerfectBypassActive({
     bitPerfectAudio: exclusiveOn,
     supported: Boolean(supportsPlatformAudio && exclusiveSupported.data),
     exclusiveActive: Boolean(exclusiveState?.active),
     deviceId,
+    backendPref,
     devices: devices.data ?? [],
   });
 
@@ -113,6 +202,7 @@ export default function PlaybackSettingsPage() {
   const mixingHeld = mixerBypassed || inParty;
 
   const reloadForModeSwitch = () => {
+    invalidateBitPerfectPrefetch();
     void import('@/state/player').then((m) => m.rebindAudioOutputMode());
   };
 
@@ -204,14 +294,12 @@ export default function PlaybackSettingsPage() {
         {supportsPlatformAudio && (
           <div className="mt-5">
             <h2 className={settingsUi.sectionHeader}>
-              Experimental · Bit-Perfect Audio ({caps?.osName ?? 'Desktop'})
+              Bit-Perfect Audio ({caps?.osName ?? 'Windows'})
             </h2>
             <section className={settingsUi.group}>
               <Toggle
-                label={`${caps?.backendLabel ?? 'Exclusive'} Pass-Through`}
-                detail={
-                  'Bypass the Windows audio mixer and send native PCM directly to external speakers or USB DACs at the track’s original sample rate.'
-                }
+                label="Bit-perfect (bypass DSP)"
+                detail="Bypass Windows mixer, Crossfade, and Automix DSP. Unaltered hardware output requires a lossless track and a DAC-compatible sample rate/format."
                 icon={<BitPerfectMark className="h-3 w-[18px]" />}
                 checked={exclusiveOn}
                 disabled={!exclusiveSupported.data}
@@ -220,39 +308,138 @@ export default function PlaybackSettingsPage() {
                 }}
               />
 
+              {exclusiveSupported.data && (
+                <Toggle
+                  label="Lock volume at 100%"
+                  detail="Snap gain to 100% unity and lock slider, keyboard, and mute controls so software never attenuates PCM."
+                  icon={<Lock size={18} />}
+                  checked={lockVolume}
+                  onChange={(on) => {
+                    set.mutate(
+                      { bitPerfectLockVolume: on },
+                      {
+                        onSuccess: () => {
+                          if (on) snapBitPerfectUnityVolume();
+                          invalidateBitPerfectPrefetch();
+                        },
+                      },
+                    );
+                  }}
+                />
+              )}
+
               {(exclusiveSupported.data || !caps?.supported) && (
                 <>
                   {exclusiveSupported.data && (
-                    <label className={settingsUi.controlRow}>
-                      <span className={settingsUi.rowIcon} aria-hidden="true">
-                        <Speaker size={18} />
-                      </span>
-                      <span className={settingsUi.rowLabel}>Output DAC / Speaker</span>
-                      <Select<string>
-                        label="Output DAC / Speaker"
-                        value={deviceId ?? AUTO_EXTERNAL_VALUE}
-                        options={deviceOptions}
-                        onChange={(next) => {
-                          const normalized = next === AUTO_EXTERNAL_VALUE ? null : next;
-                          set.mutate({ bitPerfectDeviceId: normalized }, { onSuccess: reloadForModeSwitch });
-                        }}
-                      />
-                    </label>
+                    <>
+                      <label className={settingsUi.controlRow}>
+                        <span className={settingsUi.rowIcon} aria-hidden="true">
+                          <AudioWaveform size={18} />
+                        </span>
+                        <span className={settingsUi.rowLabel}>Audio Backend</span>
+                        <Select<'auto' | 'wasapi' | 'asio'>
+                          label="Audio Backend"
+                          value={backendPref}
+                          options={[
+                            { value: 'auto', label: 'Auto (WASAPI Exclusive)' },
+                            { value: 'wasapi', label: 'WASAPI Exclusive' },
+                            { value: 'asio', label: caps?.asioAvailable ? 'ASIO Driver' : 'ASIO Driver (None found)' },
+                          ]}
+                          onChange={(next) => {
+                            const mismatch =
+                              deviceId &&
+                              ((next === 'asio' && !isAsioDevice(deviceId)) ||
+                                (next === 'wasapi' && isAsioDevice(deviceId)));
+                            set.mutate(
+                              {
+                                bitPerfectBackend: next,
+                                ...(mismatch ? { bitPerfectDeviceId: null } : {}),
+                              },
+                              { onSuccess: reloadForModeSwitch },
+                            );
+                          }}
+                        />
+                      </label>
+
+                      <label className={settingsUi.controlRow}>
+                        <span className={settingsUi.rowIcon} aria-hidden="true">
+                          <Speaker size={18} />
+                        </span>
+                        <span className={settingsUi.rowLabel}>Output Device / Driver</span>
+                        <Select<string>
+                          label="Output Device / Driver"
+                          value={deviceId ?? AUTO_DEVICE_VALUE}
+                          options={deviceOptions}
+                          onChange={(next) => {
+                            const normalized = next === AUTO_DEVICE_VALUE ? null : next;
+                            const inferredBackend = normalized && isAsioDevice(normalized) ? 'asio' : backendPref;
+                            set.mutate(
+                              {
+                                bitPerfectDeviceId: normalized,
+                                ...(normalized && isAsioDevice(normalized) ? { bitPerfectBackend: inferredBackend } : {}),
+                              },
+                              { onSuccess: reloadForModeSwitch },
+                            );
+                          }}
+                        />
+                      </label>
+
+                      {selectedIsAsio && (
+                        <div className={settingsUi.controlRow}>
+                          <span className={settingsUi.rowIcon} aria-hidden="true">
+                            <Sliders size={18} />
+                          </span>
+                          <span className={settingsUi.rowLabel}>
+                            <span className="block">ASIO Control Panel</span>
+                            <span className="mt-0.5 block type-caption-1 font-normal text-secondary">
+                              Configure buffer size and hardware clock settings in your ASIO driver.
+                            </span>
+                          </span>
+                          <button
+                            type="button"
+                            className="cursor-pointer rounded-[6px] bg-quaternary px-2.5 py-1 type-caption-1 text-primary hover:brightness-125"
+                            onClick={() => {
+                              const preview = resolveExclusivePreviewDevice(devices.data ?? [], deviceId, backendPref);
+                              const targetId = isAsioDevice(deviceId) ? deviceId : preview?.id ?? deviceId;
+                              void desktop?.exclusiveAudio?.openControlPanel?.({ deviceId: targetId }).then((res) => {
+                                if (res && !res.ok && res.error) toast(res.error);
+                              });
+                            }}
+                          >
+                            Open Panel
+                          </button>
+                        </div>
+                      )}
+                    </>
                   )}
 
                   <div className={settingsUi.controlRow}>
                     <span className={settingsUi.rowIcon} aria-hidden="true">
-                      <RefreshCw size={18} />
+                      <RefreshCw size={18} className={refreshing ? 'animate-spin' : undefined} />
                     </span>
-                    <span className={settingsUi.rowLabel}>
-                      <span className="block">Status</span>
-                      <span className="mt-0.5 block type-caption-1 font-normal text-secondary">{activeSummary}</span>
+                    <span className={settingsUi.rowLabel} title={activeStatus.tooltip}>
+                      <span className="block">Signal Path Status</span>
+                      <span
+                        className={`mt-0.5 block type-caption-1 font-normal ${
+                          activeStatus.tone === 'good'
+                            ? 'text-emerald-400'
+                            : activeStatus.tone === 'warn'
+                              ? 'text-amber-300'
+                              : 'text-secondary'
+                        }`}
+                      >
+                        {activeStatus.summary}
+                      </span>
                     </span>
                     {exclusiveSupported.data && (
                       <button
                         type="button"
-                        className="cursor-pointer rounded-[6px] bg-quaternary px-2.5 py-1 type-caption-1 text-primary hover:brightness-125"
-                        onClick={() => void devices.refetch()}
+                        disabled={refreshing}
+                        className="cursor-pointer rounded-[6px] bg-quaternary px-2.5 py-1 type-caption-1 text-primary hover:brightness-125 disabled:opacity-50"
+                        onClick={() => {
+                          setRefreshing(true);
+                          void refreshExclusiveDevices().finally(() => setRefreshing(false));
+                        }}
                       >
                         Refresh
                       </button>
@@ -262,9 +449,8 @@ export default function PlaybackSettingsPage() {
               )}
             </section>
             <p className={settingsUi.footer}>
-              Experimental Windows feature. While WASAPI Exclusive is active, BitChord locks the chosen DAC at the track’s sample rate and
-              bypasses app digital volume, Crossfade, and Automix DSP. Other Windows apps cannot play to that exclusive endpoint until
-              playback pauses or switches back.
+              WASAPI Exclusive and Steinberg ASIO lock your chosen audio interface at native PCM sample rates without OS resampling.
+              Other Windows apps cannot output to that exclusive endpoint until playback pauses or switches back to shared audio.
             </p>
           </div>
         )}

@@ -77,6 +77,18 @@ describe('formats', () => {
     expect(formatOf(stream, stream.url)).toMatchObject({ codec: 'flac', bitDepth: 24, sampleRateHz: 96000 });
   });
 
+  it('never fabricates flac on .m4a or extensionless URLs solely from a LOSSLESS quality label', () => {
+    const m4aStream = parseStream({ url: 'https://cdn.example/track.m4a', quality: 'LOSSLESS' });
+    const parsedM4a = formatOf(m4aStream, m4aStream.url);
+    expect(parsedM4a.codec).toBe('m4a');
+    expect(isLossless(parsedM4a)).toBe(false);
+
+    const opaqueStream = parseStream({ url: 'https://cdn.example/stream/123', quality: 'LOSSLESS' });
+    const parsedOpaque = formatOf(opaqueStream, opaqueStream.url);
+    expect(parsedOpaque.codec).toBeNull();
+    expect(isLossless(parsedOpaque)).toBeNull();
+  });
+
   it('treats a bitrate over 3000 as bits per second', () => {
     expect(parseStream({ url: 'x', bitrate: 320000 }).kbps).toBe(320);
     expect(parseStream({ url: 'x', bitrate: 1411 }).kbps).toBe(1411);

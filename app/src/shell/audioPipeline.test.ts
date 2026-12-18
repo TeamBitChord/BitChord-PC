@@ -169,7 +169,7 @@ describe('buildAudioPipeline', () => {
     expect(farFromNode).toBe(0);
   });
 
-  it('reports Bit-Exact WASAPI Exclusive hardware pass-through when exclusive mode drives a lossless stream', () => {
+  it('reports Bit-Exact WASAPI Exclusive hardware pass-through when exclusive mode drives a lossless stream with unity lock', () => {
     const model = buildAudioPipeline(
       makeInput({
         nowPlaying: {
@@ -188,6 +188,7 @@ describe('buildAudioPipeline', () => {
           loudnessDb: null,
         },
         volume: 0.4,
+        volumeLocked: true,
         crossfadeSec: 6,
         runtime: {
           ...baseRuntime,
@@ -198,6 +199,7 @@ describe('buildAudioPipeline', () => {
             paused: false,
             ended: false,
             deviceLost: false,
+            backend: 'wasapi',
             deviceId: 'usb-dac',
             deviceName: 'Speakers (Topping DX3 Pro+)',
             currentTimeSec: 12,
@@ -208,8 +210,11 @@ describe('buildAudioPipeline', () => {
             outputSampleRateHz: 96000,
             outputBitDepth: 24,
             outputContainerBits: 32,
+            wireFormat: 'I24In32',
+            resampled: false,
             bufferFrames: 960,
             latencyMs: 10,
+            ringLatencyMs: 120,
             error: '',
           },
         },
@@ -229,12 +234,72 @@ describe('buildAudioPipeline', () => {
     });
     expect(dsp.rows.find((r) => r.label === 'Output gain')?.value).toBe('Bypassed (Unity 100%)');
     expect(dsp.rows.find((r) => r.label === 'Output API')?.value).toBe('WASAPI Exclusive');
-    expect(dsp.rows.find((r) => r.label === 'Bit-exact')).toEqual({
+    expect(dsp.rows.find((r) => r.label === 'Signal path')?.value).toBe('Bit-perfect');
+    expect(dsp.rows.find((r) => r.label === 'Bit-exact')).toMatchObject({
       label: 'Bit-exact',
       value: 'Yes — WASAPI Exclusive (24-bit · 96.0 kHz)',
       accent: 'good',
     });
     expect(output.rows.find((r) => r.label === 'Device')?.value).toBe('Speakers (Topping DX3 Pro+)');
     expect(output.rows.find((r) => r.label === 'Transport')?.value).toBe('Windows WASAPI Exclusive · Direct Hardware');
+  });
+
+  it('shows amber DSP bypassed when volume is unlocked < 100% or clock-locked ASIO resamples 44.1 -> 48.0 kHz', () => {
+    const unlockedModel = buildAudioPipeline(
+      makeInput({
+        volume: 0.999,
+        volumeLocked: false,
+        nowPlaying: {
+          title: 'Lossless 16-bit',
+          stream: {
+            codec: 'FLAC',
+            itag: null,
+            bitrateKbps: 1000,
+            sampleRateHz: 44100,
+            channels: 2,
+            bitDepth: 16,
+            mode: 'addon',
+            client: 'Addon',
+          },
+          format: 'FLAC 16-bit / 44.1kHz',
+          loudnessDb: null,
+        },
+        runtime: {
+          ...baseRuntime,
+          webAudioActive: false,
+          outputSampleRateHz: 48000,
+          exclusive: {
+            active: true,
+            paused: false,
+            ended: false,
+            deviceLost: false,
+            backend: 'asio',
+            driverName: 'Realtek ASIO',
+            deviceId: 'asio:Realtek ASIO',
+            deviceName: 'Realtek ASIO',
+            currentTimeSec: 5,
+            durationSec: 180,
+            sourceSampleRateHz: 44100,
+            sourceBitDepth: 16,
+            sourceChannels: 2,
+            outputSampleRateHz: 48000,
+            outputBitDepth: 24,
+            outputContainerBits: 24,
+            wireFormat: 'I24',
+            resampled: true,
+            bufferFrames: 528,
+            latencyMs: 11,
+            ringLatencyMs: 125,
+            error: '',
+          },
+        },
+      }),
+    );
+    const dsp = unlockedModel.stages.find((s) => s.id === 'dsp')!;
+    expect(dsp.rows.find((r) => r.label === 'Signal path')).toMatchObject({
+      accent: 'warn',
+      value: 'DSP bypassed (volume < 100%)',
+    });
+    expect(dsp.rows.find((r) => r.label === 'Signal path')?.title).toContain('44.1 kHz -> 48 kHz');
   });
 });

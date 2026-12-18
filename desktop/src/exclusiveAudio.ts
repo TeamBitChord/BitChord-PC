@@ -5,8 +5,9 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 
-/** Bit-Perfect is Windows-only (WASAPI Exclusive); macOS and Linux keep the shared Chromium output. */
-export type ExclusiveBackend = 'wasapi' | 'none';
+/** Bit-Perfect is Windows-only (WASAPI Exclusive & Steinberg ASIO); macOS and Linux keep the shared Chromium output. */
+export type ExclusiveBackend = 'wasapi' | 'asio' | 'none';
+export type BitPerfectBackendPref = 'auto' | 'wasapi' | 'asio';
 
 export interface ExclusiveCapabilities {
   platform: NodeJS.Platform;
@@ -15,17 +16,20 @@ export interface ExclusiveCapabilities {
   backendLabel: string;
   decoderLabel: string;
   supported: boolean;
+  asioAvailable?: boolean;
   reason?: string;
 }
 
 export interface ExclusiveOutputDevice {
   id: string;
   name: string;
+  backend?: 'wasapi' | 'asio';
   kind: string;
   enumerator: string;
   isDefault: boolean;
   isExternal: boolean;
   isBluetooth?: boolean;
+  supportsControlPanel?: boolean;
   defaultSampleRateHz: number;
   defaultChannels: number;
   defaultBitDepth: number;
@@ -37,18 +41,28 @@ export interface ExclusiveState {
   ended: boolean;
   deviceLost: boolean;
   clockFlowing?: boolean;
+  backend?: ExclusiveBackend | string;
   deviceId: string;
   deviceName: string;
+  driverName?: string;
   currentTimeSec: number;
   durationSec: number;
   sourceSampleRateHz: number;
   sourceBitDepth: number;
   sourceChannels: number;
+  sourceCodec?: string;
+  sourceLossless?: boolean;
   outputSampleRateHz: number;
   outputBitDepth: number;
   outputContainerBits: number;
+  outputChannels?: number;
+  wireFormat?: string;
+  resampled?: boolean;
+  channelRemixed?: boolean;
   bufferFrames: number;
   latencyMs: number;
+  ringLatencyMs?: number;
+  trackGeneration?: number;
   error: string;
 }
 
@@ -57,9 +71,12 @@ export interface ExclusiveStartOptions {
   url?: string;
   bytes?: Uint8Array;
   deviceId?: string | null;
+  backend?: BitPerfectBackendPref;
   autoExternalOnly?: boolean;
   startSec?: number;
   paused?: boolean;
+  volume?: number;
+  trackGeneration?: number;
 }
 
 export interface ExclusiveStartResult {
@@ -69,24 +86,32 @@ export interface ExclusiveStartResult {
   state: ExclusiveState;
 }
 
-interface NativeWasapiModule {
-  listDevices(): ExclusiveOutputDevice[];
+interface NativeAudioModule {
+  listDevices(options?: { refresh?: boolean } | boolean): ExclusiveOutputDevice[];
+  openControlPanel?(options?: { deviceId?: string } | string): { ok: boolean; error: string };
   start(options: {
     path?: string;
     bytes?: Uint8Array;
     deviceId?: string;
+    backend?: BitPerfectBackendPref;
     startSec?: number;
     paused?: boolean;
-  }): { ok: boolean; error: string; state: ExclusiveState };
+    volume?: number;
+    trackGeneration?: number;
+  }): ExclusiveStartResult;
   startAsync(options: {
     path?: string;
     bytes?: Uint8Array;
     deviceId?: string;
+    backend?: BitPerfectBackendPref;
     startSec?: number;
     paused?: boolean;
-  }): Promise<{ ok: boolean; error: string; state: ExclusiveState }>;
+    volume?: number;
+    trackGeneration?: number;
+  }): Promise<ExclusiveStartResult>;
   pause(): void;
   resume(): void;
+  setVolume?(volume: number): void;
   seek(sec: number): void;
   stop(): void;
   stopAsync(): Promise<void>;
@@ -99,22 +124,32 @@ export const EMPTY_EXCLUSIVE_STATE: ExclusiveState = {
   ended: false,
   deviceLost: false,
   clockFlowing: false,
+  backend: 'none',
   deviceId: '',
   deviceName: '',
+  driverName: '',
   currentTimeSec: 0,
   durationSec: 0,
   sourceSampleRateHz: 0,
   sourceBitDepth: 0,
   sourceChannels: 0,
+  sourceCodec: '',
+  sourceLossless: false,
   outputSampleRateHz: 0,
   outputBitDepth: 0,
   outputContainerBits: 0,
+  outputChannels: 0,
+  wireFormat: '',
+  resampled: false,
+  channelRemixed: false,
   bufferFrames: 0,
   latencyMs: 0,
+  ringLatencyMs: 0,
+  trackGeneration: 0,
   error: '',
 };
 
-let nativeCache: NativeWasapiModule | null | undefined;
+let nativeCache: NativeAudioModule | null | undefined;
 let capabilitiesCache: ExclusiveCapabilities | null = null;
 let pollTimer: NodeJS.Timeout | null = null;
 let stateListener: ((state: ExclusiveState) => void) | null = null;
@@ -125,7 +160,7 @@ function nativeFilenameForPlatform(platform: NodeJS.Platform): string | null {
   return platform === 'win32' ? 'wasapi_exclusive.node' : null;
 }
 
-function loadNativeAddon(): NativeWasapiModule | null {
+function loadNativeAddon(): NativeAudioModule | null {
   if (nativeCache !== undefined) return nativeCache;
   const addonFile = nativeFilenameForPlatform(process.platform);
   if (!addonFile) {
@@ -145,7 +180,7 @@ function loadNativeAddon(): NativeWasapiModule | null {
 
   try {
     const req = createRequire(typeof __filename !== 'undefined' ? __filename : import.meta.url);
-    nativeCache = req(target) as NativeWasapiModule;
+    nativeCache = req(target) as NativeAudioModule;
     return nativeCache;
   } catch (error) {
     console.warn(`BitChord: failed to load native audio addon at ${target}:`, error);
@@ -157,6 +192,7 @@ function loadNativeAddon(): NativeWasapiModule | null {
 export function detectExclusiveCapabilities(
   platform: NodeJS.Platform = process.platform,
   nativeAvailable = platform === process.platform ? loadNativeAddon() !== null : false,
+  asioAvailable = false,
 ): ExclusiveCapabilities {
   switch (platform) {
     case 'win32':
@@ -164,10 +200,11 @@ export function detectExclusiveCapabilities(
         platform,
         osName: 'Windows',
         backend: 'wasapi',
-        backendLabel: 'WASAPI Exclusive',
+        backendLabel: asioAvailable ? 'WASAPI Exclusive / ASIO' : 'WASAPI Exclusive',
         decoderLabel: 'Windows Media Foundation (Native)',
         supported: nativeAvailable,
-        ...(nativeAvailable ? {} : { reason: 'Native WASAPI Exclusive module (wasapi_exclusive.node) is not built' }),
+        ...(asioAvailable ? { asioAvailable: true } : {}),
+        ...(nativeAvailable ? {} : { reason: 'Native WASAPI Exclusive / ASIO module (wasapi_exclusive.node) is not built' }),
       };
     default:
       return {
@@ -177,15 +214,24 @@ export function detectExclusiveCapabilities(
         backendLabel: 'Unsupported OS',
         decoderLabel: 'Unavailable',
         supported: false,
-        reason: 'Bit-Perfect output is only available on Windows (WASAPI Exclusive)',
+        reason: 'Bit-Perfect output is only available on Windows (WASAPI Exclusive / ASIO)',
       };
   }
 }
 
 /** Auto-detects the OS native bit-perfect backend once and caches it in main-process memory. */
-export function getExclusiveCapabilities(): ExclusiveCapabilities {
-  if (!capabilitiesCache) {
-    capabilitiesCache = detectExclusiveCapabilities(process.platform, loadNativeAddon() !== null);
+export function getExclusiveCapabilities(refresh = false): ExclusiveCapabilities {
+  if (!capabilitiesCache || refresh) {
+    const mod = loadNativeAddon();
+    let asioAvailable = false;
+    if (mod) {
+      try {
+        asioAvailable = mod.listDevices({ refresh }).some((d) => d.backend === 'asio');
+      } catch {
+        asioAvailable = false;
+      }
+    }
+    capabilitiesCache = detectExclusiveCapabilities(process.platform, mod !== null, asioAvailable);
   }
   return capabilitiesCache;
 }
@@ -194,15 +240,34 @@ export function isExclusiveSupported(): boolean {
   return getExclusiveCapabilities().supported;
 }
 
-export function listExclusiveDevices(): ExclusiveOutputDevice[] {
+export function listExclusiveDevices(refresh = false): ExclusiveOutputDevice[] {
   const mod = loadNativeAddon();
   if (!mod) return [];
   try {
-    return mod.listDevices();
+    return mod.listDevices({ refresh });
   } catch (error) {
     console.warn('BitChord: listExclusiveDevices failed:', error);
     return [];
   }
+}
+
+export function openExclusiveControlPanel(deviceId?: string | null): { ok: boolean; error: string } {
+  const mod = loadNativeAddon();
+  if (!mod || !mod.openControlPanel) {
+    return { ok: false, error: 'Native ASIO control panel bridge is unavailable' };
+  }
+  try {
+    return mod.openControlPanel({ deviceId: typeof deviceId === 'string' ? deviceId : '' });
+  } catch (error) {
+    return { ok: false, error: String(error) };
+  }
+}
+
+export function setExclusiveVolume(volume: number): void {
+  const mod = loadNativeAddon();
+  if (!mod || !mod.setVolume) return;
+  const clamped = Number.isFinite(volume) ? Math.max(0, Math.min(1, volume)) : 1.0;
+  mod.setVolume(clamped);
 }
 
 export function isBluetoothAudioDevice(
@@ -214,19 +279,22 @@ export function isBluetoothAudioDevice(
   return /^bth/i.test(enumerator) || /bluetooth/i.test(enumerator) || /\bbluetooth\b/i.test(name) || /hands-free ag/i.test(name);
 }
 
+/** Non-Bluetooth wired/internal/USB/HDMI/ASIO endpoints are eligible; hardware negotiation governs truth. */
 export function isBitPerfectEligibleDevice(
   device: Pick<ExclusiveOutputDevice, 'name' | 'enumerator' | 'isExternal' | 'isBluetooth'>,
 ): boolean {
-  return Boolean(device.isExternal) && !isBluetoothAudioDevice(device);
+  return !isBluetoothAudioDevice(device);
+}
+
+function isAsioDevice(device: Pick<ExclusiveOutputDevice, 'id' | 'backend'>): boolean {
+  return device.backend === 'asio' || /^asio:/i.test(device.id);
 }
 
 /**
- * Chooses the best active external audio output (USB DAC, SPDIF, line out, external headphones).
- * Excludes built-in/laptop speakers and Bluetooth endpoints.
- * Prefers the active default device if it is external, otherwise selects the first external DAC/USB device.
+ * Chooses the best active external non-Bluetooth WASAPI output (USB DAC, SPDIF, line out, headphones).
  */
 export function pickAutoExternalDevice(devices: ExclusiveOutputDevice[]): ExclusiveOutputDevice | null {
-  const eligible = devices.filter(isBitPerfectEligibleDevice);
+  const eligible = devices.filter((d) => !isAsioDevice(d) && Boolean(d.isExternal) && !isBluetoothAudioDevice(d));
   const defaultExt = eligible.find((d) => d.isDefault);
   if (defaultExt) return defaultExt;
   const usbExt = eligible.find((d) => /usb/i.test(d.enumerator));
@@ -234,52 +302,69 @@ export function pickAutoExternalDevice(devices: ExclusiveOutputDevice[]): Exclus
   return eligible[0] ?? null;
 }
 
-/** Resolves the WASAPI endpoint to open, honoring [requestedId], Auto-External gating, and built-in/Bluetooth exclusion. */
+/** Resolves the WASAPI or ASIO endpoint to open universally while strictly blocking Bluetooth. */
 export function resolveExclusiveTargetDevice(
   devices: ExclusiveOutputDevice[],
   requestedId: string | null | undefined,
-  autoExternalOnly: boolean,
+  autoExternalOnly = false,
+  backendPref: BitPerfectBackendPref = 'auto',
 ): { device: ExclusiveOutputDevice | null; reason?: string } {
   if (devices.length === 0) return { device: null, reason: 'No active Windows audio output devices found' };
   const cleanId = typeof requestedId === 'string' && requestedId.trim() ? requestedId.trim() : null;
   if (cleanId) {
-    const exact = devices.find((d) => d.id === cleanId);
-    if (!exact) return { device: null, reason: 'Selected external DAC / audio device is disconnected' };
+    const cleanLower = cleanId.toLowerCase();
+    const exact = devices.find((d) => d.id.toLowerCase() === cleanLower);
+    if (!exact) return { device: null, reason: 'Selected audio device is disconnected' };
     if (isBluetoothAudioDevice(exact)) {
       return { device: null, reason: 'Bit-Perfect output is not available on Bluetooth devices' };
     }
-    if (!exact.isExternal) {
-      return { device: null, reason: 'Bit-Perfect output is not available on built-in speakers' };
-    }
     return { device: exact };
   }
-  const defaultDev = devices.find((d) => d.isDefault);
+
+  if (backendPref === 'asio') {
+    const asioDevices = devices.filter((d) => isAsioDevice(d) && !isBluetoothAudioDevice(d));
+    if (asioDevices.length === 0) {
+      return { device: null, reason: 'No ASIO audio driver installed' };
+    }
+    const defaultAsio = asioDevices.find((d) => d.isDefault) ?? asioDevices[0]!;
+    return { device: defaultAsio };
+  }
+
+  const wasapiDevices = devices.filter((d) => !isAsioDevice(d));
+  if (wasapiDevices.some((d) => d.isDefault && isBluetoothAudioDevice(d))) {
+    return { device: null, reason: 'Bit-Perfect output is not available on Bluetooth devices' };
+  }
+  const defaultDev = wasapiDevices.find((d) => d.isDefault);
+
   if (autoExternalOnly) {
-    const ext = pickAutoExternalDevice(devices);
+    const ext = pickAutoExternalDevice(wasapiDevices);
     if (!ext) {
       return {
         device: null,
-        reason: defaultDev && isBluetoothAudioDevice(defaultDev)
-          ? 'Bit-Perfect output is not available on Bluetooth devices'
-          : 'No external speaker or USB DAC connected',
+        reason: 'No external speaker or USB DAC connected',
       };
     }
     return { device: ext };
   }
+
   if (defaultDev) {
-    if (isBluetoothAudioDevice(defaultDev)) {
-      return { device: null, reason: 'Bit-Perfect output is not available on Bluetooth devices' };
-    }
-    if (!defaultDev.isExternal) {
-      return { device: null, reason: 'Bit-Perfect output is not available on built-in speakers' };
-    }
     return { device: defaultDev };
   }
-  const candidate = pickAutoExternalDevice(devices);
-  if (!candidate) {
-    return { device: null, reason: 'Bit-Perfect output is not available on built-in speakers' };
+
+  const externalCandidate = pickAutoExternalDevice(wasapiDevices);
+  if (externalCandidate) return { device: externalCandidate };
+
+  const nonBtWasapi = wasapiDevices.find(isBitPerfectEligibleDevice);
+  if (nonBtWasapi) return { device: nonBtWasapi };
+
+  if (wasapiDevices.some(isBluetoothAudioDevice)) {
+    return { device: null, reason: 'Bit-Perfect output is not available on Bluetooth devices' };
   }
-  return { device: candidate };
+
+  const asioFallback = devices.find((d) => isAsioDevice(d) && isBitPerfectEligibleDevice(d));
+  if (asioFallback) return { device: asioFallback };
+
+  return { device: null, reason: 'No active non-Bluetooth audio output devices found' };
 }
 
 function stopPolling(): void {
@@ -351,7 +436,7 @@ async function openLoopbackHttpProxy(remoteUrl: string): Promise<string> {
   return `http://127.0.0.1:${addr.port}/audio`;
 }
 
-function startPolling(mod: NativeWasapiModule): void {
+function startPolling(mod: NativeAudioModule): void {
   stopPolling();
   pollTimer = setInterval(() => {
     try {
@@ -386,8 +471,15 @@ export async function startExclusivePlayback(options: ExclusiveStartOptions): Pr
     };
   }
 
-  const devices = listExclusiveDevices();
-  const target = resolveExclusiveTargetDevice(devices, options.deviceId, options.autoExternalOnly !== false);
+  const backendPref: BitPerfectBackendPref =
+    options.backend === 'asio' || options.backend === 'wasapi' ? options.backend : 'auto';
+  const autoExternalOnly = Boolean(options.autoExternalOnly);
+  let devices = listExclusiveDevices(false);
+  let target = resolveExclusiveTargetDevice(devices, options.deviceId, autoExternalOnly, backendPref);
+  if (!target.device && options.deviceId) {
+    devices = listExclusiveDevices(true);
+    target = resolveExclusiveTargetDevice(devices, options.deviceId, autoExternalOnly, backendPref);
+  }
   if (!target.device) {
     await mod.stopAsync().catch(() => mod.stop());
     closeStreamProxy();
@@ -424,12 +516,21 @@ export async function startExclusivePlayback(options: ExclusiveStartOptions): Pr
     }
   }
 
+  const effectiveBackend: BitPerfectBackendPref = isAsioDevice(target.device)
+    ? 'asio'
+    : backendPref === 'auto'
+      ? 'wasapi'
+      : backendPref;
+
   const res = await mod.startAsync({
     path: sourcePath,
     bytes,
     deviceId: target.device.id,
+    backend: effectiveBackend,
     startSec: typeof options.startSec === 'number' && Number.isFinite(options.startSec) ? options.startSec : 0,
     paused: Boolean(options.paused),
+    volume: typeof options.volume === 'number' && Number.isFinite(options.volume) ? Math.max(0, Math.min(1, options.volume)) : 1.0,
+    trackGeneration: typeof options.trackGeneration === 'number' && Number.isFinite(options.trackGeneration) ? options.trackGeneration : 0,
   });
 
   if (mySeq !== opSeq) {

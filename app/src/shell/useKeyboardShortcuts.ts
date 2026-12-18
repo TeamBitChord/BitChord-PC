@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router';
+import { isBitPerfectVolumeLockedSetting } from '@/desktop';
 import { usePlayer } from '@/state/player';
 import { useUi } from '@/state/ui';
 import { nextVolumeFromWheel } from './wheelVolume';
@@ -80,6 +81,7 @@ export function useKeyboardShortcuts() {
         if (key === 'm') {
           if (inBlockingControl(event.target)) return;
           event.preventDefault();
+          if (isBitPerfectVolumeLockedSetting()) return;
           useUi.getState().revealVolume();
           return player.toggleMute();
         }
@@ -106,6 +108,7 @@ export function useKeyboardShortcuts() {
           if (!command) return;
         }
         event.preventDefault();
+        if (isBitPerfectVolumeLockedSetting()) return;
         useUi.getState().revealVolume();
         return player.setVolume(nextVolumeFromWheel(player.volume, event.key === 'ArrowUp' ? -1 : 1));
       }
