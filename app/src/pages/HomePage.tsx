@@ -4,7 +4,7 @@ import { ShelfView, TrackShelf } from '@/components/music/ShelfView';
 import { LoadError, LoadMoreError, NeedsExtension } from '@/components/music/States';
 import { useHome, useLibrary, useYouTubeReady } from '@/data/music/queries';
 import type { Shelf, Track } from '@/data/music/types';
-import { matchShelves, orderShelves, stableOrder, useHomeShelves } from '@/home/layout';
+import { matchShelves, orderShelves, useHomeShelves } from '@/home/layout';
 import { HomeSkeleton } from '@/skeletons/PageSkeletons';
 import { ShelfSkeleton } from '@/skeletons/ShelfSkeleton';
 
@@ -20,18 +20,18 @@ type HomeShelf = Shelf | typeof RECENT;
  * (YtMusicRepository.recentlyPlayed): the first 20, signed in only. The same
  * query as Library's Recently Played, so either page warms the other.
  */
-function useRecentlyPlayed(): Track[] {
+function useRecentlyPlayed(): { tracks: Track[]; loading: boolean } {
   const history = useLibrary('recent');
   const first = history.data?.pages[0]?.data.tracks ?? [];
   const seen = new Set<string>();
-  return first.filter((t) => !seen.has(t.videoId) && seen.add(t.videoId)).slice(0, RECENT_LIMIT);
+  return { tracks: first.filter((t) => !seen.has(t.videoId) && seen.add(t.videoId)).slice(0, RECENT_LIMIT), loading: history.isLoading };
 }
 
 /** YouTube Music's home feed, as Apple's Home: shelf after shelf, more as you scroll. */
 export default function HomePage() {
   const { missing } = useYouTubeReady();
   const home = useHome();
-  const recent = useRecentlyPlayed();
+  const { tracks: recent, loading: historyLoading } = useRecentlyPlayed();
   const sentinel = useRef<HTMLDivElement>(null);
   const hasRecent = recent.length > 0;
   const pages = home.data?.pages;
@@ -46,16 +46,14 @@ export default function HomePage() {
   useEffect(() => {
     if (items.length) noteShelves(items);
   }, [items, noteShelves]);
-  // Shelves already on screen this visit keep their places as later pages arrive,
-  // but a new layout (the desktop config arriving after the first draw) or the
-  // history arriving after the feed re-sorts them all.
-  const shown = useRef({ order, disabled, hasRecent, list: [] as HomeShelf[] });
-  const same = shown.current.order === order && shown.current.disabled === disabled && shown.current.hasRecent === hasRecent;
-  const list = stableOrder(same ? shown.current.list : [], orderShelves(items, matchShelves(items, seen).ids, { order, disabled }));
+  // Placed shelves wait for the ones placed above them (a later page, or the
+  // history) rather than drawing early and being pushed down.
+  const moreComing = (home.hasNextPage && !home.isFetchNextPageError) || historyLoading;
+  const { shelves: list, waiting } = orderShelves(items, matchShelves(items, seen).ids, { order, disabled }, !moreComing);
+  const fetchAhead = waiting && pages && home.hasNextPage && !home.isFetchingNextPage && !home.isFetchNextPageError;
   useEffect(() => {
-    // Nothing is on screen while the skeleton shows, so nothing is held in place yet.
-    shown.current = { order, disabled, hasRecent, list: pages ? list : [] };
-  });
+    if (fetchAhead) void home.fetchNextPage();
+  }, [fetchAhead, home.fetchNextPage]);
 
   // Loads the next shelves before the bottom comes into view; after a failed
   // page it waits for Try Again rather than retrying on every scroll.
@@ -102,7 +100,7 @@ export default function HomePage() {
         ),
       )}
       <div ref={sentinel} />
-      {home.isFetchingNextPage && <ShelfSkeleton kind="square" />}
+      {(home.isFetchingNextPage || waiting) && <ShelfSkeleton kind="square" />}
       {home.isFetchNextPageError && <LoadMoreError onRetry={() => void home.fetchNextPage()} />}
     </>
   );
