@@ -183,15 +183,18 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
     },
   },
   openExternal: (url: string) => ipcRenderer.send('bitchord-desktop:open-external', url),
-  // Bit-Perfect (WASAPI Exclusive) is Windows-only: elsewhere the page sees no bridge and keeps shared output.
+  // Bit-Perfect (WASAPI Exclusive / ASIO) is Windows-only: elsewhere the page sees no bridge and keeps shared output.
   exclusiveAudio: process.platform !== 'win32' ? undefined : {
     supported: () => ipcRenderer.invoke('bitchord-exclusive:supported'),
-    capabilities: () => ipcRenderer.invoke('bitchord-exclusive:capabilities'),
-    listDevices: () => ipcRenderer.invoke('bitchord-exclusive:devices'),
+    capabilities: (options?: { refresh?: boolean }) => ipcRenderer.invoke('bitchord-exclusive:capabilities', options),
+    listDevices: (options?: { refresh?: boolean }) => ipcRenderer.invoke('bitchord-exclusive:devices', options),
+    openControlPanel: (options?: { deviceId?: string | null } | string) =>
+      ipcRenderer.invoke('bitchord-exclusive:open-control-panel', options),
     state: () => ipcRenderer.invoke('bitchord-exclusive:state'),
     start: (options: unknown) => ipcRenderer.invoke('bitchord-exclusive:start', options),
     pause: () => ipcRenderer.invoke('bitchord-exclusive:pause'),
     resume: () => ipcRenderer.invoke('bitchord-exclusive:resume'),
+    setVolume: (volume: number) => ipcRenderer.invoke('bitchord-exclusive:set-volume', volume),
     seek: (sec: number) => ipcRenderer.invoke('bitchord-exclusive:seek', sec),
     stop: () => ipcRenderer.invoke('bitchord-exclusive:stop'),
     onStateChange: (callback: (state: unknown) => void) => {

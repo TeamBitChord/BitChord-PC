@@ -1,7 +1,13 @@
 import { isLossless } from '@/addons/format';
 import type { ResolvedAddonStream } from '@/addons/resolve';
 import { desktop, loadDesktopSettings, type ExclusiveAudioState, type ExclusiveStartResult } from '@/desktop';
+import { probeAudioContainerBytes, type AudioContainerProbeResult } from '@/playback/audioContainerProbe';
 import { fetchManifestAudio } from '@/playback/manifestFile';
+
+export interface ExclusiveCallMeta {
+  volume?: number;
+  trackGeneration?: number;
+}
 
 let lastFallbackReason: string | null = null;
 let activePlayheadGetter: (() => number | null) | null = null;
@@ -41,12 +47,15 @@ export async function startExclusiveForLocal(
   filePath: string,
   startSec: number,
   autoplay: boolean,
+  meta: ExclusiveCallMeta = {},
 ): Promise<ExclusiveStartResult | null> {
   if (!desktop?.exclusiveAudio) return null;
   const result = await desktop.exclusiveAudio.start({
     path: filePath,
     startSec,
     paused: !autoplay,
+    ...(typeof meta.volume === 'number' ? { volume: meta.volume } : {}),
+    ...(typeof meta.trackGeneration === 'number' ? { trackGeneration: meta.trackGeneration } : {}),
   });
   lastFallbackReason = result && !result.ok ? result.fallbackReason || result.error || null : null;
   return result;
@@ -56,23 +65,26 @@ export function isEligibleAddonStreamForExclusive(resolved: ResolvedAddonStream)
   return isLossless(resolved.format) === true || resolved.transport === null;
 }
 
-export type PreparedExclusiveAddonPayload = { url: string } | { bytes: Uint8Array };
+export type PreparedExclusiveAddonPayload =
+  | { url: string; probe?: null }
+  | { bytes: Uint8Array; probe?: AudioContainerProbeResult };
 
-/** Downloads/assembles lossless addon audio without touching WASAPI hardware so current playback stays uninterrupted. */
+/** Downloads/assembles lossless addon audio without touching hardware so current playback stays uninterrupted. */
 export async function prepareExclusiveAddonPayload(
   resolved: ResolvedAddonStream,
   signal?: AbortSignal,
 ): Promise<PreparedExclusiveAddonPayload> {
   if (resolved.transport === null && /^https?:\/\//i.test(resolved.url)) {
-    return { url: resolved.url };
+    return { url: resolved.url, probe: null };
   }
   if (resolved.transport === 'dash' || resolved.transport === 'hls') {
     const assembled = await fetchManifestAudio(resolved.url, resolved.transport, resolved.format.codec, () => {}, signal);
-    return { bytes: assembled.bytes };
+    return { bytes: assembled.bytes, probe: assembled.probe };
   }
   const response = await fetch(resolved.url, { credentials: 'omit', signal });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  return { bytes: new Uint8Array(await response.arrayBuffer()) };
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  return { bytes, probe: probeAudioContainerBytes(bytes) };
 }
 
 export async function openExclusivePreparedPayload(
@@ -80,12 +92,16 @@ export async function openExclusivePreparedPayload(
   startSec: number,
   autoplay: boolean,
   isStillCurrent: () => boolean,
+  meta: ExclusiveCallMeta = {},
 ): Promise<ExclusiveStartResult | null> {
   if (!desktop?.exclusiveAudio || !isStillCurrent()) return null;
+  const startPayload = 'url' in payload ? { url: payload.url } : { bytes: payload.bytes };
   const result = await desktop.exclusiveAudio.start({
-    ...payload,
+    ...startPayload,
     startSec,
     paused: !autoplay,
+    ...(typeof meta.volume === 'number' ? { volume: meta.volume } : {}),
+    ...(typeof meta.trackGeneration === 'number' ? { trackGeneration: meta.trackGeneration } : {}),
   });
   if (!isStillCurrent()) {
     if (result?.ok) await desktop.exclusiveAudio.stop().catch(() => {});
@@ -101,14 +117,19 @@ export async function startExclusiveForAddon(
   autoplay: boolean,
   isStillCurrent: () => boolean,
   signal?: AbortSignal,
-): Promise<ExclusiveStartResult | null> {
-  if (!desktop?.exclusiveAudio || !isEligibleAddonStreamForExclusive(resolved)) return null;
+  meta: ExclusiveCallMeta = {},
+): Promise<{ result: ExclusiveStartResult | null; probe: AudioContainerProbeResult | null }> {
+  if (!desktop?.exclusiveAudio || !isEligibleAddonStreamForExclusive(resolved)) {
+    return { result: null, probe: null };
+  }
   const payload = await prepareExclusiveAddonPayload(resolved, signal);
-  return openExclusivePreparedPayload(payload, startSec, autoplay, isStillCurrent);
+  const result = await openExclusivePreparedPayload(payload, startSec, autoplay, isStillCurrent, meta);
+  return { result, probe: payload.probe ?? null };
 }
 
 export function formatExclusiveSummary(state: ExclusiveAudioState): string {
   const khz = state.outputSampleRateHz / 1000;
   const rateLabel = Number.isInteger(khz) ? `${khz} kHz` : `${khz.toFixed(1)} kHz`;
-  return `${state.outputBitDepth}-bit / ${rateLabel} WASAPI Exclusive`;
+  const modeLabel = state.backend === 'asio' ? 'ASIO' : 'WASAPI Exclusive';
+  return `${state.outputBitDepth}-bit / ${rateLabel} ${modeLabel}`;
 }
