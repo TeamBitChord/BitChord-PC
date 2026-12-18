@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { claimVideoSurface, useVideo } from './video';
 
 afterEach(() => {
-  useVideo.setState({ surfaces: 0, fullSurfaces: 0, videoId: null, heights: [], activeHeight: null });
+  useVideo.setState({ surfaces: 0, fullSurfaces: 0, videoId: null, heights: [], activeHeight: null, displayHeight: 0 });
 });
 
 describe('video surface modes', () => {
@@ -29,5 +29,27 @@ describe('video surface modes', () => {
     expect(useVideo.getState().surfaces).toBe(0);
     expect(useVideo.getState().fullSurfaces).toBe(0);
     expect(miniHost.querySelector('video')).toBeNull();
+  });
+
+  it("knows the new front surface's height by the time its claim is counted", () => {
+    const sized = (height: number) => {
+      const host = document.createElement('div');
+      host.getBoundingClientRect = () => ({ height }) as DOMRect;
+      return host;
+    };
+    const releaseMini = claimVideoSurface(sized(34), 'cover', 'mini');
+    expect(useVideo.getState().displayHeight).toBe(34);
+
+    let seen = -1;
+    const unsubscribe = useVideo.subscribe((state, previous) => {
+      if (state.fullSurfaces > previous.fullSurfaces) seen = state.displayHeight;
+    });
+    const releaseFull = claimVideoSurface(sized(820), 'contain', 'full');
+    unsubscribe();
+    expect(seen).toBe(820 * (window.devicePixelRatio || 1));
+
+    releaseFull();
+    expect(useVideo.getState().displayHeight).toBe(34);
+    releaseMini();
   });
 });

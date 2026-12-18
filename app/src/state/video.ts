@@ -111,6 +111,10 @@ function place() {
   } catch {
     measure.observe(top.host);
   }
+  // Now, not when the observer first reports: the deck reads it as this surface's claim reloads the
+  // picture, and the size the last surface left (the mini player's) would start a full one at 144p.
+  const height = Math.round(top.host.getBoundingClientRect().height * (window.devicePixelRatio || 1));
+  if (height !== useVideo.getState().displayHeight) useVideo.setState({ displayHeight: height });
   video.className = top.fit === 'contain' ? 'block size-full object-contain' : 'block size-full object-cover';
   if (video.parentElement !== top.host) top.host.append(video);
 }
