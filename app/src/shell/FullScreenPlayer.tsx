@@ -142,7 +142,7 @@ function Scrubber({ paused = false }: { paused?: boolean }) {
         {/* The phone's badge between the timestamps: Lossless, Hi-Res Lossless, High quality, Upgrading quality. */}
         <span className="pointer-events-none absolute inset-x-0 flex justify-center">
           {/* An episode's speed takes the badge's place, as on the phone. */}
-          {episodeSpeed !== null ? <SpeedButton className="pointer-events-auto text-secondary hover:text-primary" /> : <QualityBadge />}
+          {episodeSpeed !== null ? <SpeedButton className="pointer-events-auto inline-flex items-center rounded-xs text-white/45 transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/40 active:scale-[0.98]" /> : <QualityBadge />}
         </span>
         <span
           ref={mixLabel}

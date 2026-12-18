@@ -35,6 +35,8 @@ const action = `${actionBase} aria-pressed:bg-quinary`;
 // The actions the volume level slides in over: they fade out while it's open.
 const fading = `${action} ${fadeForVolume}`;
 const fadingFavorite = `${actionBase} ${fadeForVolume}`;
+// The episode speed ("1.5×"): an action with text, as wide as its text needs.
+const fadingText = `grid h-7 min-w-6 place-items-center rounded-[6px] px-0.5 type-[600_12px/16px] text-secondary transition-colors hover:text-primary ${fadeForVolume}`;
 
 /** The floating glass player pill (report ┬º1). */
 export function PlayerBar() {
@@ -254,7 +256,7 @@ export function PlayerBar() {
         >
           <FavoriteButton videoId={videoId} className={fadingFavorite} />
           {track && <TrackMenu track={track} className={fading} placement="above-end" variant="now-playing" />}
-          <SpeedButton className={fading} />
+          <SpeedButton className={fadingText} />
           {/* Always here: the panel itself says whether this track has lyrics, and from where. */}
           <button className={fading} aria-label="Lyrics" aria-pressed={sidePanel === 'lyrics'} onClick={() => toggleSidePanel('lyrics')}>
             {sidePanel === 'lyrics' ? <LyricsActiveIcon size={18} /> : <LyricsIcon size={18} />}

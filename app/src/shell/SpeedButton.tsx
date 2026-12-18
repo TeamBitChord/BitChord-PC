@@ -15,7 +15,7 @@ export function SpeedButton({ className = '' }: { className?: string }) {
   const label = `Playback speed, ${speedText(speed)}`;
   return (
     <button
-      className={`rounded-pill border border-current px-2 type-[600_11px/16px] tabular-nums ${className}`}
+      className={`whitespace-nowrap tabular-nums ${className}`}
       aria-label={label}
       title={label}
       onClick={cycleSpeed}
