@@ -461,7 +461,7 @@ class PcmRingBuffer {
       tail_ = (tail_ + chunk) % buf_.size();
       size_ += chunk;
       written += chunk;
-      }
+    }
     return written;
   }
 
@@ -1154,10 +1154,12 @@ class ExclusiveSession {
     DWORD taskIdx = 0;
     HANDLE mmTask = AvSetMmThreadCharacteristicsW(L"Pro Audio", &taskIdx);
 
+    // Every frame handed to the device, silence included: the device clock counts them all.
+    uint64_t deviceFramesWritten = 0;
     BYTE* initData = nullptr;
     if (SUCCEEDED(renderClient_->GetBuffer(bufferFrames_, &initData)) && initData) {
       std::memset(initData, 0, static_cast<size_t>(bufferFrames_) * wireBlockAlign_);
-      renderClient_->ReleaseBuffer(bufferFrames_, AUDCLNT_BUFFERFLAGS_SILENT);
+      if (SUCCEEDED(renderClient_->ReleaseBuffer(bufferFrames_, AUDCLNT_BUFFERFLAGS_SILENT))) deviceFramesWritten += bufferFrames_;
     }
 
     HRESULT startHr = audioClient_->Start();
@@ -1207,7 +1209,7 @@ class ExclusiveSession {
 
       if (paused_.load(std::memory_order_relaxed) || seekPending_.load(std::memory_order_relaxed)) {
         std::memset(outData, 0, static_cast<size_t>(bufferFrames_) * wireBlockAlign_);
-        renderClient_->ReleaseBuffer(bufferFrames_, AUDCLNT_BUFFERFLAGS_SILENT);
+        if (SUCCEEDED(renderClient_->ReleaseBuffer(bufferFrames_, AUDCLNT_BUFFERFLAGS_SILENT))) deviceFramesWritten += bufferFrames_;
         clockFlowing_.store(false, std::memory_order_release);
         hwAnchorSet = false;
         continue;
@@ -1219,7 +1221,7 @@ class ExclusiveSession {
 
       if (gotFrames == 0 && ring_.isDrainedAndEof()) {
         std::memset(outData, 0, static_cast<size_t>(bufferFrames_) * wireBlockAlign_);
-        renderClient_->ReleaseBuffer(bufferFrames_, AUDCLNT_BUFFERFLAGS_SILENT);
+        if (SUCCEEDED(renderClient_->ReleaseBuffer(bufferFrames_, AUDCLNT_BUFFERFLAGS_SILENT))) deviceFramesWritten += bufferFrames_;
         clockFlowing_.store(false, std::memory_order_release);
         ended_.store(true, std::memory_order_relaxed);
         continue;
@@ -1245,6 +1247,7 @@ class ExclusiveSession {
         deviceLost_.store(true, std::memory_order_relaxed);
         break;
       }
+      if (SUCCEEDED(relHr)) deviceFramesWritten += bufferFrames_;
       if (gotFrames > 0) {
         const uint64_t submitted = framesRendered_.fetch_add(gotFrames, std::memory_order_relaxed) + gotFrames;
         if (needHwAnchor_.exchange(false, std::memory_order_acquire)) {
@@ -1257,11 +1260,12 @@ class ExclusiveSession {
             QueryPerformanceCounter(&nowQpc);
             if (!hwAnchorSet) {
               hwAnchorSet = true;
-              const UINT64 prerollDev =
-                  static_cast<UINT64>((static_cast<double>(bufferFrames_) / static_cast<double>(pcmRate_)) * static_cast<double>(clockFreq_));
-              hwAnchorDevPos = devPos + prerollDev;
-              // The block just submitted starts the new anchor: what was audible
-              // before a pause is a buffer or two behind it, and that lag stuck.
+              // The block just submitted starts the new anchor, at the device position where it
+              // will play: after everything queued ahead of it, which is deeper than one buffer on
+              // some endpoints. Anchoring at what was audible before a pause lost that much each time.
+              const uint64_t blockStartDevFrames = deviceFramesWritten - bufferFrames_;
+              hwAnchorDevPos = static_cast<UINT64>(
+                  (static_cast<double>(blockStartDevFrames) / static_cast<double>(pcmRate_)) * static_cast<double>(clockFreq_));
               hwAnchorTrackFrames = submitted - gotFrames;
               clockFlowing_.store(false, std::memory_order_release);
             } else if (devPos >= hwAnchorDevPos) {
