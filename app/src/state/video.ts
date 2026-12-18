@@ -28,6 +28,8 @@ interface VideoState {
   quality: VideoQuality;
   /** The height actually on screen, as Shaka reports the active rendition. */
   activeHeight: number | null;
+  /** The front surface's height in device pixels: Auto streams no more than this needs. */
+  displayHeight: number;
 }
 
 const QUALITY_KEY = 'bitchord:video-quality';
@@ -46,6 +48,7 @@ export const useVideo = create<VideoState>()(() => ({
   heights: [],
   quality: storedQuality(),
   activeHeight: null,
+  displayHeight: 0,
 }));
 
 /** Holds the picture at [quality] from now on; the deck reloads it at the same moment. */
@@ -87,13 +90,31 @@ export type VideoFit = 'cover' | 'contain';
 
 const stack: { host: HTMLElement; fit: VideoFit; mode: VideoSurfaceMode }[] = [];
 
+// The front surface's size, so a 40px preview isn't fed a 1080p stream (videoDeck.ts autoHeight).
+const measure = new ResizeObserver(([entry]) => {
+  const height =
+    entry?.devicePixelContentBoxSize?.[0]?.blockSize ?? Math.round((entry?.contentRect.height ?? 0) * (window.devicePixelRatio || 1));
+  if (height !== useVideo.getState().displayHeight) useVideo.setState({ displayHeight: height });
+});
+
 function place() {
   const top = stack[stack.length - 1];
   const video = getVideoElement();
+  measure.disconnect();
   if (!top) {
     video.remove();
     return;
   }
+  // Device pixels, so moving to a denser screen raises the ceiling too; Safari has only CSS pixels.
+  try {
+    measure.observe(top.host, { box: 'device-pixel-content-box' });
+  } catch {
+    measure.observe(top.host);
+  }
+  // Now, not when the observer first reports: the deck reads it as this surface's claim reloads the
+  // picture, and the size the last surface left (the mini player's) would start a full one at 144p.
+  const height = Math.round(top.host.getBoundingClientRect().height * (window.devicePixelRatio || 1));
+  if (height !== useVideo.getState().displayHeight) useVideo.setState({ displayHeight: height });
   video.className = top.fit === 'contain' ? 'block size-full object-contain' : 'block size-full object-cover';
   if (video.parentElement !== top.host) top.host.append(video);
 }

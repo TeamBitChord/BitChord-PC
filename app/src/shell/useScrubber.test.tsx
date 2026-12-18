@@ -12,6 +12,7 @@ const mockAudio = {
 } as unknown as HTMLAudioElement;
 
 let mockBeat: { phase: number | null } | null = null;
+let draws = 0;
 
 vi.mock('@/state/player', async () => {
   const { create } = await import('zustand');
@@ -34,7 +35,11 @@ vi.mock('@/state/player', async () => {
     usePlayer,
     getAudio: () => mockAudio,
     isRemote: () => false,
-    getPlayhead: () => ({ sec: mockAudio.currentTime, paused: mockAudio.paused }),
+    // The draw loop reads the playhead once per redraw.
+    getPlayhead: () => {
+      draws++;
+      return { sec: mockAudio.currentTime, paused: mockAudio.paused };
+    },
     getMixBeat: () => mockBeat,
   };
 });
@@ -126,5 +131,32 @@ describe('useScrubber Automix timestamp visibility', () => {
       root.render(<FullscreenHarness />);
     });
     expect(host.querySelector('[data-testid="fs-elapsed"]')).not.toBeNull();
+  });
+});
+
+describe('useScrubber steady playback', () => {
+  beforeEach(() => {
+    mockBeat = null;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
+    act(() => root.render(<MiniplayerHarness />));
+    draws = 0;
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('redraws a steadily playing bar about four times a second, not every frame', () => {
+    vi.advanceTimersByTime(1000);
+    expect(draws).toBeGreaterThanOrEqual(3);
+    expect(draws).toBeLessThanOrEqual(5);
+  });
+
+  it('keeps that pace after several seeks, rather than adding a loop for each', () => {
+    const onSeeked = vi.mocked(mockAudio.addEventListener).mock.calls.findLast(([type]) => type === 'seeked')![1] as () => void;
+    for (let i = 0; i < 5; i++) onSeeked();
+    draws = 0;
+    vi.advanceTimersByTime(1000);
+    expect(draws).toBeLessThanOrEqual(5);
   });
 });
