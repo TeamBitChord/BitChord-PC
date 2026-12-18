@@ -4,15 +4,16 @@ import { create } from 'zustand';
 
 const calls: { track: unknown }[] = [];
 let audio: (EventTarget & { currentTime: number; duration: number; playbackRate: number }) | null = null;
-const player = create<{ nowPlaying: { videoId: string; title: string; artist: string } | null; status: string; queue: []; index: number; deck: number }>()(
+let phone: { sec: number; paused: boolean } | null = null;
+const player = create<{ nowPlaying: { videoId: string; title: string; artist: string; durationSec?: number } | null; status: string; queue: []; index: number; deck: number }>()(
   () => ({ nowPlaying: null, status: 'idle', queue: [], index: 0, deck: 0 }),
 );
 
 vi.mock('@/state/player', () => ({
   usePlayer: player,
   getAudio: () => audio,
-  isRemote: () => false,
-  getPlayhead: () => (audio ? { sec: audio.currentTime, paused: false } : null),
+  isRemote: () => !!phone,
+  getPlayhead: () => phone ?? (audio ? { sec: audio.currentTime, paused: false } : null),
 }));
 vi.mock('@/extension/bridge', () => ({
   getBridge: () => ({
@@ -67,5 +68,18 @@ describe('discord presence', () => {
     player.setState({ status: 'playing' });
     await vi.advanceTimersByTimeAsync(500);
     expect(calls).toHaveLength(2);
+  });
+
+  it("takes a mirrored phone's playhead and track length, not the paused element's", async () => {
+    vi.useFakeTimers();
+    calls.length = 0;
+    // The element here still holds this computer's last song.
+    audio = Object.assign(new EventTarget(), { currentTime: 5, duration: 300, playbackRate: 1 });
+    phone = { sec: 42, paused: false };
+    player.setState({ nowPlaying: { videoId: 'cdefghijklm', title: 't', artist: 'a', durationSec: 180 }, status: 'playing' });
+    stop = startPublisher();
+    await vi.advanceTimersByTimeAsync(500);
+    phone = null;
+    expect(calls.at(-1)?.track).toMatchObject({ positionMs: 42_000, durationMs: 180_000 });
   });
 });
