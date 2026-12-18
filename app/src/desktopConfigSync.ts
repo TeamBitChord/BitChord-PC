@@ -6,6 +6,7 @@ import { isMotionQuality, useAppleSettings } from './data/apple/motionArt';
 import { useArtistSignatureSettings } from './data/artistSignature';
 import { orderedSources, type LyricsSourceId } from './lyrics/sources';
 import { useLyricsSettings } from './lyrics/settings';
+import { useHomeShelves } from './home/layout';
 
 /**
  * Mirrors the web app's settings into the desktop app's config/settings.json
@@ -66,6 +67,10 @@ export function startConfigSync(): (() => void) | undefined {
       },
     });
   };
+  const pushHome = () => {
+    const { order, disabled, seen } = useHomeShelves.getState();
+    void cfg.set({ home: { order, disabled, seen } });
+  };
   let cancelled = false;
   void cfg
     .get()
@@ -108,14 +113,23 @@ export function startConfigSync(): (() => void) | undefined {
       } else {
         pushLyrics();
       }
+      const home = saved?.home;
+      // hydrate keeps only well-formed ids and entries.
+      if (home && typeof home === 'object') useHomeShelves.getState().hydrate(home);
+      else pushHome();
     })
     .catch(() => {
       pushApple();
       pushSignature();
       pushLyrics();
+      pushHome();
     });
   const unsubSignature = useArtistSignatureSettings.subscribe(pushSignature);
   const unsubLyrics = useLyricsSettings.subscribe(pushLyrics);
+  // Only the saved parts: `present` changes as Home loads and isn't a setting.
+  const unsubHome = useHomeShelves.subscribe((s, prev) => {
+    if (s.order !== prev.order || s.disabled !== prev.disabled || s.seen !== prev.seen) pushHome();
+  });
 
   return () => {
     cancelled = true;
@@ -125,5 +139,6 @@ export function startConfigSync(): (() => void) | undefined {
     unsubApple();
     unsubSignature();
     unsubLyrics();
+    unsubHome();
   };
 }
