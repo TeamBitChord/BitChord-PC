@@ -12,6 +12,8 @@ export interface SavedPlaybackTrack {
   thumbnail: string | null;
   index: number | null;
   plays: string | null;
+  /** A podcast episode: kept so a restored episode still saves its progress. */
+  isPodcast?: boolean;
 }
 
 export interface SavedPlaybackSource {
@@ -79,6 +81,7 @@ function normalize(raw: unknown): SavedPlayback | null {
       thumbnail: typeof t.thumbnail === 'string' ? t.thumbnail : null,
       index: typeof t.index === 'number' && Number.isFinite(t.index) ? t.index : null,
       plays: typeof t.plays === 'string' ? t.plays : null,
+      ...(t.isPodcast === true && { isPodcast: true }),
     },
     ...(aliasVideoIds.length > 0 && { aliasVideoIds }),
     ...(recentVideoIds.length > 0 && { recentVideoIds }),
