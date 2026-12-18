@@ -1,6 +1,6 @@
-import { Fragment, useEffect, useId } from 'react';
-import { createPortal } from 'react-dom';
+import { Fragment, useEffect } from 'react';
 import { create } from 'zustand';
+import { Dialog, DialogButton } from '@/components/Dialog';
 
 /** Whether the shortcuts sheet is up: opened by "?" (useKeyboardShortcuts) or the account menu. */
 export const useShortcutsSheet = create<{ open: boolean; toggle: () => void; setOpen: (open: boolean) => void }>((set) => ({
@@ -19,8 +19,8 @@ const GROUPS: { title: string; rows: [keys: string[][], label: string][] }[] = [
     rows: [
       [[['Space']], 'Play or pause'],
       [[['←'], ['→']], 'Back or forward 10 seconds'],
+      // Ctrl/⌘+←/→ do the same; one pair per action keeps the row within the card.
       [[['Shift', '←'], ['Shift', '→']], 'Previous or next song'],
-      [[[MOD, '←'], [MOD, '→']], 'Previous or next song'],
       [[['↑'], ['↓']], 'Volume up or down'],
       [[['M']], 'Mute or unmute'],
     ],
@@ -33,7 +33,7 @@ const GROUPS: { title: string; rows: [keys: string[][], label: string][] }[] = [
       [[['Q']], 'Show or hide Up Next'],
       [[['Esc']], 'Close the player or side panel'],
       [[['/'], [MOD, 'F']], 'Search'],
-      [[['?']], 'Keyboard shortcuts'],
+      [[['?']], 'Show keyboard shortcuts'],
     ],
   },
 ];
@@ -59,15 +59,14 @@ function Keys({ keys }: { keys: string[][] }) {
   );
 }
 
-/** The keyboard shortcuts in the app's modal (ConfirmDialog's scrim and card): what each does, then its keys. */
+/** The keyboard shortcuts in the app's popup (Dialog): what each does, then its keys. */
 function ShortcutsSheet({ onClose }: { onClose: () => void }) {
-  const id = useId();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      // The sheet has nothing to Tab to, and the page behind it is modal-hidden: keep the focus on it.
+      // Done is all there is to Tab to, and the page behind is modal-hidden: keep the focus on it.
       if (e.key === 'Tab') return e.preventDefault();
       if (e.key !== 'Escape') return;
-      // Ahead of the app's own Esc, so it doesn't also close the player behind.
+      // Ahead of the app's own Esc (and Dialog's), so it doesn't also close the player behind.
       e.stopPropagation();
       onClose();
     };
@@ -75,25 +74,24 @@ function ShortcutsSheet({ onClose }: { onClose: () => void }) {
     return () => window.removeEventListener('keydown', onKey, true);
   }, [onClose]);
 
-  return createPortal(
-    <div className="fixed inset-0 z-(--z-modal) grid animate-fade place-items-center bg-scrim" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div
-        className="flex max-h-[calc(100vh-32px)] w-[min(440px,calc(100vw-32px))] animate-zoom flex-col overflow-y-auto rounded-[14px] bg-page p-5 shadow-glass"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={`${id}-title`}
-        tabIndex={-1}
-        ref={(node) => node?.focus({ preventScroll: true })}
-      >
-        <h2 id={`${id}-title`} className="type-title-2-emphasized">
-          Keyboard Shortcuts
-        </h2>
+  return (
+    <Dialog
+      title="Keyboard Shortcuts"
+      onClose={onClose}
+      actions={
+        <DialogButton tone="primary" autoFocus onClick={onClose}>
+          Done
+        </DialogButton>
+      }
+    >
+      {/* Scrolls in a short window; the title and Done stay put. */}
+      <div className="flex max-h-[calc(100vh-170px)] flex-col gap-3 overflow-y-auto">
         {GROUPS.map((group) => (
-          <section key={group.title} className="pt-3">
+          <section key={group.title}>
             <h3 className="pb-1 type-callout-emphasized text-secondary">{group.title}</h3>
             <dl className="flex flex-col">
               {group.rows.map(([keys, label]) => (
-                <div key={label + keys.flat().join()} className="flex min-h-9 items-center justify-between gap-4 border-b-[0.5px] border-b-divider last:border-b-0">
+                <div key={label} className="flex min-h-9 items-center justify-between gap-4 border-b-[0.5px] border-b-divider last:border-b-0">
                   <dt className="type-body">{label}</dt>
                   <dd>
                     <Keys keys={keys} />
@@ -104,8 +102,7 @@ function ShortcutsSheet({ onClose }: { onClose: () => void }) {
           </section>
         ))}
       </div>
-    </div>,
-    document.body,
+    </Dialog>
   );
 }
 
