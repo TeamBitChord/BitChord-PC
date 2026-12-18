@@ -46,11 +46,13 @@ export default function HomePage() {
   useEffect(() => {
     if (items.length) noteShelves(items);
   }, [items, noteShelves]);
-  // Shelves already on screen this visit keep their places as later pages arrive.
-  const shown = useRef<HomeShelf[]>([]);
-  const list = stableOrder(shown.current, orderShelves(items, matchShelves(items, seen).ids, { order, disabled }));
+  // Shelves already on screen this visit keep their places as later pages arrive,
+  // but a new layout (the desktop config arriving after the first draw) re-sorts them all.
+  const shown = useRef<{ order: string[]; disabled: string[]; list: HomeShelf[] }>({ order, disabled, list: [] });
+  const sameLayout = shown.current.order === order && shown.current.disabled === disabled;
+  const list = stableOrder(sameLayout ? shown.current.list : [], orderShelves(items, matchShelves(items, seen).ids, { order, disabled }));
   useEffect(() => {
-    shown.current = list;
+    shown.current = { order, disabled, list };
   });
 
   // Loads the next shelves before the bottom comes into view; after a failed

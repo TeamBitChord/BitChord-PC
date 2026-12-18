@@ -74,6 +74,13 @@ describe('HomePage shelves', () => {
     expect(useHomeShelves.getState().seen.map((e) => e.title)).toEqual(['Quick picks']);
   });
 
+  it('re-sorts when the saved layout arrives after Home has drawn', () => {
+    feed.pages = [{ data: [shelf('A'), shelf('B'), shelf('C')] }];
+    render();
+    act(() => useHomeShelves.getState().hydrate({ order: ['t:c', 't:a', 't:b'], disabled: ['t:b'] }));
+    expect(titles()).toEqual(['C', 'A']);
+  });
+
   it('keeps shelves on screen in place when a later page brings one placed above them', () => {
     feed.pages = [{ data: [shelf('A'), shelf('B')] }];
     useHomeShelves.setState({ order: ['t:c', 't:a', 't:b'] });
