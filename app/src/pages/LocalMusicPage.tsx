@@ -1,15 +1,15 @@
-import { Disc3, Folder, FolderLock, MicVocal } from 'lucide-react';
+import { FolderLock } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router';
 import { PageHeader } from '@/components/PageHeader';
-import { PrefetchLink } from '@/components/PrefetchLink';
-import { Artwork } from '@/components/music/Artwork';
+import { CircleLockup, SquareLockup } from '@/components/music/Lockups';
 import { EmptyState, stateStyles } from '@/components/music/States';
 import { TrackList } from '@/components/music/TrackList';
 import { LOCAL_FOLDER_ID, localGroupHref } from '@/data/local/ids';
 import { allowAccess, chooseFolder, startLocalLibrary, useLocalLibrary, useLocalView } from '@/data/local/library';
 import { localAlbums, localArtists, localFolders, type LocalGroupRow } from '@/data/local/rules';
 import { localMusicSupported } from '@/data/local/settings';
+import type { MusicItem } from '@/data/music/types';
 import { PlainSkeleton } from '@/skeletons/PageSkeletons';
 import { seeAllGrid, seeAllTracks } from './pageStyles';
 
@@ -22,50 +22,54 @@ const TABS = [
 ] as const;
 type Tab = (typeof TABS)[number]['value'];
 
-const songCount = (n: number) => `${n} ${n === 1 ? 'song' : 'songs'}`;
-
-/** "Artist · 12 songs"; a directory's says where it is instead (LocalFolder.kt albumSubtitle). */
-function groupSubtitle(group: LocalGroupRow): string {
-  const count = songCount(group.songs.length);
-  return group.subtitle && group.subtitle !== group.title ? `${group.subtitle} · ${count}` : count;
-}
-
 /**
- * One album, artist or directory as a card that opens its page. Not the
- * catalogue's lockups: their hover play and menus would ask YouTube for it.
- * An artist is round and has no picture of its own.
+ * One album, artist or directory as the catalogue's own lockup. hrefFor sends
+ * its `local:group:` id to LocalGroupPage, and an album or playlist lockup has
+ * no play platter or menu that would ask YouTube for it.
  */
-function GroupCard({ group }: { group: LocalGroupRow }) {
-  const artist = group.kind === 'artist';
-  const Placeholder = artist ? MicVocal : group.kind === 'folder' ? Folder : Disc3;
-  return (
-    <li>
-      <PrefetchLink to={localGroupHref(group.browseId)} className={`group/card flex min-w-0 flex-col ${artist ? 'items-center text-center' : ''}`}>
-        <div className="relative w-full">
-          <Artwork src={group.thumbnailUrl} displayWidth={200} radius={artist ? '50%' : 'var(--radius-artwork-medium)'} />
-          {!group.thumbnailUrl && <Placeholder className="absolute top-1/2 left-1/2 size-1/3 -translate-1/2 text-tertiary" strokeWidth={1.5} aria-hidden />}
-        </div>
-        <span className="mt-2 max-w-full truncate type-callout text-primary group-hover/card:underline">{group.title}</span>
-        <span className="max-w-full truncate type-callout text-secondary">{groupSubtitle(group)}</span>
-      </PrefetchLink>
-    </li>
-  );
+function GroupLockup({ group }: { group: LocalGroupRow }) {
+  const songs = `${group.songs.length} ${group.songs.length === 1 ? 'song' : 'songs'}`;
+  const item: MusicItem = {
+    kind: group.kind === 'artist' ? 'artist' : group.kind === 'album' ? 'album' : 'playlist',
+    id: group.browseId,
+    title: group.title,
+    // "Artist · 12 songs"; a directory's says where it is instead (LocalFolder.kt albumSubtitle).
+    subtitle: group.subtitle && group.subtitle !== group.title ? `${group.subtitle} · ${songs}` : songs,
+    artists: [],
+    album: null,
+    thumbnail: group.thumbnailUrl,
+    wide: false,
+    durationSec: null,
+    explicit: false,
+  };
+  return item.kind === 'artist' ? <CircleLockup item={item} /> : <SquareLockup item={item} />;
 }
 
-function Tabs({ tab, onChange }: { tab: Tab; onChange: (tab: Tab) => void }) {
+/** The Downloads page's segmented control, with its counts. */
+function Tabs({ tab, counts, onChange }: { tab: Tab; counts: Record<Tab, number>; onChange: (tab: Tab) => void }) {
   return (
-    <div className="mx-(--body-gutter) mb-2 flex gap-1" role="tablist" aria-label="Show">
-      {TABS.map(({ value, label }) => (
-        <button
-          key={value}
-          role="tab"
-          aria-selected={tab === value}
-          className="rounded-pill px-3.5 py-1 type-callout-emphasized text-secondary hover:bg-quinary aria-selected:bg-quinary aria-selected:text-primary"
-          onClick={() => onChange(value)}
-        >
-          {label}
-        </button>
-      ))}
+    <div className="mx-(--body-gutter) mt-4 mb-1">
+      <div
+        role="tablist"
+        aria-label="Show"
+        className="inline-flex items-center gap-0.5 rounded-pill bg-quinary p-[3px] shadow-[inset_0_0_0_0.75px_var(--systemQuaternary)]"
+      >
+        {TABS.map(({ value, label }) => (
+          <button
+            key={value}
+            type="button"
+            role="tab"
+            aria-selected={tab === value}
+            className={`rounded-pill px-4 py-1.5 type-callout-emphasized transition-[background-color,color,box-shadow] duration-150 ${
+              tab === value ? 'bg-page text-primary shadow-[0_1px_4px_rgb(0_0_0/0.25)]' : 'text-secondary hover:text-primary'
+            }`}
+            onClick={() => onChange(value)}
+          >
+            {label}
+            <span className="ml-1.5 type-caption-1 text-secondary tabular-nums">{counts[value]}</span>
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
@@ -116,12 +120,12 @@ export default function LocalMusicPage() {
   const { folder, access, loaded, scanning } = useLocalLibrary();
   const view = useLocalView();
   useEffect(() => void startLocalLibrary(), []);
-  const groups = useMemo(() => {
-    if (tab === 'albums') return localAlbums(LOCAL_FOLDER_ID, view.rows);
-    if (tab === 'artists') return localArtists(LOCAL_FOLDER_ID, view.rows);
-    if (tab === 'folders') return localFolders(LOCAL_FOLDER_ID, view.rows);
-    return [];
-  }, [tab, view.rows]);
+  const all = useMemo(
+    () => ({ albums: localAlbums(LOCAL_FOLDER_ID, view.rows), artists: localArtists(LOCAL_FOLDER_ID, view.rows), folders: localFolders(LOCAL_FOLDER_ID, view.rows) }),
+    [view.rows],
+  );
+  const groups = tab === 'songs' ? [] : all[tab];
+  const counts = { songs: view.tracks.length, albums: all.albums.length, artists: all.artists.length, folders: all.folders.length };
 
   if (!localMusicSupported()) {
     return (
@@ -139,7 +143,7 @@ export default function LocalMusicPage() {
         <ChooseFolder />
       ) : (
         <>
-          <Tabs tab={tab} onChange={(next) => setParams(next === 'songs' ? {} : { tab: next }, { replace: true })} />
+          <Tabs tab={tab} counts={counts} onChange={(next) => setParams(next === 'songs' ? {} : { tab: next }, { replace: true })} />
           {access !== null && access !== 'granted' && <AllowAccess folder={folder} />}
           {scanning !== null && (
             <p className="mx-(--body-gutter) mt-3 type-callout text-secondary" aria-live="polite">
@@ -157,7 +161,9 @@ export default function LocalMusicPage() {
           ) : groups.length ? (
             <ul className={seeAllGrid}>
               {groups.map((group) => (
-                <GroupCard key={group.browseId} group={group} />
+                <li key={group.browseId}>
+                  <GroupLockup group={group} />
+                </li>
               ))}
             </ul>
           ) : (
