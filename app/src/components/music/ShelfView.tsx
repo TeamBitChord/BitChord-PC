@@ -146,7 +146,8 @@ export const trackItem = (track: Track): MusicItem => ({
   kind: track.isPodcast ? 'episode' : 'song',
   id: track.videoId,
   title: track.title,
-  subtitle: track.album?.name ?? '',
+  // An episode's show has no artist page to link, so the byline falls back to the subtitle.
+  subtitle: track.isPodcast ? track.artists.map((a) => a.name).join(', ') : (track.album?.name ?? ''),
   artists: track.artists,
   album: track.album,
   thumbnail: track.thumbnail,
