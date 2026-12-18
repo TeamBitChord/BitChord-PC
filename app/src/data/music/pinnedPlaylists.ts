@@ -18,6 +18,8 @@ interface PinnedPlaylists {
    * pinned on purpose without their touching it.
    */
   toggle: (id: string) => boolean;
+  /** Drops [id]'s pin, if it has one: a deleted playlist would otherwise hold one of the slots, unseen and with no page to unpin it from. */
+  unpin: (id: string) => void;
 }
 
 /** Playlists pinned to the front of the Library's Playlists shelf, kept as the phone keeps AppSettings.pinnedPlaylists. */
@@ -36,6 +38,7 @@ export const usePinnedPlaylists = create<PinnedPlaylists>()(
         set({ ids: [...current, key] });
         return true;
       },
+      unpin: (id) => set({ ids: get().ids.filter((k) => k !== keyOf(id)) }),
     }),
     { name: 'bitchord:pinned-playlists', version: 1, partialize: ({ ids }) => ({ ids }) },
   ),

@@ -1,3 +1,4 @@
+import { usePinnedPlaylists } from './pinnedPlaylists';
 import { playlistMoves } from './playlistOrder';
 import { useMutation, type InfiniteData } from '@tanstack/react-query';
 import { queryClient } from '@/lib/queryClient';
@@ -215,6 +216,7 @@ export function useDeletePlaylist(id: string) {
   return useMutation({
     mutationFn: () => deletePlaylist(id),
     onSuccess: () => {
+      usePinnedPlaylists.getState().unpin(id);
       queryClient.removeQueries({ queryKey: playlistKey(id) });
       void queryClient.invalidateQueries({ queryKey: ['music', 'library'] });
     },
