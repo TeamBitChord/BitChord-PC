@@ -11,7 +11,7 @@ import { detailButton } from './DetailHeader';
 import { LoadError } from './States';
 
 /** A pinned playlist's icon in the sidebar, in place of the list icon. */
-export const PinnedIcon = () => <Pin size={15} strokeWidth={1.8} aria-label="Pinned" />;
+export const PinnedIcon = () => <Pin size={17} strokeWidth={1.8} aria-label="Pinned" />;
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -109,14 +109,16 @@ export function PlaylistMenu({ id, title, owned, signedIn, onReorder }: { id: st
         aria-label={`More options for ${title}`}
         aria-haspopup="menu"
         aria-expanded={anchor !== null}
+        data-open={anchor !== null || undefined}
+        title="More"
         onClick={(e) => setAnchor(anchor ? null : e.currentTarget)}
       >
-        <MoreHorizontal size={18} strokeWidth={2.2} />
+        <MoreHorizontal size={18} strokeWidth={2} />
       </button>
       {anchor && (
-        <Menu anchor={anchor} onClose={close} label={title}>
+        <Menu anchor={anchor} placement="below-end" onClose={close} label={title} panelClassName="w-[240px]">
           <MenuItem
-            icon={pinned ? <PinOff size={15} /> : <Pin size={15} />}
+            icon={pinned ? <PinOff size={17} /> : <Pin size={17} />}
             disabled={full}
             onSelect={() => (close(), usePinnedPlaylists.getState().toggle(id))}
           >
@@ -125,13 +127,13 @@ export function PlaylistMenu({ id, title, owned, signedIn, onReorder }: { id: st
           {owned && (
             <>
               <MenuSeparator />
-              <MenuItem icon={<ArrowUpDown size={15} />} onSelect={() => (close(), onReorder())}>
+              <MenuItem icon={<ArrowUpDown size={17} />} onSelect={() => (close(), onReorder())}>
                 Reorder Songs
               </MenuItem>
-              <MenuItem icon={<Pencil size={15} />} onSelect={() => (close(), setDialog('rename'))}>
+              <MenuItem icon={<Pencil size={17} />} onSelect={() => (close(), setDialog('rename'))}>
                 Rename Playlist
               </MenuItem>
-              <MenuItem icon={<Trash2 size={15} />} destructive onSelect={() => (close(), setDialog('delete'))}>
+              <MenuItem icon={<Trash2 size={17} className="text-destructive" />} destructive onSelect={() => (close(), setDialog('delete'))}>
                 Delete Playlist
               </MenuItem>
             </>
@@ -145,7 +147,7 @@ export function PlaylistMenu({ id, title, owned, signedIn, onReorder }: { id: st
 }
 
 const reorderRow =
-  'group/entry grid h-[54px] cursor-grab grid-cols-[24px_40px_minmax(0,1fr)] items-center gap-3 rounded-row px-2 outline-none hover:bg-tracklist-hover focus-visible:bg-quinary active:cursor-grabbing data-dragging:bg-quinary data-dragging:opacity-60';
+  'group/entry grid h-[55px] cursor-grab grid-cols-[24px_40px_minmax(0,1fr)] items-center gap-3 rounded-row px-2 outline-none hover:bg-tracklist-hover focus-visible:bg-quinary active:cursor-grabbing data-dragging:opacity-40';
 
 /**
  * Rearranging the account's playlist (ReorderPlaylistPage), drawn in place of
@@ -254,7 +256,7 @@ export function ReorderSongs({ id, onClose }: { id: string; onClose: () => void 
             <Artwork src={entry.thumbnail} displayWidth={40} radius="var(--radius-artwork-small)" />
             <span className="flex min-w-0 flex-col">
               <span className="truncate type-body text-primary">{entry.title}</span>
-              <span className="truncate type-callout text-secondary">{entry.byline}</span>
+              <span className="truncate type-body text-secondary">{entry.byline}</span>
             </span>
           </li>
         ))}
