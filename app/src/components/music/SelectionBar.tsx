@@ -35,7 +35,7 @@ export function useEscapeClears(active: boolean, clear: () => void) {
 }
 
 const action =
-  'flex items-center gap-1.5 rounded-[8px] px-2 py-1.5 type-callout-emphasized text-primary hover:bg-quinary focus-visible:bg-quinary disabled:text-tertiary';
+  'flex items-center gap-1.5 rounded-pill px-2.5 py-1.5 type-callout-emphasized text-primary hover:bg-quinary focus-visible:bg-quinary disabled:text-tertiary';
 
 /**
  * What a selection of songs can do: Play, Play next, Add to queue and Add to
@@ -56,11 +56,11 @@ export function SelectionBar({ tracks, source, onClear }: { tracks: Track[]; sou
     <div className="pointer-events-none sticky bottom-[calc(var(--player-bottom-offset)+var(--player-pill-height)+12px)] z-10 pt-3">
       <div className="flex justify-center px-4">
         <div
-          className="glass-pill pointer-events-auto relative flex min-h-11 max-w-full items-center gap-1 overflow-x-auto rounded-[12px] px-2 [scrollbar-width:none]"
+          className="glass-pill pointer-events-auto relative flex min-h-11 max-w-full items-center gap-1 overflow-x-auto rounded-pill px-1.5 [scrollbar-width:none]"
           role="toolbar"
           aria-label="Selected songs"
         >
-          <span className="flex-none px-2 type-body-emphasized text-primary tabular-nums" aria-live="polite">
+          <span className="flex-none ps-3 pe-1.5 type-body-emphasized text-primary tabular-nums" aria-live="polite">
             {tracks.length} selected
           </span>
           <button className={action} onClick={done(() => usePlayer.getState().playTracks(tracks, 0, source ?? { title: 'Selection', type: 'other' }))}>
@@ -82,7 +82,7 @@ export function SelectionBar({ tracks, source, onClear }: { tracks: Track[]; sou
               <AddToPlaylistIcon size={17} /> Add to playlist
             </button>
           )}
-          <button className={`${action} px-1.5`} aria-label="Clear selection" title="Clear selection (Esc)" onClick={onClear}>
+          <button className="grid size-8 flex-none place-items-center rounded-full text-primary hover:bg-quinary focus-visible:bg-quinary" aria-label="Clear selection" title="Clear selection (Esc)" onClick={onClear}>
             <X size={16} />
           </button>
         </div>
