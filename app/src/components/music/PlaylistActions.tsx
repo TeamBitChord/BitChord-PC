@@ -122,19 +122,19 @@ export function PlaylistMenu({ id, title, owned, signedIn, onReorder }: { id: st
             disabled={full}
             onSelect={() => (close(), usePinnedPlaylists.getState().toggle(id))}
           >
-            {pinned ? 'Unpin from Sidebar' : full ? `Only ${MAX_PINNED_PLAYLISTS} Playlists Can Be Pinned` : 'Pin to Sidebar'}
+            {pinned ? 'Unpin from sidebar' : full ? `Only ${MAX_PINNED_PLAYLISTS} playlists can be pinned` : 'Pin to sidebar'}
           </MenuItem>
           {owned && (
             <>
               <MenuSeparator />
               <MenuItem icon={<ArrowUpDown size={17} />} onSelect={() => (close(), onReorder())}>
-                Reorder Songs
+                Reorder songs
               </MenuItem>
               <MenuItem icon={<Pencil size={17} />} onSelect={() => (close(), setDialog('rename'))}>
-                Rename Playlist
+                Rename playlist
               </MenuItem>
               <MenuItem icon={<Trash2 size={17} className="text-destructive" />} destructive onSelect={() => (close(), setDialog('delete'))}>
-                Delete Playlist
+                Delete playlist
               </MenuItem>
             </>
           )}
