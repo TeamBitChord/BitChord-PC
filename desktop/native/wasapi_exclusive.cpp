@@ -728,6 +728,9 @@ class ExclusiveSession {
     snap.paused = paused_.load(std::memory_order_acquire);
     snap.ended = ended_.load(std::memory_order_acquire);
     snap.deviceLost = deviceLost_.load(std::memory_order_acquire);
+    if (snap.deviceLost && snap.error.empty()) {
+      snap.error = "Audio device disconnected";
+    }
     snap.clockFlowing = clockFlowing_.load(std::memory_order_acquire) && !snap.paused && !snap.ended && !snap.deviceLost;
     if (snap.sourceSampleRateHz > 0) {
       double sec = static_cast<double>(framesAudible_.load(std::memory_order_acquire)) / static_cast<double>(snap.sourceSampleRateHz);
