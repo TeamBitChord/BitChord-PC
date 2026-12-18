@@ -564,11 +564,11 @@ function lyricsPeer(): string | null {
   return devices.find((d) => d.id === remote)?.id ?? devices[0]?.id ?? null;
 }
 
-function askPhoneForLyrics(track: LyricsTrack): Promise<LyricsResult | null | undefined> {
+function askPhoneForLyrics(track: LyricsTrack): Promise<LyricsResult | undefined> {
   const peer = lyricsPeer();
   if (!peer || !isPortable(track.videoId)) return Promise.resolve(undefined);
   return new Promise((resolve) => {
-    const done = (value: LyricsResult | null | undefined) => {
+    const done = (value: LyricsResult | undefined) => {
       clearTimeout(timer);
       if (lyricsWaiting.get(track.videoId) === listener) lyricsWaiting.delete(track.videoId);
       resolve(value);
