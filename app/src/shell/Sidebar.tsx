@@ -45,18 +45,19 @@ interface NavItem {
   Icon: (props: NavIconProps) => React.ReactNode;
 }
 
-// Local Music reads a folder on this computer: no YouTube account needed, so it sits with these rather than under Library.
+// Local Music reads a folder on this computer, so it shows signed in or not, after Downloads as on the phone (LibraryPhoneParts.kt).
 const LocalMusicIcon = ({ size, className }: NavIconProps) => (
   <span className={className}>
     <HardDrive size={(size ?? 24) * 0.75} strokeWidth={1.8} />
   </span>
 );
 
+const LOCAL_MUSIC: NavItem[] = localMusicSupported() ? [{ to: '/local', label: 'Local Music', Icon: LocalMusicIcon }] : [];
+
 const PRIMARY: NavItem[] = [
   { to: '/search', label: 'Search', Icon: SearchIcon },
   { to: '/home', label: 'Home', Icon: HomeIcon },
   { to: '/new', label: 'New', Icon: NewIcon },
-  ...(localMusicSupported() ? [{ to: '/local', label: 'Local Music', Icon: LocalMusicIcon }] : []),
 ];
 
 const LIBRARY_ICONS: Record<Exclude<LibrarySection, 'playlists'>, NavItem['Icon']> = {
@@ -74,9 +75,10 @@ const LIBRARY: NavItem[] = [
     Icon: LIBRARY_ICONS[section],
   })),
   { to: '/downloads', label: 'Downloads', Icon: DownloadsNavIcon },
+  ...LOCAL_MUSIC,
 ];
 
-const DOWNLOADS_ONLY: NavItem[] = [{ to: '/downloads', label: 'Downloads', Icon: DownloadsNavIcon }];
+const DOWNLOADS_ONLY: NavItem[] = [{ to: '/downloads', label: 'Downloads', Icon: DownloadsNavIcon }, ...LOCAL_MUSIC];
 
 // A sidebar row; NavLink sets aria-current on the page's own row.
 const item =
