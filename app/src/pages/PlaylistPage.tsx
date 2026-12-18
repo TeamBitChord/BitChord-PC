@@ -42,7 +42,7 @@ export default function PlaylistPage() {
         canPlay={tracks.length > 0}
         onPlay={() => playList(tracks, 0, context)}
         onShuffle={() => shuffleList(tracks, context)}
-        extra={
+        rightActions={
           <PlaylistMenu id={id} title={header.title} owned={isOwnedPlaylist(id, header, signedIn)} signedIn={signedIn} onReorder={() => setReorderingId(id)} />
         }
       />
