@@ -32,6 +32,16 @@ describe('pinned playlists', () => {
     expect(usePinnedPlaylists.getState().ids).toEqual(['PL0', 'PL1', 'PL2', 'PL3', 'PL4']);
   });
 
+  it('unpins a playlist by either id, and leaves the others', async () => {
+    const { usePinnedPlaylists } = await import('./pinnedPlaylists');
+    const { toggle, unpin } = usePinnedPlaylists.getState();
+    toggle('PLa');
+    toggle('PLb');
+    unpin('VLPLa');
+    unpin('PLmissing');
+    expect(usePinnedPlaylists.getState().ids).toEqual(['PLb']);
+  });
+
   it('moves pinned playlists to the front in pin order', async () => {
     const { pinnedFirst } = await import('./pinnedPlaylists');
     const items = [item('VLPLa'), item('VLPLb'), item('VLPLc'), item('MPREb_x', 'album')];
