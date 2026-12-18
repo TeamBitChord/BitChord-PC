@@ -49,7 +49,7 @@ export function episodeMarkText(mark: EpisodeMark): string | null {
 export function EpisodeProgressBar({ mark }: { mark: EpisodeMark }) {
   if (mark.kind !== 'started') return null;
   return (
-    <span className="pointer-events-none absolute inset-x-1 bottom-1 h-[3px] overflow-hidden rounded-pill bg-black/55" aria-hidden="true">
+    <span className="pointer-events-none absolute inset-x-1 bottom-1 h-1 overflow-hidden rounded-pill bg-black/55" aria-hidden="true">
       <span className="block h-full bg-key" style={{ width: `${mark.fraction * 100}%` }} />
     </span>
   );
