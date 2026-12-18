@@ -264,8 +264,11 @@ export class ConnectManager {
         candidates.push({ id: null, name: null, host, port: CONNECT_DEFAULT_PORT, via: 'gateway' });
       }
     }
-    // A busy (or hostile) network can answer with any number of services: the first few are plenty.
-    const seen = await Promise.all(candidates.slice(0, 16).map((candidate) => this.consider(candidate)));
+    // A busy (or hostile) network can answer with any number of services: the first few are plenty,
+    // paired phones first so a crowd of strangers can't keep them from reconnecting.
+    const paired = (c: Found) => this.phones.some((p) => p.id === c.id);
+    const first = [...candidates.filter(paired), ...candidates.filter((c) => !paired(c))].slice(0, 16);
+    const seen = await Promise.all(first.map((candidate) => this.consider(candidate)));
     // Phones seen once and gone since drop off the list; paired ones stay as paired.
     for (const [id, entry] of this.live) {
       if (!entry.link && !seen.includes(id) && this.pairing?.deviceId !== id) this.live.delete(id);
