@@ -49,14 +49,14 @@ vi.mock('@/state/ui', () => ({
   },
 }));
 
-import { useShortcutsSheet } from './ShortcutsSheet';
+import { ShortcutsHost, useShortcutsSheet } from './ShortcutsSheet';
 import { useKeyboardShortcuts } from './useKeyboardShortcuts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 function Harness() {
   useKeyboardShortcuts();
-  return null;
+  return createElement(ShortcutsHost);
 }
 
 let host: HTMLDivElement;
@@ -199,5 +199,13 @@ describe('useKeyboardShortcuts', () => {
     for (const k of ['m', 'q', '?', 'ArrowLeft', 'ArrowRight']) expect(press(k, { shiftKey: k === '?' }, menu).defaultPrevented, k).toBe(false);
     expect(playerMocks.seek).not.toHaveBeenCalled();
     expect(useShortcutsSheet.getState().open).toBe(false);
+  });
+
+  it('keeps Tab on the open shortcuts sheet and closes it on Esc', () => {
+    act(() => useShortcutsSheet.getState().setOpen(true));
+    expect(press('Tab').defaultPrevented).toBe(true);
+    act(() => void press('Escape'));
+    expect(useShortcutsSheet.getState().open).toBe(false);
+    expect(press('Tab').defaultPrevented).toBe(false);
   });
 });
