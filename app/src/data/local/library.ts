@@ -309,6 +309,8 @@ export async function forgetFolder(): Promise<void> {
 
 // ---- Playing a file ------------------------------------------------------------------
 
+const GONE = 'This song isn’t in your Local Music folder any more.';
+
 /**
  * The file behind a `local:` track id, for the player to play from a blob
  * URL (YouTubeEngine.playLocal, as a download plays). The File is a
@@ -318,12 +320,21 @@ export async function forgetFolder(): Promise<void> {
 export async function localCopy(videoId: string): Promise<{ track: Track; ext: string; blob: Blob }> {
   await startLocalLibrary();
   const file = byId().get(videoId);
-  if (!file || !root) throw new Error('This song isn’t in your Local Music folder any more.');
+  if (!file || !root) throw new Error(GONE);
   if ((await root.queryPermission({ mode: 'read' })) !== 'granted') {
     const access = await root.requestPermission({ mode: 'read' }).catch(() => 'prompt' as const);
     if (access !== 'granted') throw new Error(`Allow access to ${root.name} in Local Music to play this.`);
     void granted();
   }
-  const blob = await (await fileAt(root, file.path)).getFile();
+  const blob = await fileAt(root, file.path)
+    .then((handle) => handle.getFile())
+    .catch((error: unknown) => {
+      // Deleted or moved since the last scan: say so, and bring the list up to date.
+      if (error instanceof DOMException && error.name === 'NotFoundError') {
+        void rescan();
+        throw new Error(GONE);
+      }
+      throw error;
+    });
   return { track: trackOf(file), ext: file.name.slice(file.name.lastIndexOf('.') + 1).toLowerCase(), blob };
 }
