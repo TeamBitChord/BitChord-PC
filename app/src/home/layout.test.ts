@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest';
-import { entryLabel, matchShelves, orderShelves, shelfList, stableOrder, useHomeShelves, type ShelfEntry } from './layout';
+import { entryLabel, matchShelves, orderShelves, shelfList, useHomeShelves, type ShelfEntry } from './layout';
 
 const shelf = (title: string, strapline: string | null = null, browseId: string | null = null) => ({
   title,
@@ -72,32 +72,35 @@ describe('orderShelves', () => {
   const ids = ['a', 'b', 'c', 'd'];
 
   it('keeps YouTube order when nothing is saved', () => {
-    expect(orderShelves(items, ids, { order: [], disabled: [] })).toEqual(items);
+    expect(orderShelves(items, ids, { order: [], disabled: [] }).shelves).toEqual(items);
   });
 
   it('puts placed shelves first, then the rest in YouTube order', () => {
-    expect(orderShelves(items, ids, { order: ['c', 'a'], disabled: [] })).toEqual(['C', 'A', 'B', 'D']);
+    expect(orderShelves(items, ids, { order: ['c', 'a'], disabled: [] }).shelves).toEqual(['C', 'A', 'B', 'D']);
   });
 
   it('drops switched-off shelves', () => {
-    expect(orderShelves(items, ids, { order: [], disabled: ['b'] })).toEqual(['A', 'C', 'D']);
+    expect(orderShelves(items, ids, { order: [], disabled: ['b'] }).shelves).toEqual(['A', 'C', 'D']);
   });
 
   it('keeps shelves of one entry together, in YouTube order', () => {
-    expect(orderShelves(['S1', 'X', 'S2'], ['s', 'x', 's'], { order: ['x', 's'], disabled: [] })).toEqual(['X', 'S1', 'S2']);
+    expect(orderShelves(['S1', 'X', 'S2'], ['s', 'x', 's'], { order: ['x', 's'], disabled: [] }).shelves).toEqual(['X', 'S1', 'S2']);
   });
 
   it('skips a placed shelf that is not in the feed', () => {
-    expect(orderShelves(['A', 'B'], ['a', 'b'], { order: ['z', 'b', 'a'], disabled: [] })).toEqual(['B', 'A']);
+    expect(orderShelves(['A', 'B'], ['a', 'b'], { order: ['z', 'b', 'a'], disabled: [] }).shelves).toEqual(['B', 'A']);
   });
 });
 
-describe('stableOrder', () => {
-  it('keeps shelves already shown in place and adds newcomers after', () => {
-    expect(stableOrder(['B', 'C'], ['A', 'B', 'C', 'D'])).toEqual(['B', 'C', 'A', 'D']);
+describe('orderShelves while more of the feed is coming', () => {
+  it('stops at the first placed shelf not loaded yet', () => {
+    expect(orderShelves(['A', 'C', 'D'], ['a', 'c', 'd'], { order: ['a', 'b', 'c'], disabled: [] }, false)).toEqual({ shelves: ['A'], waiting: true });
   });
-  it('drops shelves no longer in the feed', () => {
-    expect(stableOrder(['A', 'B'], ['B', 'C'])).toEqual(['B', 'C']);
+  it('does not wait for a switched-off shelf', () => {
+    expect(orderShelves(['A', 'C'], ['a', 'c'], { order: ['a', 'b', 'c'], disabled: ['b'] }, false)).toEqual({ shelves: ['A', 'C'], waiting: false });
+  });
+  it('shows everything when nothing is placed', () => {
+    expect(orderShelves(['A', 'B'], ['a', 'b'], { order: [], disabled: [] }, false)).toEqual({ shelves: ['A', 'B'], waiting: false });
   });
 });
 

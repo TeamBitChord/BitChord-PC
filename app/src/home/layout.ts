@@ -57,20 +57,26 @@ export function entryLabel(e: ShelfEntry): string {
   return `${s.charAt(0).toUpperCase()}${s.slice(1)}…`;
 }
 
-/** Placed shelves first in the saved order, the rest in YouTube's; switched-off ones dropped. */
-export function orderShelves<T>(items: readonly T[], ids: readonly string[], { order, disabled }: Pick<Layout, 'order' | 'disabled'>): T[] {
+/**
+ * Placed shelves first in the saved order, the rest in YouTube's; switched-off
+ * ones dropped. Until `complete`, it stops at the first placed shelf that hasn't
+ * loaded yet, so a shelf arriving on a later page never has to push others down.
+ */
+export function orderShelves<T>(
+  items: readonly T[],
+  ids: readonly string[],
+  { order, disabled }: Pick<Layout, 'order' | 'disabled'>,
+  complete = true,
+): { shelves: T[]; waiting: boolean } {
   const rank = new Map(order.map((id, i) => [id, i]));
-  return items
+  const ordered = items
     .map((item, i) => ({ item, id: ids[i]!, r: rank.get(ids[i]!) ?? order.length + i, i }))
     .filter(({ id }) => !disabled.includes(id))
-    .sort((a, b) => a.r - b.r || a.i - b.i)
-    .map(({ item }) => item);
-}
-
-/** Shelves already on screen stay where they are; ones a later page brings go after them. */
-export function stableOrder<T>(shown: readonly T[], ordered: readonly T[]): T[] {
-  const kept = shown.filter((s) => ordered.includes(s));
-  return [...kept, ...ordered.filter((s) => !kept.includes(s))];
+    .sort((a, b) => a.r - b.r || a.i - b.i);
+  const loaded = new Set(ids);
+  const gap = complete ? -1 : order.findIndex((id) => !loaded.has(id) && !disabled.includes(id));
+  const shown = gap < 0 ? ordered : ordered.filter(({ r }) => r < gap);
+  return { shelves: shown.map(({ item }) => item), waiting: shown.length < ordered.length || gap >= 0 };
 }
 
 interface Layout {

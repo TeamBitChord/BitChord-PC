@@ -9,12 +9,25 @@ import { useHomeShelves } from '@/home/layout';
 
 const shelf = (title: string, strapline: string | null = null): Shelf => ({ title, strapline, layout: 'square', items: [], seeAll: null });
 
-const feed = vi.hoisted(() => ({ pages: [] as { data: unknown[] }[], recent: [] as unknown[] }));
+const feed = vi.hoisted(() => ({
+  pages: [] as { data: unknown[] }[],
+  recent: [] as unknown[],
+  more: false,
+  historyLoading: false,
+  fetchNextPage: (() => {}) as () => void,
+}));
 
 vi.mock('@/data/music/queries', () => ({
   useYouTubeReady: () => ({ missing: false }),
-  useHome: () => ({ data: feed.pages ? { pages: feed.pages } : undefined,hasNextPage: false, isFetchingNextPage: false, isFetchNextPageError: false, isError: false }),
-  useLibrary: () => ({ data: { pages: [{ data: { tracks: feed.recent } }] } }),
+  useHome: () => ({
+    data: feed.pages ? { pages: feed.pages } : undefined,
+    hasNextPage: feed.more,
+    isFetchingNextPage: false,
+    isFetchNextPageError: false,
+    isError: false,
+    fetchNextPage: feed.fetchNextPage,
+  }),
+  useLibrary: () => ({ data: { pages: [{ data: { tracks: feed.recent } }] }, isLoading: feed.historyLoading }),
 }));
 vi.mock('@/components/music/ShelfView', () => ({
   ShelfView: ({ shelf }: { shelf: Shelf }) => <section>{shelf.title}</section>,
@@ -35,6 +48,9 @@ beforeEach(() => {
   useHomeShelves.setState({ order: [], disabled: [], seen: [], present: [] });
   feed.pages = [];
   feed.recent = [];
+  feed.more = false;
+  feed.historyLoading = false;
+  feed.fetchNextPage = vi.fn();
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -100,12 +116,43 @@ describe('HomePage shelves', () => {
     expect(titles()).toEqual(['C', 'A']);
   });
 
-  it('keeps shelves on screen in place when a later page brings one placed above them', () => {
-    feed.pages = [{ data: [shelf('A'), shelf('B')] }];
-    useHomeShelves.setState({ order: ['t:c', 't:a', 't:b'] });
+  it('waits for a placed shelf on a later page instead of drawing the ones below it first', () => {
+    feed.pages = [{ data: [shelf('A'), shelf('C')] }];
+    feed.more = true;
+    useHomeShelves.setState({ order: ['t:a', 't:b', 't:c'] });
     render();
-    feed.pages = [...feed.pages, { data: [shelf('C')] }];
+    expect(titles()).toEqual(['A']);
+    expect(feed.fetchNextPage).toHaveBeenCalled();
+    feed.pages = [...feed.pages, { data: [shelf('B')] }];
+    feed.more = false;
     render();
     expect(titles()).toEqual(['A', 'B', 'C']);
+  });
+
+  it('shows everything once the feed ends, skipping placed shelves not in it', () => {
+    feed.pages = [{ data: [shelf('A'), shelf('C')] }];
+    useHomeShelves.setState({ order: ['t:a', 't:b', 't:c'] });
+    render();
+    expect(titles()).toEqual(['A', 'C']);
+  });
+
+  it('waits for the history before drawing shelves placed below Recently Played', () => {
+    feed.pages = [{ data: [shelf('A'), shelf('B')] }];
+    feed.historyLoading = true;
+    useHomeShelves.setState({ order: ['t:a', 't:recently played', 't:b'] });
+    render();
+    expect(titles()).toEqual(['A']);
+    feed.recent = [{ videoId: 'v1' }];
+    feed.historyLoading = false;
+    render();
+    expect(titles()).toEqual(['A', 'Recently Played', 'B']);
+  });
+
+  it("doesn't fetch ahead when nothing is placed", () => {
+    feed.pages = [{ data: [shelf('A')] }];
+    feed.more = true;
+    render();
+    expect(titles()).toEqual(['A']);
+    expect(feed.fetchNextPage).not.toHaveBeenCalled();
   });
 });
