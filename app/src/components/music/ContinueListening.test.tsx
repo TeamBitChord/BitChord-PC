@@ -55,4 +55,5 @@ it('keeps an episode an episode on a track shelf, so it gets its bar and menu', 
   const base = { videoId: 'a', title: 'A', artists: [], album: null, durationSec: 1, explicit: false, thumbnail: null, index: null, plays: null };
   expect(trackItem({ ...base, isPodcast: true }).kind).toBe('episode');
   expect(trackItem(base).kind).toBe('song');
+  expect(trackItem({ ...base, artists: [{ name: 'The Daily', id: null }], isPodcast: true }).subtitle).toBe('The Daily');
 });
