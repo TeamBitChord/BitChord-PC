@@ -860,6 +860,18 @@ export function setRemoteHooks(hooks: RemoteHooks | null): void {
 export const isRemote = () => !!remoteHooks?.active();
 const remote = () => (remoteHooks?.active() ? remoteHooks : null);
 const inParty = () => !!partyHooks?.inParty();
+/** The phone's volume before Mute here took it to 0. */
+let mutedPhoneVolume = 1;
+/**
+ * The mirrored queue is the phone's, and the next report from it replaces
+ * whatever was changed here (the protocol carries no queue edits), so an
+ * edit is refused with a word instead of vanishing.
+ */
+function remoteQueueLocked(): boolean {
+  if (!remote()) return false;
+  toast('The queue is on your phone while it plays — edit it there');
+  return true;
+}
 
 // ---- Store ------------------------------------------------------------------------
 
@@ -1004,11 +1016,13 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
   },
 
   playNext(tracks, source = null) {
+    if (remoteQueueLocked()) return;
     insertUser(tracks, source, true);
     intent();
   },
 
   addToQueue(tracks, source = null) {
+    if (remoteQueueLocked()) return;
     insertUser(tracks, source, false);
     intent();
   },
@@ -1026,6 +1040,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
   },
 
   removeAt(at) {
+    if (remoteQueueLocked()) return;
     const { queue, index } = get();
     if (at === index || at < 0 || at >= queue.length) return;
     set({ queue: queue.filter((_, i) => i !== at), index: at < index ? index - 1 : index });
@@ -1034,6 +1049,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
   },
 
   move(from, to) {
+    if (remoteQueueLocked()) return;
     const { queue, index } = get();
     if (from <= index || to <= index || from >= queue.length || to >= queue.length || from === to) return;
     const next = [...queue];
@@ -1044,6 +1060,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
   },
 
   clearUpNext() {
+    if (remoteQueueLocked()) return;
     const { queue, index } = get();
     const drop = new Set(upcomingUserQueueIndices(queue.map((e) => e.tier), index));
     set({ queue: queue.filter((_, i) => !drop.has(i)) });
@@ -1221,6 +1238,13 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
   },
 
   toggleMute() {
+    const r = remote();
+    if (r) {
+      // The phone has no mute of its own: its volume goes to 0 and back.
+      const { volume } = get();
+      if (volume > 0) mutedPhoneVolume = volume;
+      return r.setVolume(volume > 0 ? 0 : mutedPhoneVolume);
+    }
     set({ muted: !get().muted });
     applyVolumes();
     saveSettings(get());
