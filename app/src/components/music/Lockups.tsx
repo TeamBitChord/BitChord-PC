@@ -1,5 +1,6 @@
 import { PrefetchLink } from '@/components/PrefetchLink';
 import { PauseIcon, PlayIcon } from '@/components/icons/Transport';
+import { usePick, usePickRecorder } from '@/data/music/searchHistory';
 import type { MusicItem } from '@/data/music/types';
 import { usePlayer } from '@/state/player';
 import { Artwork } from './Artwork';
@@ -105,7 +106,7 @@ function LockupArtwork({ item, width, aspect }: { item: MusicItem; width: number
 export function SquareLockup({ item, width = 220 }: { item: MusicItem; width?: number }) {
   const href = hrefFor(item);
   return (
-    <div className={lockup}>
+    <div className={lockup} onClickCapture={usePickRecorder(item, href)}>
       <LockupArtwork item={item} width={Math.max(width, 280)} aspect={1} />
       <div className={caption}>
         <div className={title}>
@@ -129,7 +130,7 @@ export function SquareLockup({ item, width = 220 }: { item: MusicItem; width?: n
 /** 16:9 video lockup (report §2, type C). */
 export function VideoLockup({ item, width = 300 }: { item: MusicItem; width?: number }) {
   return (
-    <div className={lockup}>
+    <div className={lockup} onClickCapture={usePickRecorder(item, hrefFor(item))}>
       <LockupArtwork item={item} width={width} aspect={16 / 9} />
       <div className={caption}>
         <div className={title}>
@@ -145,7 +146,7 @@ export function VideoLockup({ item, width = 300 }: { item: MusicItem; width?: nu
 /** Circular artist lockup (report §2, type H). */
 export function CircleLockup({ item, width = 160 }: { item: MusicItem; width?: number }) {
   return (
-    <PrefetchLink to={hrefFor(item) ?? '#'} className="group/circle flex min-w-0 flex-col items-center gap-2.5 [contain:layout_style]">
+    <PrefetchLink to={hrefFor(item) ?? '#'} onClickCapture={usePickRecorder(item, hrefFor(item) ?? '#')} className="group/circle flex min-w-0 flex-col items-center gap-2.5 [contain:layout_style]">
       <Artwork src={item.thumbnail} displayWidth={Math.max(width, 280)} radius="50%" />
       <span className="max-w-full truncate text-center type-body group-hover/circle:underline">{item.title}</span>
     </PrefetchLink>
@@ -167,7 +168,8 @@ export function TrackLockup({ item, onPlay }: { item: MusicItem; onPlay?: () => 
   );
   const playing = usePlayer((s) => current && (s.status === 'playing' || s.status === 'buffering'));
   const togglePlay = usePlayer((s) => s.togglePlay);
-  const play = onPlay ?? (() => playTrack(item));
+  const pick = usePick(item);
+  const play = () => (pick(), (onPlay ?? (() => playTrack(item)))());
   const onArtClick = () => (current ? togglePlay() : play());
   return (
     // 52px art column (40 + 12 gap), content, menu; 55px tall.
