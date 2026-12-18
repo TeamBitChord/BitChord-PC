@@ -1,15 +1,19 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { PageHeader } from '@/components/PageHeader';
-import { Shelves, TrackShelf } from '@/components/music/ShelfView';
+import { ShelfView, TrackShelf } from '@/components/music/ShelfView';
 import { LoadError, LoadMoreError, NeedsExtension } from '@/components/music/States';
 import { useHome, useLibrary, useYouTubeReady } from '@/data/music/queries';
-import type { Track } from '@/data/music/types';
+import type { Shelf, Track } from '@/data/music/types';
+import { matchShelves, orderShelves, stableOrder, useHomeShelves } from '@/home/layout';
 import { HomeSkeleton } from '@/skeletons/PageSkeletons';
 import { ShelfSkeleton } from '@/skeletons/ShelfSkeleton';
 
 const RECENT_TITLE = 'Recently Played';
 const RECENT_LIMIT = 20;
 const RECENT_SOURCE = { title: RECENT_TITLE, type: 'home' as const };
+/** Stands for our own Recently Played among YouTube's shelves, so it can be moved and switched off too. */
+const RECENT = { title: RECENT_TITLE, strapline: null, seeAll: null };
+type HomeShelf = Shelf | typeof RECENT;
 
 /**
  * The account's listening history, newest first, one row per song
@@ -29,6 +33,25 @@ export default function HomePage() {
   const home = useHome();
   const recent = useRecentlyPlayed();
   const sentinel = useRef<HTMLDivElement>(null);
+  const hasRecent = recent.length > 0;
+  const pages = home.data?.pages;
+  const items = useMemo<HomeShelf[]>(() => {
+    // YouTube's feed can carry its own, older Recently Played; the history wins, as on the phone.
+    const feed = (pages ?? [])
+      .flatMap((page) => page.data)
+      .filter((shelf) => !(hasRecent && shelf.title.trim().toLowerCase() === RECENT_TITLE.toLowerCase()));
+    return hasRecent ? [RECENT, ...feed] : feed;
+  }, [pages, hasRecent]);
+  const { seen, order, disabled, noteShelves } = useHomeShelves();
+  useEffect(() => {
+    if (items.length) noteShelves(items);
+  }, [items, noteShelves]);
+  // Shelves already on screen this visit keep their places as later pages arrive.
+  const shown = useRef<HomeShelf[]>([]);
+  const list = stableOrder(shown.current, orderShelves(items, matchShelves(items, seen).ids, { order, disabled }));
+  useEffect(() => {
+    shown.current = list;
+  });
 
   // Loads the next shelves before the bottom comes into view; after a failed
   // page it waits for Try Again rather than retrying on every scroll.
@@ -64,15 +87,16 @@ export default function HomePage() {
   }
   if (!home.data) return <HomeSkeleton />;
 
-  // YouTube's feed can carry its own, older Recently Played; the history wins, as on the phone.
-  const shelves = home.data.pages
-    .flatMap((page) => page.data)
-    .filter((shelf) => !(recent.length > 0 && shelf.title.trim().toLowerCase() === RECENT_TITLE.toLowerCase()));
   return (
     <>
       <PageHeader title="Home" />
-      {recent.length > 0 && <TrackShelf title={RECENT_TITLE} to="/library/recent" tracks={recent} source={RECENT_SOURCE} />}
-      <Shelves shelves={shelves} />
+      {list.map((item) =>
+        item === RECENT ? (
+          <TrackShelf key="recent" title={RECENT_TITLE} to="/library/recent" tracks={recent} source={RECENT_SOURCE} />
+        ) : (
+          <ShelfView key={`${item.title}-${items.indexOf(item)}`} shelf={item as Shelf} />
+        ),
+      )}
       <div ref={sentinel} />
       {home.isFetchingNextPage && <ShelfSkeleton kind="square" />}
       {home.isFetchNextPageError && <LoadMoreError onRetry={() => void home.fetchNextPage()} />}

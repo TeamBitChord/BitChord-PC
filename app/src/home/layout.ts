@@ -81,7 +81,7 @@ interface Layout {
 }
 
 interface HomeShelves extends Layout {
-  /** Entries in the feed Home last showed (not saved), for "Not in today's feed". */
+  /** Entries Home has loaded since the app opened (not saved), for "Not on Home right now". */
   present: string[];
   noteShelves: (shelves: readonly ShelfLike[]) => void;
   move: (id: string, by: -1 | 1) => void;
@@ -140,7 +140,7 @@ export const useHomeShelves = create<HomeShelves>()((set, get) => {
     noteShelves: (shelves) => {
       const { ids, seen } = matchShelves(shelves, get().seen);
       const { order, disabled } = get();
-      set({ present: [...new Set(ids)] });
+      set({ present: [...new Set([...get().present, ...ids])] });
       save({ seen: cap(seen, new Set([...order, ...disabled, ...ids])) });
     },
     move: (id, by) => {
