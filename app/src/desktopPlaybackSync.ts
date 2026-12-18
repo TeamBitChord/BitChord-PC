@@ -8,6 +8,7 @@ import {
   type LikeStatus,
   setTrackLiked,
 } from '@/data/music/api';
+import { isLocalId } from '@/data/local/ids';
 import { LIKED_MUSIC_PLAYLIST } from '@/data/music/library';
 import type { Track } from '@/data/music/types';
 import { desktop, type SavedPlayback } from '@/desktop';
@@ -441,7 +442,7 @@ export function useDesktopPlaybackSync(onNavigate?: (to: string) => void): void 
     const pushTray = () => {
       const s = usePlayer.getState();
       const videoId = s.nowPlaying?.videoId ?? null;
-      const canRate = Boolean(signedIn && videoId && !videoId.startsWith('src:'));
+      const canRate = Boolean(signedIn && videoId && !videoId.startsWith('src:') && !isLocalId(videoId));
       const likeData = canRate && videoId ? queryClient.getQueryData<LikeStatus>(likeKey(videoId)) : undefined;
       if (canRate && videoId && likeData === undefined && fetchedLikeFor !== videoId) {
         fetchedLikeFor = videoId;
@@ -453,7 +454,7 @@ export function useDesktopPlaybackSync(onNavigate?: (to: string) => void): void 
           })
           .catch(() => undefined);
       }
-      const canRadio = Boolean(videoId && !videoId.startsWith('src:'));
+      const canRadio = Boolean(videoId && !videoId.startsWith('src:') && !isLocalId(videoId));
       const radioActive = Boolean(
         canRadio && (s.radioActive || s.queue[s.index]?.source?.type === 'radio'),
       );
@@ -518,7 +519,7 @@ export function useDesktopPlaybackSync(onNavigate?: (to: string) => void): void 
       else if (action === 'toggleMute') toggleMute();
       else if (action === 'toggleLike') {
         const videoId = nowPlaying?.videoId;
-        if (!signedIn || !videoId || videoId.startsWith('src:')) return;
+        if (!signedIn || !videoId || videoId.startsWith('src:') || isLocalId(videoId)) return;
         const previousLike = queryClient.getQueryData<LikeStatus>(likeKey(videoId));
         const nextLiked = previousLike !== 'LIKE';
         queryClient.setQueryData<LikeStatus>(likeKey(videoId), nextLiked ? 'LIKE' : 'INDIFFERENT');
@@ -534,7 +535,7 @@ export function useDesktopPlaybackSync(onNavigate?: (to: string) => void): void 
       } else if (action === 'startRadio') {
         const player = usePlayer.getState();
         const track = trackFromNowPlaying();
-        if (!track || track.videoId.startsWith('src:')) return;
+        if (!track || track.videoId.startsWith('src:') || isLocalId(track.videoId)) return;
         const radioOn = player.radioActive || player.queue[player.index]?.source?.type === 'radio';
         if (radioOn) {
           player.stopRadio();
@@ -588,7 +589,7 @@ export function useDesktopPlaybackSync(onNavigate?: (to: string) => void): void 
 
     const unsubRpc = playbackApi.onTrayRpc?.(async (request) => {
       const videoId = usePlayer.getState().nowPlaying?.videoId;
-      if (!signedIn || !videoId || videoId.startsWith('src:')) {
+      if (!signedIn || !videoId || videoId.startsWith('src:') || isLocalId(videoId)) {
         playbackApi.sendTrayRpcResult?.({
           id: request.id,
           ok: false,

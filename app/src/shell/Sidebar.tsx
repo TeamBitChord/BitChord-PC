@@ -1,4 +1,4 @@
-import { ArrowUpRight, CircleArrowDown, ListMusic, Settings } from 'lucide-react';
+import { ArrowUpRight, CircleArrowDown, HardDrive, ListMusic, Settings } from 'lucide-react';
 import type { CSSProperties, MouseEvent } from 'react';
 import { MdOutlineExtension } from 'react-icons/md';
 import { useLocation, useNavigate } from 'react-router';
@@ -22,6 +22,7 @@ import { isQueueSourceCurrent } from '@/components/music/nowPlayingMatch';
 import { PlayingIndicator } from '@/components/music/PlayingIndicator';
 import { config } from '@/config';
 import { desktop } from '@/desktop';
+import { localMusicSupported } from '@/data/local/settings';
 import { LIBRARY_SECTIONS, type LibrarySection } from '@/data/music/library';
 import { useLibraryPlaylists, useSignedIn } from '@/data/music/queries';
 import { useSpotifyPlaylists } from '@/data/spotify/queries';
@@ -44,6 +45,15 @@ interface NavItem {
   Icon: (props: NavIconProps) => React.ReactNode;
 }
 
+// Local Music reads a folder on this computer, so it shows signed in or not, after Downloads as on the phone (LibraryPhoneParts.kt).
+const LocalMusicIcon = ({ size, className }: NavIconProps) => (
+  <span className={className}>
+    <HardDrive size={(size ?? 24) * 0.75} strokeWidth={1.8} />
+  </span>
+);
+
+const LOCAL_MUSIC: NavItem[] = localMusicSupported() ? [{ to: '/local', label: 'Local Music', Icon: LocalMusicIcon }] : [];
+
 const PRIMARY: NavItem[] = [
   { to: '/search', label: 'Search', Icon: SearchIcon },
   { to: '/home', label: 'Home', Icon: HomeIcon },
@@ -65,9 +75,10 @@ const LIBRARY: NavItem[] = [
     Icon: LIBRARY_ICONS[section],
   })),
   { to: '/downloads', label: 'Downloads', Icon: DownloadsNavIcon },
+  ...LOCAL_MUSIC,
 ];
 
-const DOWNLOADS_ONLY: NavItem[] = [{ to: '/downloads', label: 'Downloads', Icon: DownloadsNavIcon }];
+const DOWNLOADS_ONLY: NavItem[] = [{ to: '/downloads', label: 'Downloads', Icon: DownloadsNavIcon }, ...LOCAL_MUSIC];
 
 // A sidebar row; NavLink sets aria-current on the page's own row.
 const item =

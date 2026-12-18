@@ -1,3 +1,4 @@
+import { isLocalId } from '@/data/local/ids';
 import type { ArtistRef, MusicItem, Track } from '@/data/music/types';
 import type { QueueSource } from '@/playback/queue/timeline';
 import type { NowPlaying } from '@/state/player';
@@ -82,6 +83,8 @@ export function isTrackRowCurrent(
   if (nowPlaying.videoId === track.videoId || nowPlaying.aliasVideoIds?.includes(track.videoId)) {
     return true;
   }
+  // A Local Music file is that file alone: another copy of the song (another folder, or YouTube's) is a different row.
+  if (isLocalId(nowPlaying.videoId) || isLocalId(track.videoId)) return false;
 
   const npTitle = normalizeText(nowPlaying.title);
   const rowTitle = normalizeText(track.title);

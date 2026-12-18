@@ -21,6 +21,7 @@ import { applyRemoteLike, onLocalLike } from '@/data/music/queries';
 import type { LyricLine } from '@/lyrics/model';
 import { setPeerLyrics, sharedResult, type LyricsResult, type LyricsTrack } from '@/lyrics/repository';
 import type { LyricsSourceId } from '@/lyrics/sources';
+import { isLocalId } from '@/data/local/ids';
 import type { Track } from '@/data/music/types';
 import { desktop } from '@/desktop';
 import type { QueueSource } from '@/playback/queue/timeline';
@@ -141,6 +142,7 @@ export async function transferTo(id: string) {
     return;
   }
   const { tracks, index: at } = windowOf(queue.map((e) => e.track), index);
+  if (at < 0) return toast(`Local Music can’t play on ${device.name}`);
   const load: Load = {
     t: 'load',
     tracks,
@@ -234,10 +236,20 @@ export function control(action: Control['action'], extra: Omit<Control, 't' | 'a
   if (id) void send(id, { t: 'control', action, ...extra });
 }
 
-function windowOf(tracks: Track[], index: number): { tracks: ConnectTrack[]; index: number } {
+/**
+ * The stretch of the queue a phone is handed, less any Local Music file: its
+ * id names a file on this computer and nothing a phone could play. The index
+ * is -1 when the track at [index] is itself one.
+ */
+export function windowOf(tracks: Track[], index: number): { tracks: ConnectTrack[]; index: number } {
   const start = Math.max(0, index - QUEUE_BEHIND);
   const end = Math.min(tracks.length, index + QUEUE_AHEAD + 1);
-  return { tracks: tracks.slice(start, end).map(fromTrack), index: index - start };
+  const sendable = (t: Track) => !isLocalId(t.videoId);
+  const playing = tracks[index];
+  return {
+    tracks: tracks.slice(start, end).filter(sendable).map(fromTrack),
+    index: playing && sendable(playing) ? tracks.slice(start, index).filter(sendable).length : -1,
+  };
 }
 
 // ---- A phone sending its music here ------------------------------------------------------------
@@ -326,13 +338,15 @@ let lastQueueRef: unknown = null;
 let lastQueueIndex = -1;
 
 function snapshotState(): State {
-  const { nowPlaying, status, volume, muted, repeat, shuffle } = usePlayer.getState();
+  const { nowPlaying: current, status, volume, muted, repeat, shuffle } = usePlayer.getState();
+  // A Local Music file says nothing to the phone (windowOf).
+  const nowPlaying = current && !isLocalId(current.videoId) ? current : null;
   const remote = useConnect.getState().remote;
   const head = getPlayhead();
   return {
     t: 'state',
     active: !remote && !!nowPlaying,
-    playing: !remote && (status === 'playing' || status === 'loading' || status === 'buffering'),
+    playing: !remote && !!nowPlaying && (status === 'playing' || status === 'loading' || status === 'buffering'),
     buffering: status === 'loading' || status === 'buffering',
     ended: false,
     track: nowPlaying
@@ -386,7 +400,7 @@ function publish(force = false) {
     index,
   );
   const key = window.tracks.map((t) => t.id).join(',') + `@${window.index}`;
-  if (key !== lastQueueKey || force) {
+  if (window.index >= 0 && (key !== lastQueueKey || force)) {
     lastQueueKey = key;
     windowStart = Math.max(0, index - QUEUE_BEHIND);
     for (const peer of peers) void send(peer.id, { t: 'queue', tracks: window.tracks, index: window.index });
@@ -560,6 +574,10 @@ export function startConnect(): () => void {
       const remote = useConnect.getState().remote;
       if (!remote) return false;
       const { tracks: sent, index } = windowOf(tracks, startIndex);
+      if (index < 0) {
+        toast('Local Music can’t play on your phone');
+        return true;
+      }
       void send(remote, { t: 'load', tracks: sent, index, positionMs: 0, playing: true, repeat: usePlayer.getState().repeat });
       return true;
     },
