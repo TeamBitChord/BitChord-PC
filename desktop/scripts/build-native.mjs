@@ -4,7 +4,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -64,14 +64,29 @@ function findNodeIncludeDir(requireNodeLib = false) {
   return { includeDir: null, libDir: null };
 }
 
+function newestNativeInputMtimeMs(nativeDir) {
+  let latest = 0;
+  for (const entry of readdirSync(nativeDir, { withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    if (!/\.(cpp|hpp|h)$/i.test(entry.name) || entry.name === 'native_audio_tests.cpp') continue;
+    const mtime = statSync(join(nativeDir, entry.name)).mtimeMs;
+    if (mtime > latest) latest = mtime;
+  }
+  return latest;
+}
+
 function findWindowsToolchain() {
   const pf = process.env.ProgramFiles || 'C:\\Program Files';
   const pf86 = process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)';
 
+  let msvcTools = process.env.VCToolsInstallDir || null;
+  if (msvcTools && !existsSync(join(msvcTools, 'bin', 'Hostx64', 'x64', 'cl.exe'))) {
+    msvcTools = null;
+  }
+
   const vsRoots = [join(pf, 'Microsoft Visual Studio'), join(pf86, 'Microsoft Visual Studio')];
-  let msvcTools = null;
   for (const vsRoot of vsRoots) {
-    if (!existsSync(vsRoot)) continue;
+    if (msvcTools || !existsSync(vsRoot)) continue;
     for (const year of readdirSync(vsRoot, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort().reverse()) {
       for (const edition of ['BuildTools', 'Community', 'Professional', 'Enterprise']) {
         const candidate = newestDir(join(vsRoot, year, edition, 'VC', 'Tools', 'MSVC'));
@@ -85,67 +100,131 @@ function findWindowsToolchain() {
     if (msvcTools) break;
   }
 
-  const sdkIncRoot = join(pf86, 'Windows Kits', '10', 'Include');
-  const sdkLibRoot = join(pf86, 'Windows Kits', '10', 'Lib');
+  const sdkBase = process.env.WindowsSdkDir || join(pf86, 'Windows Kits', '10');
+  const sdkIncRoot = join(sdkBase, 'Include');
+  const sdkLibRoot = join(sdkBase, 'Lib');
   const sdkInc = newestDir(sdkIncRoot, (n) => n.startsWith('10.'));
   const sdkLib = sdkInc ? join(sdkLibRoot, sdkInc.split(/[\\/]/).pop()) : newestDir(sdkLibRoot, (n) => n.startsWith('10.'));
   const node = findNodeIncludeDir(true);
   return { msvcTools, sdkInc, sdkLib, node };
 }
 
-function buildWindows(force) {
-  const srcPath = join(root, 'native', 'wasapi_exclusive.cpp');
-  const outPath = join(outDir, 'wasapi_exclusive.node');
-  if (!existsSync(srcPath)) return false;
-  if (!force && existsSync(outPath) && statSync(outPath).mtimeMs >= statSync(srcPath).mtimeMs) return true;
-
+function compileWithMsvc({ srcPath, objPath, outPath, cwd, libs, extraFlags = [], linkFlags = [], includeNode = false }) {
+  const nativeDir = join(root, 'native');
   const { msvcTools, sdkInc, sdkLib, node } = findWindowsToolchain();
-  if (!msvcTools || !sdkInc || !sdkLib || !node.includeDir || !node.libDir) {
-    console.warn('BitChord: MSVC/Windows SDK/node-gyp headers missing; skipping native WASAPI exclusive build.');
+  if (!msvcTools || !sdkInc || !sdkLib || (includeNode && (!node.includeDir || !node.libDir))) {
     return false;
   }
 
-  mkdirSync(outDir, { recursive: true });
-  const cl = join(msvcTools, 'bin', 'Hostx64', 'x64', 'cl.exe');
   const msvcBin = join(msvcTools, 'bin', 'Hostx64', 'x64');
-  const includes = [node.includeDir, join(msvcTools, 'include'), join(sdkInc, 'ucrt'), join(sdkInc, 'um'), join(sdkInc, 'shared')];
-  const libPaths = [node.libDir, join(msvcTools, 'lib', 'x64'), join(sdkLib, 'ucrt', 'x64'), join(sdkLib, 'um', 'x64')];
-  const libs = ['node.lib', 'delayimp.lib', 'ole32.lib', 'avrt.lib', 'mfplat.lib', 'mfreadwrite.lib', 'mfuuid.lib', 'shlwapi.lib', 'propsys.lib'];
-
-  const objPath = join(outDir, 'wasapi_exclusive.obj');
-  const args = [
-    '/nologo',
-    '/EHsc',
-    '/std:c++17',
-    '/O2',
-    '/MD',
-    '/LD',
-    '/DUNICODE',
-    '/D_UNICODE',
-    '/DNAPI_VERSION=8',
-    '/DWIN32_LEAN_AND_MEAN',
-    '/DNOMINMAX',
-    ...includes.map((dir) => `/I${dir}`),
-    `/Fo${objPath}`,
-    srcPath,
-    '/link',
-    ...libPaths.map((dir) => `/LIBPATH:${dir}`),
-    '/DELAYLOAD:node.exe',
-    `/OUT:${outPath}`,
-    ...libs,
+  const cl = join(msvcBin, 'cl.exe');
+  const includes = [
+    nativeDir,
+    ...(includeNode ? [node.includeDir] : []),
+    join(msvcTools, 'include'),
+    join(sdkInc, 'ucrt'),
+    join(sdkInc, 'um'),
+    join(sdkInc, 'shared'),
+  ];
+  const libPaths = [
+    ...(includeNode ? [node.libDir] : []),
+    join(msvcTools, 'lib', 'x64'),
+    join(sdkLib, 'ucrt', 'x64'),
+    join(sdkLib, 'um', 'x64'),
   ];
 
-  execFileSync(cl, args, {
+  execFileSync(
+    cl,
+    [
+      '/nologo',
+      '/EHsc',
+      '/std:c++17',
+      '/O2',
+      '/MT',
+      ...extraFlags,
+      '/DUNICODE',
+      '/D_UNICODE',
+      '/DWIN32_LEAN_AND_MEAN',
+      '/DNOMINMAX',
+      ...includes.map((dir) => `/I${dir}`),
+      `/Fo${objPath}`,
+      srcPath,
+      '/link',
+      ...libPaths.map((dir) => `/LIBPATH:${dir}`),
+      ...linkFlags,
+      `/OUT:${outPath}`,
+      ...libs,
+    ],
+    {
+      cwd,
+      stdio: 'inherit',
+      env: { ...process.env, PATH: `${msvcBin};${process.env.PATH || ''}` },
+    },
+  );
+  return true;
+}
+
+function buildWindows(force) {
+  const nativeDir = join(root, 'native');
+  const srcPath = join(nativeDir, 'wasapi_exclusive.cpp');
+  const outPath = join(outDir, 'wasapi_exclusive.node');
+  if (!existsSync(srcPath)) return false;
+  if (!force && existsSync(outPath) && statSync(outPath).mtimeMs >= newestNativeInputMtimeMs(nativeDir)) return true;
+
+  mkdirSync(outDir, { recursive: true });
+  const compiled = compileWithMsvc({
+    srcPath,
+    objPath: join(outDir, 'wasapi_exclusive.obj'),
+    outPath,
     cwd: outDir,
-    stdio: 'inherit',
-    env: { ...process.env, PATH: `${msvcBin};${process.env.PATH || ''}` },
+    includeNode: true,
+    extraFlags: ['/LD', '/DNAPI_VERSION=8'],
+    linkFlags: ['/DELAYLOAD:node.exe'],
+    libs: ['node.lib', 'delayimp.lib', 'user32.lib', 'advapi32.lib', 'ole32.lib', 'avrt.lib', 'mfplat.lib', 'mfreadwrite.lib', 'mfuuid.lib', 'shlwapi.lib', 'propsys.lib'],
   });
+  if (!compiled) {
+    console.warn('BitChord: MSVC/Windows SDK/node-gyp headers missing; skipping native WASAPI/ASIO exclusive build.');
+    return false;
+  }
+
   for (const tempExt of ['obj', 'lib', 'exp']) {
     const tempFile = join(outDir, `wasapi_exclusive.${tempExt}`);
     if (existsSync(tempFile)) rmSync(tempFile, { force: true });
   }
   console.log('native/ → out/wasapi_exclusive.node');
   return true;
+}
+
+export function runNativeAudioTests() {
+  if (process.platform !== 'win32') return false;
+  const nativeDir = join(root, 'native');
+  const testSrc = join(nativeDir, 'native_audio_tests.cpp');
+  if (!existsSync(testSrc)) {
+    throw new Error(`Missing native test source: ${testSrc}`);
+  }
+  const stamp = `${process.pid}_${Date.now()}`;
+  const tempObj = join(tmpdir(), `bitchord_native_tests_${stamp}.obj`);
+  const tempExe = join(tmpdir(), `bitchord_native_tests_${stamp}.exe`);
+
+  try {
+    const compiled = compileWithMsvc({
+      srcPath: testSrc,
+      objPath: tempObj,
+      outPath: tempExe,
+      cwd: nativeDir,
+      includeNode: false,
+      libs: ['user32.lib', 'advapi32.lib', 'ole32.lib'],
+    });
+    if (!compiled) {
+      throw new Error('MSVC/Windows SDK toolchain not found; cannot run native C++ tests.');
+    }
+    execFileSync(tempExe, [], { cwd: nativeDir, stdio: 'inherit' });
+    return true;
+  } finally {
+    for (const file of [tempObj, tempExe]) {
+      if (existsSync(file)) rmSync(file, { force: true });
+    }
+  }
 }
 
 export function buildNativeAudio({ force = false } = {}) {
@@ -155,6 +234,11 @@ export function buildNativeAudio({ force = false } = {}) {
 export const buildNativeWasapi = buildNativeAudio;
 
 if (process.argv[1] && fileURLToPath(import.meta.url).toLowerCase() === process.argv[1].toLowerCase()) {
-  const ok = buildNativeAudio({ force: process.argv.includes('--force') });
-  if (!ok && process.platform === 'win32') process.exitCode = 1;
+  if (process.argv.includes('--test')) {
+    const ok = runNativeAudioTests();
+    if (!ok && process.platform === 'win32') process.exitCode = 1;
+  } else {
+    const ok = buildNativeAudio({ force: process.argv.includes('--force') });
+    if (!ok && process.platform === 'win32') process.exitCode = 1;
+  }
 }

@@ -12,16 +12,20 @@ import { queryClient } from '@/lib/queryClient';
 export interface DesktopSettings {
   /** Closing the window keeps BitChord running in the system tray (the menu bar on macOS). */
   closeToTray: boolean;
-  /** Experimental Windows WASAPI Exclusive direct pass-through for external DACs / speakers. */
+  /** Windows WASAPI Exclusive & Steinberg ASIO direct pass-through (Bit-Perfect, bypass DSP). */
   bitPerfectAudio?: boolean;
-  /** Specific WASAPI endpoint id, or null for automatic external output selection. */
+  /** Preferred native exclusive backend ('auto' | 'wasapi' | 'asio'). */
+  bitPerfectBackend?: 'auto' | 'wasapi' | 'asio';
+  /** Specific WASAPI endpoint id or `asio:<Driver Name>`, or null for automatic output selection. */
   bitPerfectDeviceId?: string | null;
-  /** When auto-selecting, only engage exclusive mode if an external DAC / speaker / headphone is active. */
+  /** Optional filter: restrict automatic WASAPI selection to external USB/SPDIF DACs only. */
   bitPerfectAutoExternalOnly?: boolean;
+  /** When enabled, snaps software volume to 100% unity and locks slider/keyboard/mute controls. */
+  bitPerfectLockVolume?: boolean;
 }
 
-/** Bit-Perfect is Windows-only (WASAPI Exclusive). */
-export type ExclusiveBackend = 'wasapi' | 'none';
+/** Bit-Perfect is Windows-only (WASAPI Exclusive & Steinberg ASIO). */
+export type ExclusiveBackend = 'wasapi' | 'asio' | 'none';
 
 export interface ExclusiveCapabilities {
   platform: string;
@@ -30,17 +34,20 @@ export interface ExclusiveCapabilities {
   backendLabel: string;
   decoderLabel: string;
   supported: boolean;
+  asioAvailable?: boolean;
   reason?: string;
 }
 
 export interface ExclusiveOutputDevice {
   id: string;
   name: string;
+  backend?: 'wasapi' | 'asio';
   kind: string;
   enumerator: string;
   isDefault: boolean;
   isExternal: boolean;
   isBluetooth?: boolean;
+  supportsControlPanel?: boolean;
   defaultSampleRateHz: number;
   defaultChannels: number;
   defaultBitDepth: number;
@@ -56,11 +63,11 @@ export function isBluetoothOutputDevice(
   return /^bth/i.test(enumerator) || /bluetooth/i.test(enumerator) || /\bbluetooth\b/i.test(name) || /hands-free ag/i.test(name);
 }
 
-/** Excludes built-in/laptop speakers and Bluetooth devices from Bit-Perfect mode. */
+/** Excludes Bluetooth endpoints while allowing wired internal/PCIe/HDMI/USB DACs and ASIO drivers. */
 export function isBitPerfectEligibleDevice(
   device: Pick<ExclusiveOutputDevice, 'name' | 'enumerator' | 'isExternal' | 'isBluetooth'>,
 ): boolean {
-  return Boolean(device.isExternal) && !isBluetoothOutputDevice(device);
+  return !isBluetoothOutputDevice(device);
 }
 
 export interface ExclusiveAudioState {
@@ -69,18 +76,28 @@ export interface ExclusiveAudioState {
   ended: boolean;
   deviceLost: boolean;
   clockFlowing?: boolean;
+  backend?: ExclusiveBackend | string;
   deviceId: string;
   deviceName: string;
+  driverName?: string;
   currentTimeSec: number;
   durationSec: number;
   sourceSampleRateHz: number;
   sourceBitDepth: number;
   sourceChannels: number;
+  sourceCodec?: string;
+  sourceLossless?: boolean;
   outputSampleRateHz: number;
   outputBitDepth: number;
   outputContainerBits: number;
+  outputChannels?: number;
+  wireFormat?: string;
+  resampled?: boolean;
+  channelRemixed?: boolean;
   bufferFrames: number;
   latencyMs: number;
+  ringLatencyMs?: number;
+  trackGeneration?: number;
   error: string;
 }
 
@@ -237,20 +254,25 @@ interface DesktopApi {
   openExternal?(url: string): void;
   exclusiveAudio?: {
     supported(): Promise<boolean>;
-    capabilities?(): Promise<ExclusiveCapabilities | null>;
-    listDevices(): Promise<ExclusiveOutputDevice[]>;
+    capabilities?(options?: { refresh?: boolean }): Promise<ExclusiveCapabilities | null>;
+    listDevices(options?: { refresh?: boolean }): Promise<ExclusiveOutputDevice[]>;
+    openControlPanel?(options?: { deviceId?: string | null } | string): Promise<{ ok: boolean; error: string }>;
     state(): Promise<ExclusiveAudioState | null>;
     start(options: {
       path?: string;
       url?: string;
       bytes?: Uint8Array;
       deviceId?: string | null;
+      backend?: 'auto' | 'wasapi' | 'asio';
       autoExternalOnly?: boolean;
       startSec?: number;
       paused?: boolean;
+      volume?: number;
+      trackGeneration?: number;
     }): Promise<ExclusiveStartResult | null>;
     pause(): Promise<void>;
     resume(): Promise<void>;
+    setVolume?(volume: number): Promise<void>;
     seek(sec: number): Promise<void>;
     stop(): Promise<void>;
     onStateChange(callback: (state: ExclusiveAudioState) => void): () => void;
@@ -316,7 +338,7 @@ export const exclusiveDevicesKey = ['desktop', 'exclusiveDevices'] as const;
  * switched on and no way to switch it off. The saved choice is kept in the
  * desktop settings file; set this back to false to bring it all back.
  */
-export const BIT_PERFECT_HIDDEN = true;
+export const BIT_PERFECT_HIDDEN = false;
 
 function withHiddenFeatures(settings: DesktopSettings | null): DesktopSettings | null {
   return settings && BIT_PERFECT_HIDDEN ? { ...settings, bitPerfectAudio: false } : settings;
@@ -325,11 +347,16 @@ function withHiddenFeatures(settings: DesktopSettings | null): DesktopSettings |
 const fetchDesktopSettings = async () => withHiddenFeatures(await desktop!.settings.get());
 
 export function useDesktopSettings() {
-  return useQuery({ queryKey: settingsKey, queryFn: fetchDesktopSettings, enabled: !!desktop, staleTime: Infinity });
+  return useQuery({ queryKey: settingsKey, queryFn: fetchDesktopSettings, enabled: !!desktop, staleTime: Infinity }, queryClient);
 }
 
 export function getCachedDesktopSettings(): DesktopSettings | null {
   return queryClient.getQueryData<DesktopSettings>(settingsKey) ?? null;
+}
+
+export function isBitPerfectVolumeLockedSetting(): boolean {
+  const s = getCachedDesktopSettings();
+  return Boolean(desktop?.exclusiveAudio && s?.bitPerfectAudio && s?.bitPerfectLockVolume);
 }
 
 export async function loadDesktopSettings(): Promise<DesktopSettings | null> {
@@ -349,12 +376,15 @@ export async function loadDesktopSettings(): Promise<DesktopSettings | null> {
 }
 
 export function useExclusiveSupported() {
-  return useQuery({
-    queryKey: exclusiveSupportedKey,
-    queryFn: () => desktop!.exclusiveAudio!.supported(),
-    enabled: Boolean(desktop?.exclusiveAudio),
-    staleTime: Infinity,
-  });
+  return useQuery(
+    {
+      queryKey: exclusiveSupportedKey,
+      queryFn: () => desktop!.exclusiveAudio!.supported(),
+      enabled: Boolean(desktop?.exclusiveAudio),
+      staleTime: Infinity,
+    },
+    queryClient,
+  );
 }
 
 export function fallbackExclusiveCapabilities(platform = desktop?.platform ?? null): ExclusiveCapabilities {
@@ -381,12 +411,15 @@ export function fallbackExclusiveCapabilities(platform = desktop?.platform ?? nu
 }
 
 export function useExclusiveCapabilities() {
-  return useQuery({
-    queryKey: exclusiveCapabilitiesKey,
-    queryFn: async () => (await desktop!.exclusiveAudio!.capabilities?.()) ?? fallbackExclusiveCapabilities(),
-    enabled: Boolean(desktop?.exclusiveAudio),
-    staleTime: Infinity,
-  });
+  return useQuery(
+    {
+      queryKey: exclusiveCapabilitiesKey,
+      queryFn: async () => (await desktop!.exclusiveAudio!.capabilities?.()) ?? fallbackExclusiveCapabilities(),
+      enabled: Boolean(desktop?.exclusiveAudio),
+      staleTime: Infinity,
+    },
+    queryClient,
+  );
 }
 
 export function getCachedExclusiveCapabilities(): ExclusiveCapabilities {
@@ -394,32 +427,72 @@ export function getCachedExclusiveCapabilities(): ExclusiveCapabilities {
 }
 
 export function useExclusiveDevices(enabled = true) {
-  return useQuery({
+  return useQuery(
+    {
+      queryKey: exclusiveDevicesKey,
+      queryFn: () => desktop!.exclusiveAudio!.listDevices({ refresh: false }),
+      enabled: Boolean(desktop?.exclusiveAudio) && enabled,
+      staleTime: 30_000,
+    },
+    queryClient,
+  );
+}
+
+export function refreshExclusiveDevices() {
+  return queryClient.fetchQuery({
     queryKey: exclusiveDevicesKey,
-    queryFn: () => desktop!.exclusiveAudio!.listDevices(),
-    enabled: Boolean(desktop?.exclusiveAudio) && enabled,
-    refetchInterval: 4000,
+    queryFn: () => desktop!.exclusiveAudio!.listDevices({ refresh: true }),
+    staleTime: 0,
   });
 }
 
-/** True when Bit-Perfect is enabled and at least one eligible external DAC/output is active or selected, bypassing OS mixing/Crossfade/Automix. */
+function isAsioDeviceEntry(device: Pick<ExclusiveOutputDevice, 'id' | 'backend'>): boolean {
+  return device.backend === 'asio' || /^asio:/i.test(device.id);
+}
+
+/** Previews which eligible non-Bluetooth endpoint Bit-Perfect will target given current preferences. */
+export function resolveExclusivePreviewDevice(
+  devices: readonly ExclusiveOutputDevice[],
+  deviceId: string | null | undefined,
+  backendPref: 'auto' | 'wasapi' | 'asio' = 'auto',
+): ExclusiveOutputDevice | null {
+  const cleanId = typeof deviceId === 'string' && deviceId.trim() ? deviceId.trim().toLowerCase() : null;
+  if (cleanId) {
+    const exact = devices.find((d) => d.id.toLowerCase() === cleanId) ?? null;
+    return exact && isBitPerfectEligibleDevice(exact) ? exact : null;
+  }
+  if (backendPref === 'asio') {
+    const asio = devices.filter((d) => isAsioDeviceEntry(d) && isBitPerfectEligibleDevice(d));
+    return asio.find((d) => d.isDefault) ?? asio[0] ?? null;
+  }
+  const wasapi = devices.filter((d) => !isAsioDeviceEntry(d));
+  if (wasapi.some((d) => d.isDefault && isBluetoothOutputDevice(d))) return null;
+  const defaultDev = wasapi.find((d) => d.isDefault);
+  if (defaultDev) return defaultDev;
+  const eligible = wasapi.filter(isBitPerfectEligibleDevice);
+  const ext = eligible.find((d) => d.isExternal && /usb/i.test(d.enumerator)) ?? eligible.find((d) => d.isExternal);
+  return ext ?? eligible[0] ?? null;
+}
+
+/** True when Bit-Perfect is enabled and at least one eligible non-Bluetooth output is active or targeted. */
 export function isBitPerfectBypassActive({
   bitPerfectAudio,
   supported,
   exclusiveActive,
   deviceId,
+  backendPref = 'auto',
   devices,
 }: {
   bitPerfectAudio: boolean;
   supported: boolean;
   exclusiveActive: boolean;
   deviceId: string | null | undefined;
+  backendPref?: 'auto' | 'wasapi' | 'asio';
   devices: readonly ExclusiveOutputDevice[];
 }): boolean {
   if (!bitPerfectAudio || !supported) return false;
   if (exclusiveActive) return true;
-  const eligible = devices.filter(isBitPerfectEligibleDevice);
-  return deviceId ? eligible.some((d) => d.id === deviceId) : eligible.length > 0;
+  return resolveExclusivePreviewDevice(devices, deviceId, backendPref) !== null;
 }
 
 export function useBitPerfectBypass(exclusiveActive: boolean): boolean {
@@ -437,19 +510,23 @@ export function useBitPerfectBypass(exclusiveActive: boolean): boolean {
     supported,
     exclusiveActive,
     deviceId: settings.data?.bitPerfectDeviceId ?? null,
+    backendPref: settings.data?.bitPerfectBackend ?? 'auto',
     devices: devices.data ?? [],
   });
 }
 
 export function useSetDesktopSettings() {
-  return useMutation({
-    mutationFn: (change: Partial<DesktopSettings>) => desktop!.settings.set(change),
-    onMutate: (change) => {
-      const before = queryClient.getQueryData<DesktopSettings>(settingsKey);
-      if (before) queryClient.setQueryData(settingsKey, { ...before, ...change });
-      return before;
+  return useMutation(
+    {
+      mutationFn: (change: Partial<DesktopSettings>) => desktop!.settings.set(change),
+      onMutate: (change) => {
+        const before = queryClient.getQueryData<DesktopSettings>(settingsKey);
+        if (before) queryClient.setQueryData(settingsKey, { ...before, ...change });
+        return before;
+      },
+      onSuccess: (settings) => queryClient.setQueryData(settingsKey, withHiddenFeatures(settings)),
+      onError: (_error, _change, before) => before && queryClient.setQueryData(settingsKey, before),
     },
-    onSuccess: (settings) => queryClient.setQueryData(settingsKey, withHiddenFeatures(settings)),
-    onError: (_error, _change, before) => before && queryClient.setQueryData(settingsKey, before),
-  });
+    queryClient,
+  );
 }

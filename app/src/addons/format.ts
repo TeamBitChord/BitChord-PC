@@ -59,13 +59,7 @@ export function formatOf(stream: AddonStream, url: string): StreamFormat {
     (stream.statedCodec && AUDIO_CODECS.has(stream.statedCodec) ? stream.statedCodec : null) ??
     (stream.statedContainer && SELF_DESCRIBING_CONTAINERS.has(stream.statedContainer) ? stream.statedContainer : null) ??
     (fromMime && AUDIO_CODECS.has(fromMime) ? fromMime : null) ??
-    (stream.isDolbyAtmos
-      ? 'eac3-joc'
-      : qualityTier(stream.qualityText) === 'LOSSLESS'
-        ? 'flac'
-        : extension && AUDIO_CODECS.has(extension)
-          ? extension
-          : null);
+    (stream.isDolbyAtmos ? 'eac3-joc' : extension && AUDIO_CODECS.has(extension) ? extension : null);
   return { codec, kbps: stream.kbps, sampleRateHz: stream.sampleRateHz, bitDepth: stream.bits };
 }
 

@@ -1,11 +1,12 @@
 import { useEffect, useReducer, useState } from 'react';
 import { useUpgrades } from '@/addons/upgrade';
-import { getCachedExclusiveCapabilities, useDesktopSettings } from '@/desktop';
+import { desktop, useDesktopSettings } from '@/desktop';
 import { useParty } from '@/party/listenTogether';
 import type { AutoDJSnapshot } from '@/playback/automix';
 import type { analyzer as Analyzer } from '@/playback/automix/analysis/analyzer';
-import type { NowPlaying } from '@/state/player';
-import { usePlayer } from '@/state/player';
+import { computeDrainWindowMs } from '@/playback/bitPerfectCheck';
+import { evaluatePipelineBitPerfect } from '@/shell/audioPipeline';
+import { getAudioPipelineRuntime, type NowPlaying, usePlayer } from '@/state/player';
 
 /**
  * Stats for nerds, under the artist in the full-screen player (the phone's
@@ -16,20 +17,43 @@ export function NerdStats() {
   const show = usePlayer((s) => s.showNerdStats);
   const nowPlaying = usePlayer((s) => s.nowPlaying);
   const automix = usePlayer((s) => s.automix);
+  const mixing = usePlayer((s) => s.mixing);
+  const volume = usePlayer((s) => s.volume);
+  const muted = usePlayer((s) => s.muted);
   const exclusive = usePlayer((s) => s.exclusiveState);
+  const pureFromMs = usePlayer((s) => s.pureFromMs);
   const desktopSettings = useDesktopSettings();
   const bitPerfectPref = Boolean(desktopSettings.data?.bitPerfectAudio);
+  const volumeLocked = Boolean(desktop?.exclusiveAudio && desktopSettings.data?.bitPerfectLockVolume);
   const upgrading = useUpgrades((s) => !!nowPlaying && s.upgrading.includes(nowPlaying.videoId));
   if (!show || !nowPlaying) return null;
   const stream = describeStream(nowPlaying);
-  const caps = getCachedExclusiveCapabilities();
+  const runtime = getAudioPipelineRuntime();
+  const verdict = evaluatePipelineBitPerfect({
+    stream: nowPlaying.stream,
+    runtime: { ...runtime, exclusive: exclusive?.active ? exclusive : runtime.exclusive, pureFromMs },
+    volume,
+    muted,
+    mixing,
+    volumeLocked,
+  });
+  const backendTag = exclusive?.backend === 'asio' ? 'ASIO' : 'WASAPI Exclusive';
+  const totalDrainMs = exclusive?.active ? computeDrainWindowMs(exclusive.latencyMs, exclusive.ringLatencyMs) : 0;
   const exclusiveLine = exclusive?.active
     ? [
-        'Bit-Perfect WASAPI',
-        exclusive.outputBitDepth ? `${exclusive.outputBitDepth}-bit` : null,
+        verdict.bitPerfect
+          ? `Bit-perfect · ${backendTag}`
+          : `DSP bypassed (${verdict.bitPerfectBlock ?? 'unverified'}) · ${backendTag}`,
+        verdict.paddingLabel
+          ? verdict.paddingLabel
+          : verdict.wirePrecisionBits && exclusive.outputContainerBits
+            ? `${verdict.wirePrecisionBits}-bit in ${exclusive.outputContainerBits}-bit`
+            : exclusive.outputBitDepth
+              ? `${exclusive.outputBitDepth}-bit`
+              : null,
         exclusive.outputSampleRateHz ? `${+(exclusive.outputSampleRateHz / 1000).toFixed(1)} kHz` : null,
-        exclusive.latencyMs ? `${exclusive.latencyMs.toFixed(1)} ms` : null,
-        exclusive.deviceName || null,
+        exclusive.latencyMs ? `${exclusive.latencyMs.toFixed(1)} ms DAC${exclusive.ringLatencyMs ? ` + ${Math.round(exclusive.ringLatencyMs)} ms ring (${totalDrainMs} ms)` : ''}` : null,
+        exclusive.driverName || exclusive.deviceName || null,
       ]
         .filter(Boolean)
         .join(' · ')
@@ -42,7 +66,14 @@ export function NerdStats() {
         {/* The phone's "Upgrading Quality": a second look is running on the addons. */}
         {upgrading && (bitPerfectPref ? ' · Upgrading To Bit-Perfect…' : ' · Upgrading quality…')}
       </span>
-      {exclusiveLine && <span className="truncate text-emerald-300/85">{exclusiveLine}</span>}
+      {exclusiveLine && (
+        <span
+          title={exclusiveLine}
+          className={`truncate ${verdict.bitPerfect ? 'text-emerald-300/85' : 'text-amber-300/90'}`}
+        >
+          {exclusiveLine}
+        </span>
+      )}
       {automix && <AutomixLine videoId={nowPlaying.videoId} />}
     </div>
   );

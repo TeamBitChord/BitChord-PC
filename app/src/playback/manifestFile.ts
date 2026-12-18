@@ -1,4 +1,5 @@
 import { proxied } from '@/addons/media';
+import { probeAudioContainerBytes, type AudioContainerProbeResult } from './audioContainerProbe';
 
 const decoder = new TextDecoder();
 const encoder = new TextEncoder();
@@ -435,7 +436,7 @@ export async function fetchManifestAudio(
   codec: string | null,
   onProgress: (f: number) => void,
   signal?: AbortSignal,
-): Promise<{ bytes: Uint8Array; ext: string }> {
+): Promise<{ bytes: Uint8Array; ext: string; probe: AudioContainerProbeResult }> {
   const manifestBytes = await fetchBytes(manifestUrl, signal);
   const manifestText = decoder.decode(manifestBytes);
   const plan: ParsedDashPlan =
@@ -453,7 +454,9 @@ export async function fetchManifestAudio(
   if ('directUrl' in plan) {
     const bytes = await fetchBytes(plan.directUrl, signal);
     onProgress(1);
-    return { bytes, ext: codec === 'flac' ? 'flac' : 'm4a' };
+    const probe = probeAudioContainerBytes(bytes);
+    const ext = probe.container === 'flac' ? 'flac' : probe.container === 'wav' ? 'wav' : probe.container === 'mp3' ? 'mp3' : codec === 'flac' ? 'flac' : 'm4a';
+    return { bytes, ext, probe };
   }
 
   const total = plan.media.length + 1;
@@ -479,10 +482,12 @@ export async function fetchManifestAudio(
   const hasFlacInit = Boolean(findBox(init, 'moov', 'trak', 'mdia', 'minf', 'stbl', 'stsd') && codec === 'flac');
   if (hasFlacInit || codec === 'flac') {
     try {
-      return { bytes: assembleFlacFromCmaf(init, segments), ext: 'flac' };
+      const bytes = assembleFlacFromCmaf(init, segments);
+      return { bytes, ext: 'flac', probe: probeAudioContainerBytes(bytes) };
     } catch (error) {
       if (codec === 'flac') throw error;
     }
   }
-  return { bytes: assembleM4aFromCmaf(init, segments), ext: 'm4a' };
+  const bytes = assembleM4aFromCmaf(init, segments);
+  return { bytes, ext: 'm4a', probe: probeAudioContainerBytes(bytes) };
 }
