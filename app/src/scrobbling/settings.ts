@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { desktop } from '@/desktop';
 
 export interface ScrobblingSettings {
   // Last.fm
@@ -16,6 +17,13 @@ export interface ScrobblingSettings {
   listenBrainzEnabled: boolean;
   listenBrainzToken: string;
   listenBrainzPrimaryArtistOnly: boolean;
+
+  // Resonance (self-hosted; the API key is kept by the OS keychain, not here)
+  resonanceEnabled: boolean;
+  resonanceServer: string;
+  resonanceUsername: string;
+  resonanceApiKey: string;
+  resonancePrimaryArtistOnly: boolean;
 
   // Thresholds (shared, like mobile)
   scrobbleMinDuration: number; // seconds, default 30
@@ -38,6 +46,11 @@ const DEFAULTS: ScrobblingSettings = {
   listenBrainzEnabled: false,
   listenBrainzToken: '',
   listenBrainzPrimaryArtistOnly: false,
+  resonanceEnabled: false,
+  resonanceServer: '',
+  resonanceUsername: '',
+  resonanceApiKey: '',
+  resonancePrimaryArtistOnly: false,
   scrobbleMinDuration: 30,
   scrobbleDelayPercent: 0.5,
   scrobbleDelaySeconds: 180,
@@ -48,7 +61,9 @@ function load(): ScrobblingSettings {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return { ...DEFAULTS };
     const parsed = JSON.parse(raw) as Partial<ScrobblingSettings>;
-    return { ...DEFAULTS, ...parsed };
+    // The Resonance key lives in the OS keychain (hydrateResonanceSecret), never
+    // in localStorage; a key an older build left there is not read back.
+    return { ...DEFAULTS, ...parsed, resonanceApiKey: '' };
   } catch {
     return { ...DEFAULTS };
   }
@@ -56,9 +71,34 @@ function load(): ScrobblingSettings {
 
 function persist(s: ScrobblingSettings) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...s, resonanceApiKey: '' }));
   } catch {
     // ignore
+  }
+}
+
+/** Where the Resonance API key is sealed by the desktop app (desktop/src/secrets.ts). */
+const RESONANCE_SECRET = 'scrobbling.resonance.apiKey';
+
+async function saveSecret(value: string) {
+  try {
+    await desktop?.secrets?.set(RESONANCE_SECRET, value);
+  } catch (error) {
+    console.warn('[scrobbling] could not save the Resonance key', error);
+  }
+}
+
+/**
+ * Reads the Resonance API key back from the OS keychain. Called once at start
+ * (AppShell) before the scrobble manager begins; without a desktop secrets
+ * bridge the key stays in memory for this session only.
+ */
+export async function hydrateResonanceSecret(): Promise<void> {
+  try {
+    const key = await desktop?.secrets?.get(RESONANCE_SECRET);
+    if (typeof key === 'string' && key) useScrobblingSettings.setState({ resonanceApiKey: key });
+  } catch (error) {
+    console.warn('[scrobbling] could not read the Resonance key', error);
   }
 }
 
@@ -76,6 +116,12 @@ interface ScrobblingState extends ScrobblingSettings {
   setListenBrainzEnabled: (v: boolean) => void;
   setListenBrainzToken: (v: string) => void;
   setListenBrainzPrimaryArtistOnly: (v: boolean) => void;
+  setResonanceEnabled: (v: boolean) => void;
+  setResonanceServer: (v: string) => void;
+  setResonanceUsername: (v: string) => void;
+  setResonanceApiKey: (v: string) => void;
+  setResonancePrimaryArtistOnly: (v: boolean) => void;
+  resetResonance: () => void;
   setScrobbleMinDuration: (v: number) => void;
   setScrobbleDelayPercent: (v: number) => void;
   setScrobbleDelaySeconds: (v: number) => void;
@@ -181,6 +227,57 @@ export const useScrobblingSettings = create<ScrobblingState>((set, get) => ({
       return next;
     });
   },
+  setResonanceEnabled: (v) => {
+    set((s) => {
+      const next = { ...s, resonanceEnabled: v };
+      persist(next);
+      return next;
+    });
+  },
+  setResonanceServer: (v) => {
+    set((s) => {
+      const next = { ...s, resonanceServer: v };
+      persist(next);
+      return next;
+    });
+  },
+  setResonanceUsername: (v) => {
+    set((s) => {
+      const next = { ...s, resonanceUsername: v };
+      persist(next);
+      return next;
+    });
+  },
+  setResonanceApiKey: (v) => {
+    set((s) => {
+      const next = { ...s, resonanceApiKey: v };
+      persist(next);
+      return next;
+    });
+    void saveSecret(v);
+  },
+  setResonancePrimaryArtistOnly: (v) => {
+    set((s) => {
+      const next = { ...s, resonancePrimaryArtistOnly: v };
+      persist(next);
+      return next;
+    });
+  },
+  resetResonance: () => {
+    set((s) => {
+      const next = {
+        ...s,
+        resonanceEnabled: false,
+        resonanceServer: '',
+        resonanceUsername: '',
+        resonanceApiKey: '',
+        resonancePrimaryArtistOnly: false,
+      };
+      persist(next);
+      return next;
+    });
+    void saveSecret('');
+  },
   setScrobbleMinDuration: (v) => {
     set((s) => {
       const next = { ...s, scrobbleMinDuration: Math.max(0, Math.floor(v)) };
@@ -240,6 +337,11 @@ export function getScrobblingSettings(): ScrobblingSettings {
     listenBrainzEnabled: s.listenBrainzEnabled,
     listenBrainzToken: s.listenBrainzToken,
     listenBrainzPrimaryArtistOnly: s.listenBrainzPrimaryArtistOnly,
+    resonanceEnabled: s.resonanceEnabled,
+    resonanceServer: s.resonanceServer,
+    resonanceUsername: s.resonanceUsername,
+    resonanceApiKey: s.resonanceApiKey,
+    resonancePrimaryArtistOnly: s.resonancePrimaryArtistOnly,
     scrobbleMinDuration: s.scrobbleMinDuration,
     scrobbleDelayPercent: s.scrobbleDelayPercent,
     scrobbleDelaySeconds: s.scrobbleDelaySeconds,

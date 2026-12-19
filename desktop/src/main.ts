@@ -18,6 +18,7 @@ import { setUpThumbar, type ThumbarController } from './thumbar';
 import { ensureAppFolders } from './appPaths';
 import { deleteDownload, downloadExists, findAnimatedArt, handleLocalAudioRequest, handleLocalThumbRequest, listDownloads, readDownloadCover, readLyrics, revealDownload, saveAnimatedArt, saveDownload, saveLyrics } from './downloads';
 import { configFlush, configGet, configSet } from './configStore';
+import { getSecret, setSecret } from './secrets';
 import { playbackFlush, playbackGet, playbackSaveNow, playbackSet } from './playbackStore';
 import { browserWindows, closeBrowserWindow, openBrowserWindow, openExternally, opensInApp } from './windows';
 import {
@@ -411,6 +412,14 @@ app.whenReady().then(async () => {
   ipcMain.handle('bitchord-downloads:remove', (event, path: unknown) => (fromPage(event) ? deleteDownload(path) : false));
   ipcMain.handle('bitchord-downloads:reveal', (event, path: unknown) => (fromPage(event) ? revealDownload(path) : false));
   ipcMain.handle('bitchord-config:get', (event) => (fromPage(event) ? configGet() : null));
+  ipcMain.handle('bitchord-secrets:get', (event, name: unknown) =>
+    fromPage(event) && typeof name === 'string' ? getSecret(name) : null,
+  );
+  ipcMain.handle('bitchord-secrets:set', (event, name: unknown, value: unknown) => {
+    if (!fromPage(event) || typeof name !== 'string') return;
+    if (value !== null && typeof value !== 'string') return;
+    setSecret(name, value);
+  });
   ipcMain.handle('bitchord-config:set', (event, patch: unknown) => {
     if (!fromPage(event)) return null;
     if (patch && typeof patch === 'object' && !Array.isArray(patch)) configSet(patch as Record<string, unknown>);

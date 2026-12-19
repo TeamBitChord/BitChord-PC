@@ -1,7 +1,8 @@
 import { getScrobblingSettings } from './settings';
+import { isResonanceConfigured, resonanceDelivery, resonanceSubmitListen, resonanceSubmitPlayingNow } from './resonance';
 import { lastfmScrobble, lastfmUpdateNowPlaying } from './lastfm';
 import { listenbrainzSubmitListen, listenbrainzSubmitPlayingNow } from './listenbrainz';
-import { usePlayer } from '@/state/player';
+import { getPlayhead, usePlayer } from '@/state/player';
 import type { NowPlaying } from '@/state/player';
 
 interface ScrobbleState {
@@ -33,7 +34,42 @@ function buildArtistTrack(np: NowPlaying) {
   const artistRaw = np.artist || '';
   const lastfmArtist = settings.lastfmPrimaryArtistOnly ? primaryArtist(artistRaw) : artistRaw;
   const lbArtist = settings.listenBrainzPrimaryArtistOnly ? primaryArtist(artistRaw) : artistRaw;
-  return { lastfmArtist, lbArtist, title: np.title || '', album: np.albumName ?? null, durationSec: np.durationSec > 0 ? np.durationSec : null };
+  const resonanceArtist = settings.resonancePrimaryArtistOnly ? primaryArtist(artistRaw) : artistRaw;
+  return { lastfmArtist, lbArtist, resonanceArtist, title: np.title || '', album: np.albumName ?? null, durationSec: np.durationSec > 0 ? np.durationSec : null };
+}
+
+const resonanceOn = () => {
+  const settings = getScrobblingSettings();
+  return settings.resonanceEnabled && isResonanceConfigured(settings);
+};
+
+/** One listen's retries, keyed by the track instance, so a duplicate cannot be sent. */
+const resonanceRetries = new Map<string, ReturnType<typeof setTimeout>>();
+
+function submitResonanceListen(np: NowPlaying, startedAtSec: number, attempt = 0) {
+  const settings = getScrobblingSettings();
+  if (!settings.resonanceEnabled || !isResonanceConfigured(settings)) return;
+  const key = `${np.videoId}:${startedAtSec}`;
+  const { resonanceArtist, title, album, durationSec } = buildArtistTrack(np);
+  void resonanceSubmitListen(settings, {
+    artist: resonanceArtist,
+    track: title,
+    album,
+    durationSec,
+    listenedAtSec: startedAtSec,
+  }).then((status) => {
+    const outcome = resonanceDelivery(status);
+    if (outcome !== 'transient' || attempt >= 2) {
+      resonanceRetries.delete(key);
+      return;
+    }
+    // The server dedupes a listen, so re-sending after a lost answer is safe.
+    const timer = setTimeout(() => {
+      resonanceRetries.delete(key);
+      submitResonanceListen(np, startedAtSec, attempt + 1);
+    }, 5_000 * (attempt + 1));
+    resonanceRetries.set(key, timer);
+  });
 }
 
 async function sendNowPlaying(np: NowPlaying) {
@@ -52,6 +88,20 @@ async function sendNowPlaying(np: NowPlaying) {
       await listenbrainzSubmitPlayingNow(settings.listenBrainzToken, { artist: lbArtist, track: title, album, durationSec, positionSec: 0 });
     } catch (e) {
       console.warn('[scrobbling] listenbrainz playing_now failed', e);
+    }
+  }
+  if (resonanceOn()) {
+    const { resonanceArtist, title, album, durationSec } = buildArtistTrack(np);
+    try {
+      await resonanceSubmitPlayingNow(settings, {
+        artist: resonanceArtist,
+        track: title,
+        album,
+        durationSec,
+        positionSec: getPlayhead()?.sec ?? 0,
+      });
+    } catch (e) {
+      console.warn('[scrobbling] resonance now playing failed', e);
     }
   }
 }
@@ -73,6 +123,7 @@ async function sendScrobble(np: NowPlaying, startedAtSec: number) {
       console.warn('[scrobbling] listenbrainz scrobble failed', e);
     }
   }
+  submitResonanceListen(np, startedAtSec);
 }
 
 function startTimer(np: NowPlaying) {
@@ -124,7 +175,13 @@ function onTrackStart(np: NowPlaying) {
   startTimer(np);
 }
 
+let managerStarted = false;
+
 export function initScrobbleManager() {
+  // AppShell's effect can run twice (StrictMode, a remount); two listeners
+  // would submit every listen twice.
+  if (managerStarted) return;
+  managerStarted = true;
   let prevVideoId: string | null = null;
   let prevStatus: string | null = null;
 

@@ -221,6 +221,11 @@ interface DesktopApi {
     get(): Promise<Record<string, unknown>>;
     set(patch: Record<string, unknown>): Promise<Record<string, unknown>>;
   };
+  /** Named secrets sealed by the OS keychain (desktop/src/secrets.ts). */
+  secrets?: {
+    get(name: string): Promise<string | null>;
+    set(name: string, value: string | null): Promise<void>;
+  };
   playback?: {
     get(): Promise<SavedPlayback | null>;
     set(state: SavedPlayback): Promise<SavedPlayback | null>;

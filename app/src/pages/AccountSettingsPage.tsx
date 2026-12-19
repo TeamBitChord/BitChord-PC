@@ -14,6 +14,7 @@ import { useYoutubePremium } from '@/playback/youtube/premium';
 import { useSignedIn } from '@/data/music/queries';
 import { useScrobblingSettings } from '@/scrobbling/settings';
 import { lastfmAwaitSession, lastfmGetAuthUrl, lastfmGetToken } from '@/scrobbling/lastfm';
+import { isResonanceConfigured, normalizeResonanceServer, resonanceCheckCredentials, resonanceNeedsHttps } from '@/scrobbling/resonance';
 import { Glyph, LinkRow } from './SettingsPage';
 import { CanvasToggle, DiscordIntegration, SpotifyIntegration, Toggle } from './IntegrationSettings';
 import { settingsUi } from './settingsStyles';
@@ -42,6 +43,12 @@ export default function AccountSettingsPage() {
   const [lfmBusy, setLfmBusy] = useState(false);
   const [lfmError, setLfmError] = useState<string | null>(null);
   const [lbTokenInput, setLbTokenInput] = useState(scrobbling.listenBrainzToken);
+  const [resServer, setResServer] = useState(scrobbling.resonanceServer);
+  const [resUsername, setResUsername] = useState(scrobbling.resonanceUsername);
+  const [resKey, setResKey] = useState('');
+  const [resBusy, setResBusy] = useState(false);
+  const [resError, setResError] = useState<string | null>(null);
+  const resonanceConfigured = isResonanceConfigured(scrobbling);
 
   const discordText =
     discord.state === 'ready' && discord.discord.connected
@@ -86,6 +93,50 @@ export default function AccountSettingsPage() {
   function saveListenBrainzToken() {
     scrobbling.setListenBrainzToken(lbTokenInput.trim());
     if (lbTokenInput.trim()) scrobbling.setListenBrainzEnabled(true);
+  }
+
+  async function connectResonance() {
+    setResError(null);
+    const server = normalizeResonanceServer(resServer);
+    const username = resUsername.trim();
+    const apiKey = (resKey.trim() || scrobbling.resonanceApiKey).trim();
+    if (!server || !username || !apiKey) {
+      setResError('Enter the server, username and API key.');
+      return;
+    }
+    if (resonanceNeedsHttps(server)) {
+      setResError('Use an https:// address. Plain http:// only works for a server on your local network.');
+      return;
+    }
+    setResBusy(true);
+    try {
+      const ok = await resonanceCheckCredentials({
+        resonanceServer: server,
+        resonanceUsername: username,
+        resonanceApiKey: apiKey,
+      });
+      if (!ok) {
+        setResError('That server, username or API key was rejected. Check each one and try again.');
+        return;
+      }
+      scrobbling.setResonanceServer(server);
+      scrobbling.setResonanceUsername(username);
+      scrobbling.setResonanceApiKey(apiKey);
+      scrobbling.setResonanceEnabled(true);
+      setResKey('');
+    } catch (error) {
+      setResError(error instanceof Error ? error.message : 'Could not reach Resonance.');
+    } finally {
+      setResBusy(false);
+    }
+  }
+
+  function disconnectResonance() {
+    scrobbling.resetResonance();
+    setResServer('');
+    setResUsername('');
+    setResKey('');
+    setResError(null);
   }
 
   return (
@@ -184,6 +235,64 @@ export default function AccountSettingsPage() {
             checked={scrobbling.listenBrainzPrimaryArtistOnly}
             onChange={scrobbling.setListenBrainzPrimaryArtistOnly}
           />
+        </section>
+
+        <section className={`${settingsUi.group} mt-3`}>
+          <div className={settingsUi.integration}>
+            <span className={settingsUi.rowIcon}><Music2 size={18} /></span>
+            <span className={settingsUi.integrationName}>Resonance</span>
+            <span className={settingsUi.value}>{resonanceConfigured ? `Connected as ${scrobbling.resonanceUsername}` : 'Not connected'}</span>
+          </div>
+          {!resonanceConfigured ? (
+            <div style={{ padding: '8px 16px 12px' }}>
+              <div className={settingsUi.rowDetail} style={{ marginBottom: 8 }}>
+                Your own or the hosted server, the account's username and an API key made on that server.
+              </div>
+              <input
+                className={settingsUi.input}
+                placeholder="Server (https://resonance.env.pm)"
+                value={resServer}
+                onChange={(e) => setResServer(e.currentTarget.value)}
+                style={{ marginBottom: 8 }}
+              />
+              <input
+                className={settingsUi.input}
+                placeholder="Username"
+                value={resUsername}
+                onChange={(e) => setResUsername(e.currentTarget.value)}
+                style={{ marginBottom: 8 }}
+              />
+              <input
+                className={settingsUi.input}
+                type="password"
+                autoComplete="off"
+                placeholder={scrobbling.resonanceApiKey ? 'API key saved in the keychain' : 'API key'}
+                value={resKey}
+                onChange={(e) => setResKey(e.currentTarget.value)}
+              />
+              {resError && <div style={{ marginTop: 8, color: 'var(--color-destructive, #f66)', fontSize: 12 }}>{resError}</div>}
+              <button className={settingsUi.inlineButton} onClick={() => void connectResonance()} disabled={resBusy} style={{ marginTop: 8 }}>
+                {resBusy ? 'Checking…' : 'Connect Resonance'}
+              </button>
+            </div>
+          ) : (
+            <>
+              <Toggle
+                label="Enable Resonance scrobbling"
+                detail="Submit now playing and listens to your Resonance server."
+                checked={scrobbling.resonanceEnabled}
+                onChange={scrobbling.setResonanceEnabled}
+              />
+              <Toggle
+                label="Use primary artist only (Resonance)"
+                checked={scrobbling.resonancePrimaryArtistOnly}
+                onChange={scrobbling.setResonancePrimaryArtistOnly}
+              />
+              <div style={{ padding: '8px 16px 12px' }}>
+                <button className={settingsUi.inlineButton} onClick={disconnectResonance}>Disconnect Resonance</button>
+              </div>
+            </>
+          )}
         </section>
 
         <section className={`${settingsUi.group} mt-3`}>

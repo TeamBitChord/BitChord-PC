@@ -6,6 +6,7 @@ import { useDiscordPresence } from '@/playback/discordPresence';
 import { startHistoryReporting } from '@/playback/historyReporting';
 import { startLivePresence } from '@/playback/livePresence';
 import { initScrobbleManager } from '@/scrobbling/manager';
+import { hydrateResonanceSecret } from '@/scrobbling/settings';
 import { Outlet, useNavigate } from 'react-router';
 import { PrefetchLink } from '@/components/PrefetchLink';
 import { config } from '@/config';
@@ -62,9 +63,17 @@ export function AppShell() {
   useEffect(() => startConfigSync(), []);
   // Desktop app: BitChord Connect, phones running BitChord on this network.
   useEffect(() => startConnect(), []);
-  // Scrobbling: observe playback and submit to Last.fm/ListenBrainz.
+  // Scrobbling: observe playback and submit to Last.fm/ListenBrainz/Resonance.
+  // The Resonance key comes from the OS keychain first, so the first track
+  // is not submitted without it.
   useEffect(() => {
-    initScrobbleManager();
+    let cancelled = false;
+    void hydrateResonanceSecret().finally(() => {
+      if (!cancelled) initScrobbleManager();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
   // Desktop app: persist & restore last played track + timestamp (local or YouTube account).
   useDesktopPlaybackSync(navigate);

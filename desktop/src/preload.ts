@@ -50,6 +50,10 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
     get: () => ipcRenderer.invoke('bitchord-config:get'),
     set: (patch: unknown) => ipcRenderer.invoke('bitchord-config:set', patch),
   },
+  secrets: {
+    get: (name: string) => ipcRenderer.invoke('bitchord-secrets:get', name),
+    set: (name: string, value: string | null) => ipcRenderer.invoke('bitchord-secrets:set', name, value),
+  },
   playback: {
     get: () => ipcRenderer.invoke('bitchord-playback:get'),
     set: (state: unknown) => ipcRenderer.invoke('bitchord-playback:set', state),
