@@ -500,6 +500,8 @@ function ensureAutomix(): Promise<AutomixGraph | null> {
           if (useKaraoke.getState().on) return null;
           const { queue, index, status } = usePlayer.getState();
           const entry = queue[index];
+          // Nor an episode, on either side (see next): the back deck loads from the top, so one would lose where it was left.
+          if (entry?.track.isPodcast) return null;
           return entry && status === 'playing' ? queued(entry) : null;
         },
         next: () => {
@@ -508,6 +510,7 @@ function ensureAutomix(): Promise<AutomixGraph | null> {
           const plan = planNext(true);
           if (plan?.kind !== 'index') return null;
           const entry = plan.queue[plan.index]!;
+          if (entry.track.isPodcast) return null;
           // Prefer Music Only: a blend plans against the song, never the video.
           if (musicOnlyActive() && !musicOnlyAnswered.has(entry.track.videoId)) {
             void convertMusicOnly(plan.index);
@@ -1823,6 +1826,9 @@ function maybeCrossfade() {
   if (!plan || plan.kind !== 'index') return;
 
   const entry = plan.queue[plan.index]!;
+  // An episode is never faded into or out of, as on the phone (CrossfadeController.episodeTransition):
+  // the next deck loads from the top, so an episode would start at 0:00 and save over where it was left.
+  if (entry.track.isPodcast || state.queue[state.index]?.track.isPodcast) return;
   // Prefer Music Only: downloaded tracks play directly from disk without remote swaps.
   if (
     musicOnlyActive() &&
