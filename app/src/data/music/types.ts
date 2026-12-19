@@ -79,6 +79,8 @@ export interface Track {
   removal?: { playlistId: string; setVideoId: string } | null;
   /** The row's "Remove from history" token, on the History page only. */
   historyToken?: string | null;
+  /** A podcast episode rather than music: it resumes where it was left (playback/podcast). */
+  isPodcast?: boolean;
 }
 
 export interface HeaderInfo {
