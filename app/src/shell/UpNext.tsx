@@ -1,4 +1,5 @@
 ﻿import { party, useParty } from '@/party/listenTogether';
+import { EpisodeMarkLabel, EpisodeProgressBar, episodeMarkText, useEpisodeMark } from '@/components/music/EpisodeMark';
 import { Infinity as InfinityIcon, MoreHorizontal, X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Menu, MenuHeader, MenuItem, MenuSeparator } from '@/components/Menu';
@@ -33,6 +34,7 @@ function Row({
   const [over, setOver] = useState(false);
   const close = useCallback(() => setAnchor(null), []);
   const { track } = entry;
+  const mark = useEpisodeMark(track.videoId, track.isPodcast);
 
   return (
     <li
@@ -58,6 +60,7 @@ function Row({
     >
       <div className="relative size-10">
         <Artwork src={track.thumbnail} displayWidth={40} radius="var(--radius-artwork-small)" />
+        <EpisodeProgressBar mark={mark} />
         {/* The Γ£ò over the artwork's top-left, on hover. */}
         <button
           className="absolute -top-1.5 -left-1.5 hidden size-[22px] place-items-center rounded-full bg-thick-material text-primary shadow-[0_1px_3px_#0004] [backdrop-filter:blur(10px)] group-hover/row:grid"
@@ -67,8 +70,11 @@ function Row({
           <X size={12} strokeWidth={3} />
         </button>
       </div>
-      <button className="flex min-w-0 flex-col text-start" onClick={() => jumpTo(at)} aria-label={`Play ${track.title}`}>
-        <span className="truncate type-body text-primary">{track.title}</span>
+      <button className="flex min-w-0 flex-col text-start" onClick={() => jumpTo(at)} aria-label={[`Play ${track.title}`, episodeMarkText(mark)].filter(Boolean).join(', ')}>
+        <span className="flex min-w-0 items-center">
+          <span className="truncate type-body text-primary">{track.title}</span>
+          <EpisodeMarkLabel mark={mark} />
+        </span>
         <span className="truncate type-body text-secondary">{track.artists.map((a) => a.name).join(', ')}</span>
       </button>
       <div className="relative grid items-center justify-items-end">
