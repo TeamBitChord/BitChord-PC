@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const playerMocks = {
-  nowPlaying: { videoId: 'abc' },
+  nowPlaying: { videoId: 'abc', durationSec: 180 },
   volume: 0.5,
   togglePlay: vi.fn(),
   toggleMute: vi.fn(),
@@ -14,6 +14,7 @@ const playerMocks = {
   }),
   next: vi.fn(),
   previous: vi.fn(),
+  seek: vi.fn(),
 };
 
 const uiMocks = {
@@ -39,6 +40,8 @@ vi.mock('@/state/player', () => ({
   usePlayer: {
     getState: () => playerMocks,
   },
+  getAudio: () => null,
+  getPlayhead: () => ({ sec: 20, paused: false }),
 }));
 
 vi.mock('@/state/ui', () => ({
@@ -47,6 +50,8 @@ vi.mock('@/state/ui', () => ({
   },
 }));
 
+import { useKeybinds } from '@/state/keybinds';
+import { DEFAULT_MINI_PLAYER_SNAPSHOT, useMiniPlayer } from '@/state/miniPlayer';
 import { useKeyboardShortcuts } from './useKeyboardShortcuts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -60,13 +65,19 @@ let host: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
-  playerMocks.nowPlaying = { videoId: 'abc' };
+  localStorage.clear();
+  useKeybinds.getState().resetAll();
+  useKeybinds.getState().setCapturing(null);
+  useMiniPlayer.setState({ snapshot: { ...DEFAULT_MINI_PLAYER_SNAPSHOT } });
+
+  playerMocks.nowPlaying = { videoId: 'abc', durationSec: 180 };
   playerMocks.volume = 0.5;
   playerMocks.togglePlay.mockClear();
   playerMocks.toggleMute.mockClear();
   playerMocks.setVolume.mockClear();
   playerMocks.next.mockClear();
   playerMocks.previous.mockClear();
+  playerMocks.seek.mockClear();
   uiMocks.fullScreen = false;
   uiMocks.sidePanel = null;
   uiMocks.fullScreenPanel = null;
@@ -110,28 +121,38 @@ describe('useKeyboardShortcuts', () => {
     expect(playerMocks.togglePlay).toHaveBeenCalledTimes(2);
   });
 
-  it('toggles fullscreen (F), mute (M), and lyrics panel / fullscreen lyrics (L)', () => {
+  it('toggles now playing (F), mute (M), lyrics (L), and queue (Q)', () => {
     press('f');
     expect(uiMocks.setFullScreen).toHaveBeenCalledWith(true);
 
     press('L');
     expect(uiMocks.setFullScreenPanel).toHaveBeenCalledWith('lyrics');
+    press('q');
+    expect(uiMocks.setFullScreenPanel).toHaveBeenCalledWith('queue');
     press('l');
-    expect(uiMocks.setFullScreenPanel).toHaveBeenCalledWith(null);
+    expect(uiMocks.setFullScreenPanel).toHaveBeenCalledWith('lyrics');
 
     uiMocks.fullScreen = false;
     press('l');
     expect(uiMocks.toggleSidePanel).toHaveBeenCalledWith('lyrics');
+    press('q');
+    expect(uiMocks.toggleSidePanel).toHaveBeenCalledWith('up-next');
 
     press('m');
     expect(playerMocks.toggleMute).toHaveBeenCalledTimes(1);
   });
 
-  it('adjusts volume with Up/Down arrows and skips with Ctrl+Left/Right', () => {
-    press('ArrowUp');
+  it('seeks ±5s with Left/Right arrows, adjusts volume with Ctrl+Up/Down, and skips with Ctrl+Left/Right', () => {
+    press('ArrowRight');
+    expect(playerMocks.seek).toHaveBeenLastCalledWith(25);
+
+    press('ArrowLeft');
+    expect(playerMocks.seek).toHaveBeenLastCalledWith(15);
+
+    press('ArrowUp', { ctrlKey: true });
     expect(playerMocks.setVolume).toHaveBeenLastCalledWith(0.55);
 
-    press('ArrowDown');
+    press('ArrowDown', { ctrlKey: true });
     expect(playerMocks.setVolume).toHaveBeenLastCalledWith(0.5);
 
     press('ArrowRight', { ctrlKey: true });
@@ -139,5 +160,29 @@ describe('useKeyboardShortcuts', () => {
 
     press('ArrowLeft', { ctrlKey: true });
     expect(playerMocks.previous).toHaveBeenCalledTimes(1);
+  });
+
+  it('respects custom rebindings, capture mode suppression, and miniplayer mode', () => {
+    useKeybinds.getState().setBinding('mute', 'shift+M');
+    press('m');
+    expect(playerMocks.toggleMute).not.toHaveBeenCalled();
+
+    press('M', { shiftKey: true });
+    expect(playerMocks.toggleMute).toHaveBeenCalledTimes(1);
+
+    useKeybinds.getState().setCapturing('mute');
+    press(' ');
+    expect(playerMocks.togglePlay).not.toHaveBeenCalled();
+    useKeybinds.getState().setCapturing(null);
+
+    useMiniPlayer.setState({
+      snapshot: { ...DEFAULT_MINI_PLAYER_SNAPSHOT, mode: 'strip', pinned: true },
+    });
+    press('q');
+    expect(uiMocks.toggleSidePanel).not.toHaveBeenCalled();
+    press('f');
+    expect(uiMocks.setFullScreen).not.toHaveBeenCalled();
+    press(' ');
+    expect(playerMocks.togglePlay).toHaveBeenCalledTimes(1);
   });
 });

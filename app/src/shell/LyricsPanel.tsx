@@ -1,7 +1,7 @@
 // Registers <am-lyrics>.
 import '@uimaxbai/am-lyrics/am-lyrics.js';
 import { Check, ChevronDown, Languages, Minus, Settings2, Speech } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { PillLoader } from '@/components/PillLoader';
 import { useCanvas } from '@/data/spotify/canvas';
 import { desktop } from '@/desktop';
@@ -19,8 +19,6 @@ import {
 import { sourceById, type LyricsSourceId } from '@/lyrics/sources';
 import { useLyrics, useLyricsUi } from '@/lyrics/useLyrics';
 import { useIsDarkTheme } from '@/lib/usePageTint';
-import { isWordSynced } from '@/lyrics/model';
-import { parseTtml } from '@/lyrics/parse';
 import { setKaraokeSingable, useKaraoke } from '@/playback/karaoke/store';
 import { getAudio, getAudioOutputDelaySec, getPlayhead, isRemote, usePlayer } from '@/state/player';
 import { KaraokeControl, KaraokeNote } from './KaraokeControl';
@@ -215,11 +213,12 @@ function LyricsView({
   const liveVideoId = usePlayer((s) => s.nowPlaying?.videoId);
   const videoId = trackId ?? liveVideoId;
   const offsetMs = useLyricsSettings((s) => s.offsetMs);
+  const romanization = useLyricsSettings((s) => s.showRomanization);
+  const translation = useLyricsSettings((s) => s.showTranslation);
+  const { setShowRomanization, setShowTranslation } = useLyricsSettings.getState();
   const offsetRef = useRef(offsetMs);
   const offsetEpochRef = useRef(0);
   const [elReady, setElReady] = useState(false);
-  const [romanization, setRomanization] = useState(false);
-  const [translation, setTranslation] = useState(false);
   const isDarkTheme = useIsDarkTheme();
   // Keep light dark-text styling on the light frosted glass panel (`!isDarkTheme`) unless Canvas/fullscreen provides dark backing.
   const isLightPanel = !full && !hasCanvas && !darkSurface && !isDarkTheme;
@@ -456,19 +455,23 @@ function LyricsView({
     };
   }, [elReady, deck, videoId, ttml, mixing, paused, status]);
 
-  // The library toggles these on itself; read the property back after the call
-  // so the buttons stay in step with what the lyrics are actually showing.
-  const toggleRomanization = () => {
+  // Keep am-lyrics romanization & translation synchronized with persisted settings.
+  useEffect(() => {
     const el = element.current;
-    if (!el) return;
-    void el.toggleRomanization();
-    setRomanization(el.showRomanization);
+    if (!elReady || !el) return;
+    if (el.showRomanization !== romanization) {
+      void Promise.resolve(el.toggleRomanization()).catch(() => undefined);
+    }
+    if (el.showTranslation !== translation) {
+      void Promise.resolve(el.toggleTranslation()).catch(() => undefined);
+    }
+  }, [elReady, ttml, romanization, translation]);
+
+  const toggleRomanization = () => {
+    setShowRomanization(!romanization);
   };
   const toggleTranslation = () => {
-    const el = element.current;
-    if (!el) return;
-    void el.toggleTranslation();
-    setTranslation(el.showTranslation);
+    setShowTranslation(!translation);
   };
 
   // am-lyrics renders and scrolls itself; it only needs the space. Full screen fades it out at the top and bottom.
@@ -756,12 +759,7 @@ export function LyricsPanel({
       (lyrics.isFetching && !displayResult) ||
       (Boolean(displayResult) && !fontReady));
   const full = variant === 'full';
-  // Karaoke is offered, and cuts, only where the playing song's lyrics are timed word by
-  // word: not the previous song's, held on screen while this one loads.
-  const singable = useMemo(
-    () => !holdingPrevious && !!lyrics.data && parseTtml(lyrics.data.ttml).some(isWordSynced),
-    [holdingPrevious, lyrics.data],
-  );
+  const singable = hasTrack && !holdingPrevious;
   useEffect(() => setKaraokeSingable(singable ? videoId : null), [singable, videoId]);
   const isDarkTheme = useIsDarkTheme();
   const isLightPanel = !full && !canvas && !darkSurface && !isDarkTheme;

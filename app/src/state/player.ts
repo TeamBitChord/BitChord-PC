@@ -477,6 +477,8 @@ function applyVolumes() {
 
 let graph: AutomixGraph | null = null;
 let graphPromise: Promise<AutomixGraph | null> | null = null;
+let analyser: AnalyserNode | null = null;
+let analyserPromise: Promise<AnalyserNode | null> | null = null;
 /** The track AutoMix loaded on the back deck, for the handoff. */
 let mixLoaded: { videoId: string; track: LoadedTrack } | null = null;
 /**
@@ -638,6 +640,45 @@ export async function karaokeRoute() {
   if (!g || !decks) return null;
   void g.ctx.resume();
   return { ctx: g.ctx, deck: g.decks[active]!, audio: decks[active]!.audio };
+}
+
+/** Passive, read-only frequency analyser tapped off the Web Audio master gain for UI equalizers. */
+export async function ensureAudioAnalyser(): Promise<AnalyserNode | null> {
+  if (isRemote() || usePlayer.getState().exclusiveState?.active || typeof AudioContext === 'undefined') {
+    return null;
+  }
+  if (analyser) return analyser;
+  analyserPromise ??= ensureAutomix().then((g) => {
+    if (!g) return null;
+    if (!analyser) {
+      const node = g.ctx.createAnalyser();
+      node.fftSize = 64;
+      node.smoothingTimeConstant = 0.72;
+      g.master.connect(node);
+      analyser = node;
+    }
+    return analyser;
+  });
+  const node = await analyserPromise;
+  if (!node) analyserPromise = null;
+  return node;
+}
+
+/**
+ * Samples live equalizer frequency bins into `out`, returning normalized energy in `[0, 1]`,
+ * or `-1` when live frequency analysis is unavailable or muted/silent.
+ */
+export function sampleAudioSpectrum(out: Uint8Array<ArrayBuffer>): number {
+  const { volume, muted, exclusiveState } = usePlayer.getState();
+  if (!analyser || isRemote() || exclusiveState?.active || muted) return -1;
+  analyser.getByteFrequencyData(out);
+  const count = Math.min(out.length, 24);
+  if (count <= 0) return -1;
+  let sum = 0;
+  for (let i = 0; i < count; i++) sum += out[i]!;
+  if (sum <= 0) return -1;
+  const volScale = Math.max(0.15, volume);
+  return Math.min(1, sum / (count * 255 * volScale));
 }
 
 // Karaoke's session (playback/karaoke) loads the first time it is turned on.

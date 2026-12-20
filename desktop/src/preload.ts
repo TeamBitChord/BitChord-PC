@@ -170,6 +170,48 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
     maximize: () => ipcRenderer.send('window:maximize'),
     close: () => ipcRenderer.send('window:close'),
   },
+  miniPlayer: {
+    snapshot: () => ipcRenderer.invoke('bitchord-mini:snapshot'),
+    setSettings: (patch: unknown) => ipcRenderer.invoke('bitchord-mini:set-settings', patch),
+    toggle: (preferVideo?: boolean) => ipcRenderer.invoke('bitchord-mini:toggle', preferVideo),
+    enter: (preferVideo?: boolean) => ipcRenderer.invoke('bitchord-mini:enter', preferVideo),
+    exit: () => ipcRenderer.invoke('bitchord-mini:exit'),
+    setPinned: (pinned: boolean) => ipcRenderer.invoke('bitchord-mini:set-pinned', pinned),
+    setGhostMode: (enabled: boolean) => ipcRenderer.invoke('bitchord-mini:set-ghost', enabled),
+    setCard: (expanded: boolean) => ipcRenderer.invoke('bitchord-mini:set-card', expanded),
+    setAspectRatio: (ratio: number) => ipcRenderer.send('bitchord-mini:set-aspect-ratio', ratio),
+    setIgnoreMouseEvents: (ignore: boolean) => ipcRenderer.send('bitchord-mini:ignore-mouse', ignore),
+    startDrag: () => ipcRenderer.send('bitchord-mini:drag-start'),
+    moveDrag: () => ipcRenderer.send('bitchord-mini:drag-move'),
+    endDrag: () => ipcRenderer.send('bitchord-mini:drag-end'),
+    startResize: (edge: 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw') =>
+      ipcRenderer.send('bitchord-mini:resize-start', edge),
+    moveResize: () => ipcRenderer.send('bitchord-mini:resize-move'),
+    endResize: () => ipcRenderer.send('bitchord-mini:resize-end'),
+    relaunch: () => ipcRenderer.invoke('bitchord-mini:relaunch'),
+    onStateChange: (callback: (snapshot: unknown) => void) => {
+      const handler = (_event: unknown, value: unknown) => callback(value);
+      ipcRenderer.on('bitchord-mini:state', handler);
+      return () => ipcRenderer.removeListener('bitchord-mini:state', handler);
+    },
+  },
+  globalShortcuts: {
+    snapshot: () => ipcRenderer.invoke('bitchord-global-shortcuts:snapshot'),
+    setEnabled: (enabled: boolean) => ipcRenderer.invoke('bitchord-global-shortcuts:set-enabled', enabled),
+    setBinding: (cmd: string, combo: string) =>
+      ipcRenderer.invoke('bitchord-global-shortcuts:set-binding', cmd, combo),
+    resetAll: () => ipcRenderer.invoke('bitchord-global-shortcuts:reset'),
+    onAction: (callback: (cmd: string) => void) => {
+      const handler = (_event: unknown, cmd: string) => callback(cmd);
+      ipcRenderer.on('bitchord-global-shortcut:action', handler);
+      return () => ipcRenderer.removeListener('bitchord-global-shortcut:action', handler);
+    },
+    onStateChange: (callback: (snapshot: unknown) => void) => {
+      const handler = (_event: unknown, snapshot: unknown) => callback(snapshot);
+      ipcRenderer.on('bitchord-global-shortcuts:state', handler);
+      return () => ipcRenderer.removeListener('bitchord-global-shortcuts:state', handler);
+    },
+  },
   window: {
     state: () => ipcRenderer.invoke('bitchord-window:state'),
     setFullScreen: (on: boolean) => ipcRenderer.invoke('bitchord-window:set-fullscreen', on),

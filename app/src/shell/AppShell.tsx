@@ -10,11 +10,13 @@ import { PrefetchLink } from '@/components/PrefetchLink';
 import { config } from '@/config';
 import { useExtension } from '@/extension/useExtension';
 import { isMobileBrowser } from '@/lib/platform';
+import { initMiniPlayer, useMiniPlayer } from '@/state/miniPlayer';
 import { useUi } from '@/state/ui';
 import { startConfigSync } from '@/desktopConfigSync';
 import { useDesktopPlaybackSync } from '@/desktopPlaybackSync';
 import { useKeyboardShortcuts } from './useKeyboardShortcuts';
 import { Banner, bannerButtonClass } from './Banner';
+import { MiniPlayer } from './MiniPlayer';
 import { MobileTopBar } from './MobileTopBar';
 import { PlayerBar } from './PlayerBar';
 import { SidePanel } from './SidePanel';
@@ -63,6 +65,18 @@ export function AppShell() {
   useEffect(() => startConnect(), []);
   // Desktop app: persist & restore last played track + timestamp (local or YouTube account).
   useDesktopPlaybackSync(navigate);
+  // Desktop app: sync miniplayer mode and settings with the main process.
+  useEffect(() => initMiniPlayer(), []);
+  const miniMode = useMiniPlayer((s) => s.snapshot.mode);
+  const miniTransparent = useMiniPlayer(
+    (s) => s.snapshot.transparentCapable && (s.snapshot.mode === 'pill' || s.snapshot.mode === 'strip'),
+  );
+  useEffect(() => {
+    document.documentElement.dataset.miniTransparent = miniTransparent ? 'true' : '';
+    return () => {
+      document.documentElement.dataset.miniTransparent = '';
+    };
+  }, [miniTransparent]);
   const extension = useExtension();
   const bannerDismissed = useUi((s) => s.installBannerDismissed);
   const dismissBanner = useUi((s) => s.dismissInstallBanner);
@@ -128,6 +142,15 @@ export function AppShell() {
         }
         onDismiss={dismissBanner}
       />
+    );
+  }
+
+  if (miniMode !== 'full') {
+    return (
+      <>
+        <MiniPlayer />
+        <Toaster />
+      </>
     );
   }
 
