@@ -94,7 +94,7 @@ We welcome contributions to BitChord! Please review the [Contributing Guide](htt
 
 The animated lyrics view is built on the renderer from
 [Beautiful Lyrics](https://github.com/sobrycen/beautiful-lyrics), made by
-[SoCalifornian](https://github.com/surfbryce) and used here with permission.
+[SoCalifornian](https://github.com/surfbryce).
 Thank you for building it and sharing it.
 
 </div>

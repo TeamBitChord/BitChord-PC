@@ -1,5 +1,5 @@
 // Ported from Beautiful Lyrics (https://github.com/sobrycen/beautiful-lyrics),
-// used with the project owner's permission. Original author: SoCalifornian.
+// Original author: SoCalifornian.
 // The Spicetify player bindings are replaced by renderer/clock.ts.
 // @ts-nocheck
 import { Maid, Giveable } from '../modules/Maid'

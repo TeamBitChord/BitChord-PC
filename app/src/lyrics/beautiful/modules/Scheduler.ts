@@ -1,5 +1,5 @@
 // Vendored from Beautiful Lyrics (https://github.com/sobrycen/beautiful-lyrics),
-// used with the project owner's permission. Original author: SoCalifornian.
+// Original author: SoCalifornian.
 // @ts-nocheck
 // The following image is a visual representation of the stages in a single frame
 // https://miro.medium.com/v2/resize:fit:1400/format:webp/1*ad-k5hYKQnRQJF8tv8BIqg.png

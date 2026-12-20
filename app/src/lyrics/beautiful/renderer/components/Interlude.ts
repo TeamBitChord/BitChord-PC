@@ -1,5 +1,5 @@
 // Vendored from Beautiful Lyrics (https://github.com/sobrycen/beautiful-lyrics),
-// used with the project owner's permission. Original author: SoCalifornian.
+// Original author: SoCalifornian.
 // @ts-nocheck
 // NPM
 import { CurveInterpolator } from "curve-interpolator"
