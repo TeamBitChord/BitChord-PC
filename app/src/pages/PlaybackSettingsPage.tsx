@@ -1,5 +1,5 @@
-import { AudioLines, AudioWaveform, Gauge, ListMusic, MonitorSmartphone, RefreshCw, Speaker } from 'lucide-react';
-import { useEffect, useMemo } from 'react';
+import { AudioLines, AudioWaveform, ChevronRight, Gauge, ListMusic, MonitorSmartphone, RefreshCw, Speaker } from 'lucide-react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { PageHeader } from '@/components/PageHeader';
 import { Select } from '@/components/Select';
 import { config } from '@/config';
@@ -18,9 +18,12 @@ import { useParty } from '@/party/listenTogether';
 import { AUTOMIX_BARS } from '@/playback/automix/choices';
 import { useTurnOnAutomix } from '@/shell/AutomixWarning';
 import { BitPerfectMark } from '@/shell/QualityBadge';
+import { useEqualizer } from '@/state/equalizer';
 import { CROSSFADE_CHOICES, usePlayer } from '@/state/player';
 import { Toggle } from './IntegrationSettings';
 import { settingsUi } from './settingsStyles';
+
+const EqualizerPanel = lazy(() => import('@/shell/EqualizerPanel').then((m) => ({ default: m.EqualizerPanel })));
 
 const AUTO_EXTERNAL_VALUE = '__auto__';
 
@@ -40,6 +43,9 @@ export default function PlaybackSettingsPage() {
   const syncSong = usePlayer((s) => s.syncSong);
   const { setAutoplay, setCrossfade, setAutomixBars, setShowNerdStats, setSyncSong } = usePlayer.getState();
   const automixWarning = useTurnOnAutomix();
+  const eqEnabled = useEqualizer((s) => s.enabled);
+  const eqPreset = useEqualizer((s) => s.presetLabel);
+  const [equalizer, setEqualizer] = useState(false);
 
   const settings = useDesktopSettings();
   const set = useSetDesktopSettings();
@@ -185,6 +191,13 @@ export default function PlaybackSettingsPage() {
             checked={showNerdStats}
             onChange={setShowNerdStats}
           />
+          <button className={`${settingsUi.integrationPlain} ${settingsUi.linkRow}`} onClick={() => setEqualizer(true)}>
+            <span className={settingsUi.integrationName}>Equalizer</span>
+            <span className={settingsUi.value}>
+              {eqEnabled ? eqPreset : 'Off'}
+              <ChevronRight size={16} />
+            </span>
+          </button>
           <Toggle
             label="Sync Song"
             detail="Sync your song across Desktop and Mobile Application logged in with same Account"
@@ -269,6 +282,11 @@ export default function PlaybackSettingsPage() {
           </div>
         )}
       </div>
+      {equalizer && (
+        <Suspense fallback={null}>
+          <EqualizerPanel onClose={() => setEqualizer(false)} />
+        </Suspense>
+      )}
     </div>
   );
 }
