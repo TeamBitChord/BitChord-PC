@@ -8,6 +8,7 @@ import { queryClient } from '@/lib/queryClient';
 import { getAudio, isRestoredPlayback, onTrackEnded, usePlayer } from '@/state/player';
 import { getActiveExclusivePlayheadSec } from '@/playback/exclusiveTransport';
 import { getSignedInnertube } from './youtube/innertube';
+import { recordPlay, updatePlayDuration } from './replayDb';
 import { trackLog } from './trackLog';
 
 /** Where the song in front is: Bit-Perfect's hardware clock while it plays, else the element. */
@@ -196,6 +197,112 @@ async function flush(target: Session, seconds: number, final = false): Promise<v
   }
 }
 
+// ---- Local Replay stats (IndexedDB), always active regardless of YouTube sign-in ----
+
+const REPLAY_MIN_SEC = 10;
+const REPLAY_UPDATE_INTERVAL_SEC = 15;
+
+interface LocalSession {
+  videoId: string;
+  title: string;
+  artist: string;
+  artworkUrl: string | null;
+  durationSec: number;
+  playedAt: number;
+  listenedSec: number;
+  lastTickMs: number | null;
+  lastSavedSec: number;
+  recordId: number | null;
+  recording: boolean;
+}
+
+let localSession: LocalSession | null = null;
+
+function flushLocal(target: LocalSession, force = false): void {
+  const rounded = Math.round(target.listenedSec);
+  if (target.recordId !== null) {
+    if (force || rounded - target.lastSavedSec >= REPLAY_UPDATE_INTERVAL_SEC) {
+      target.lastSavedSec = rounded;
+      void updatePlayDuration(target.recordId, rounded).catch(() => undefined);
+    }
+    return;
+  }
+  if (target.recording || rounded < REPLAY_MIN_SEC) return;
+  target.recording = true;
+  target.lastSavedSec = rounded;
+  void recordPlay(
+    {
+      videoId: target.videoId,
+      title: target.title,
+      artist: target.artist,
+      artworkUrl: target.artworkUrl,
+      durationSec: target.durationSec,
+      listenedSec: rounded,
+    },
+    target.playedAt,
+  )
+    .then((id) => {
+      target.recordId = id;
+      const latest = Math.round(target.listenedSec);
+      if (latest > target.lastSavedSec) {
+        target.lastSavedSec = latest;
+        void updatePlayDuration(id, latest).catch(() => undefined);
+      }
+    })
+    .catch(() => undefined)
+    .finally(() => {
+      target.recording = false;
+    });
+}
+
+function closeLocal(): void {
+  const closing = localSession;
+  localSession = null;
+  if (!closing) return;
+  if (closing.lastTickMs !== null) {
+    closing.listenedSec += Math.min(30, Math.max(0, (Date.now() - closing.lastTickMs) / 1000));
+    closing.lastTickMs = null;
+  }
+  flushLocal(closing, true);
+}
+
+function sampleLocal(): void {
+  const { nowPlaying, status } = usePlayer.getState();
+  const now = Date.now();
+  if (localSession && localSession.videoId !== (nowPlaying?.videoId ?? null)) {
+    closeLocal();
+  }
+  if (!nowPlaying) return;
+
+  if (!localSession) {
+    localSession = {
+      videoId: nowPlaying.videoId,
+      title: nowPlaying.title,
+      artist: nowPlaying.artist,
+      artworkUrl: nowPlaying.artworkUrl,
+      durationSec: nowPlaying.durationSec,
+      playedAt: now,
+      listenedSec: 0,
+      lastTickMs: status === 'playing' ? now : null,
+      lastSavedSec: 0,
+      recordId: null,
+      recording: false,
+    };
+    return;
+  }
+
+  localSession.title = nowPlaying.title;
+  localSession.artist = nowPlaying.artist;
+  localSession.artworkUrl = nowPlaying.artworkUrl;
+  if (nowPlaying.durationSec > 0) localSession.durationSec = nowPlaying.durationSec;
+
+  if (localSession.lastTickMs !== null) {
+    localSession.listenedSec += Math.min(30, Math.max(0, (now - localSession.lastTickMs) / 1000));
+  }
+  localSession.lastTickMs = status === 'playing' ? now : null;
+  flushLocal(localSession, status !== 'playing');
+}
+
 /** Ends the current play, reporting how far it got. */
 function close(): void {
   const closing = session;
@@ -204,6 +311,7 @@ function close(): void {
 }
 
 function sample(): void {
+  sampleLocal();
   const { nowPlaying, status } = usePlayer.getState();
   const videoId = nowPlaying?.videoId ?? null;
   if (session && session.videoId !== videoId) close();
@@ -266,10 +374,14 @@ export function startHistoryReporting(): () => void {
     const sec = readSec();
     if (session && sec !== undefined) session.heard = Math.max(session.heard, sec);
     close();
+    closeLocal();
   });
   const timer = setInterval(sample, SAMPLE_MS);
   const onHide = () => {
-    if (document.visibilityState === 'hidden' && session) void flush(session, session.heard);
+    if (document.visibilityState === 'hidden') {
+      if (session) void flush(session, session.heard);
+      if (localSession) flushLocal(localSession, true);
+    }
   };
   const onUnload = () => {
     const sec = readSec();
@@ -286,5 +398,6 @@ export function startHistoryReporting(): () => void {
     document.removeEventListener('visibilitychange', onHide);
     window.removeEventListener('beforeunload', onUnload);
     close();
+    closeLocal();
   };
 }

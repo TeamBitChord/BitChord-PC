@@ -1,4 +1,4 @@
-import { ArrowUpRight, CircleArrowDown, ListMusic, Settings } from 'lucide-react';
+import { ArrowUpRight, BarChart3, CircleArrowDown, ListMusic, Settings } from 'lucide-react';
 import type { CSSProperties, MouseEvent } from 'react';
 import { MdOutlineExtension } from 'react-icons/md';
 import { useLocation, useNavigate } from 'react-router';
@@ -44,10 +44,19 @@ interface NavItem {
   Icon: (props: NavIconProps) => React.ReactNode;
 }
 
+function ReplayIcon({ className }: NavIconProps) {
+  return (
+    <span className={className}>
+      <BarChart3 size={18} strokeWidth={2} />
+    </span>
+  );
+}
+
 const PRIMARY: NavItem[] = [
   { to: '/search', label: 'Search', Icon: SearchIcon },
   { to: '/home', label: 'Home', Icon: HomeIcon },
   { to: '/new', label: 'New', Icon: NewIcon },
+  { to: '/replay', label: 'Replay', Icon: ReplayIcon },
 ];
 
 const LIBRARY_ICONS: Record<Exclude<LibrarySection, 'playlists'>, NavItem['Icon']> = {
