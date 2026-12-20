@@ -36,16 +36,27 @@ interface LyricsSettings {
   preferSyllables: boolean;
   /** Positive values delay synced lyrics; negative values bring them forward. */
   offsetMs: number;
+  /** Replace the whole lyrics block with the Apple Music-style view (shell/BeautifulLyrics.tsx) instead of am-lyrics. */
+  beautifulLyrics: boolean;
+  /** Show the source's translated row under each line in the Beautiful Lyrics view. */
+  showTranslations: boolean;
   setEnabled: (id: LyricsSourceId, on: boolean) => void;
   move: (id: LyricsSourceId, by: -1 | 1) => void;
   setPreferSyllables: (on: boolean) => void;
   setOffsetMs: (ms: number) => void;
-  hydrate: (saved: Partial<Pick<LyricsSettings, 'order' | 'disabled' | 'preferSyllables' | 'offsetMs'>>) => void;
+  setBeautifulLyrics: (on: boolean) => void;
+  setShowTranslations: (on: boolean) => void;
+  hydrate: (
+    saved: Partial<Pick<LyricsSettings, 'order' | 'disabled' | 'preferSyllables' | 'offsetMs' | 'beautifulLyrics' | 'showTranslations'>>,
+  ) => void;
   reset: () => void;
 }
 
 const KEY = 'bitchord:lyrics';
-type Saved = Pick<LyricsSettings, 'order' | 'disabled' | 'preferSyllables' | 'offsetMs'>;
+type Saved = Pick<
+  LyricsSettings,
+  'order' | 'disabled' | 'preferSyllables' | 'offsetMs' | 'beautifulLyrics' | 'showTranslations'
+>;
 const OFFERED = new Set<string>(LYRICS_SOURCES.map((s) => s.id));
 
 const DEFAULTS: Saved = {
@@ -53,6 +64,8 @@ const DEFAULTS: Saved = {
   disabled: [],
   preferSyllables: false,
   offsetMs: 0,
+  beautifulLyrics: false,
+  showTranslations: true,
 };
 
 function sanitize(saved: Partial<Saved>): Saved {
@@ -61,6 +74,8 @@ function sanitize(saved: Partial<Saved>): Saved {
     disabled: (saved.disabled ?? DEFAULTS.disabled).filter((id): id is LyricsSourceId => OFFERED.has(id)),
     preferSyllables: typeof saved.preferSyllables === 'boolean' ? saved.preferSyllables : DEFAULTS.preferSyllables,
     offsetMs: typeof saved.offsetMs === 'number' ? normalizeLyricsOffsetMs(saved.offsetMs) : DEFAULTS.offsetMs,
+    beautifulLyrics: typeof saved.beautifulLyrics === 'boolean' ? saved.beautifulLyrics : DEFAULTS.beautifulLyrics,
+    showTranslations: typeof saved.showTranslations === 'boolean' ? saved.showTranslations : DEFAULTS.showTranslations,
   };
 }
 
@@ -75,8 +90,8 @@ function load(): Saved {
 export const useLyricsSettings = create<LyricsSettings>()((set, get) => {
   const save = (change: Partial<Saved>) => {
     set(change);
-    const { order, disabled, preferSyllables, offsetMs } = get();
-    localStorage.setItem(KEY, JSON.stringify({ order, disabled, preferSyllables, offsetMs }));
+    const { order, disabled, preferSyllables, offsetMs, beautifulLyrics, showTranslations } = get();
+    localStorage.setItem(KEY, JSON.stringify({ order, disabled, preferSyllables, offsetMs, beautifulLyrics, showTranslations }));
   };
   return {
     ...load(),
@@ -94,9 +109,21 @@ export const useLyricsSettings = create<LyricsSettings>()((set, get) => {
       const normalized = normalizeLyricsOffsetMs(value);
       if (normalized !== get().offsetMs) save({ offsetMs: normalized });
     },
+    setBeautifulLyrics: (beautifulLyrics) => save({ beautifulLyrics }),
+    setShowTranslations: (showTranslations) => save({ showTranslations }),
     hydrate: (saved) => {
       const current = get();
-      save(sanitize({ order: current.order, disabled: current.disabled, preferSyllables: current.preferSyllables, offsetMs: current.offsetMs, ...saved }));
+      save(
+        sanitize({
+          order: current.order,
+          disabled: current.disabled,
+          preferSyllables: current.preferSyllables,
+          offsetMs: current.offsetMs,
+          beautifulLyrics: current.beautifulLyrics,
+          showTranslations: current.showTranslations,
+          ...saved,
+        }),
+      );
     },
     reset: () => save({ order: DEFAULTS.order, disabled: DEFAULTS.disabled, preferSyllables: DEFAULTS.preferSyllables }),
   };

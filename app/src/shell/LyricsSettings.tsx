@@ -21,7 +21,7 @@ const moveButton =
  * put them in order, and prefer syllable timing.
  */
 export function LyricsSettings({ onClose }: { onClose: () => void }) {
-  const { order, disabled, setEnabled, move, reset } = useLyricsSettings();
+  const { order, disabled, setEnabled, move, reset, beautifulLyrics, setBeautifulLyrics, showTranslations, setShowTranslations } = useLyricsSettings();
   const [granted, setGranted] = useState<string[] | null>(null);
   const [closing, setClosing] = useState(false);
   const closingRef = useRef(false);
@@ -133,7 +133,29 @@ export function LyricsSettings({ onClose }: { onClose: () => void }) {
         </header>
 
         <div className="overflow-y-auto px-5 pt-4 pb-5">
-          <h3 className={`${section} mt-0`}>Providers</h3>
+          <h3 className={`${section} mt-0`}>Look</h3>
+          <div className={`${group} [&>*+*]:border-t-[0.5px] [&>*+*]:border-t-divider`}>
+            <label className={row}>
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="type-body-emphasized">Enable Beautiful Lyrics</span>
+                <span className="type-callout text-secondary">
+                  An Apple Music-style animated lyrics block instead of the standard view.
+                </span>
+              </span>
+              <LiquidSwitch checked={beautifulLyrics} onChange={setBeautifulLyrics} />
+            </label>
+            {beautifulLyrics && (
+              <label className={row}>
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="type-body-emphasized">Show translations</span>
+                  <span className="type-callout text-secondary">The source’s translated row, when it has one.</span>
+                </span>
+                <LiquidSwitch checked={showTranslations} onChange={setShowTranslations} />
+              </label>
+            )}
+          </div>
+
+          <h3 className={section}>Providers</h3>
           <p className={note}>Asked all at once; the first in this order with word-timed lyrics wins.</p>
           <ol className={group}>
             {order.map((id, index) => {
