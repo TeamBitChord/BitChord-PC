@@ -30,6 +30,7 @@ import { toast } from '@/state/toast';
 import { equalPowerCrossfade } from '@/playback/equalPowerFade';
 import { hasLocalDownload } from '@/playback/downloadedStore';
 import { useKaraoke } from '@/playback/karaoke/store';
+import { initEqFilters, useEqualizer } from '@/state/equalizer';
 import { trackLog } from '@/playback/trackLog';
 import type { LoadedTrack, SourceMergeResult, StreamStats, TrackMeta, YouTubeEngine } from '@/playback/youtube/engine';
 import type { AutomixGraph, AutoDJSnapshot } from '@/playback/automix';
@@ -406,6 +407,10 @@ function getDecks(): Promise<Deck[]> {
     });
     applyVolumes();
     bindExclusiveEvents();
+    // Enabling the Equalizer mid-session wires the Web Audio graph straight away, with no Automix needed.
+    useEqualizer.subscribe((state, prev) => {
+      if (state.enabled && !prev.enabled) void ensureAutomix().then((g) => g && void g.ctx.resume());
+    });
     // For browser-driven tests: the elements aren't in the DOM.
     if (import.meta.env.DEV) Object.defineProperty(window, '__bcAudio', { get: getAudio, configurable: true });
     return decks;
@@ -567,6 +572,8 @@ function ensureAutomix(): Promise<AutomixGraph | null> {
     );
     graph = built;
     applyVolumes();
+    // Wire the 7-band equalizer into the master output chain.
+    initEqFilters(built.ctx, built.master);
     if (import.meta.env.DEV) Object.assign(window, { __bcAutomix: built, __bcAnalyzer: analyzer });
     return built;
   });
@@ -672,6 +679,7 @@ function syncAutomix() {
   // member would start the next track at a moment of their own.
   if (!automix || inParty() || decks?.[active]?.engine.isExclusiveActive()) {
     graph?.dj.stop();
+    if (useEqualizer.getState().enabled) void ensureAutomix().then((g) => g && void g.ctx.resume());
     return;
   }
   // A live AudioContext opened while nothing plays (a startup restore) would open the output device early,
