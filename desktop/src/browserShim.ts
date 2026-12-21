@@ -37,6 +37,9 @@ function host(): TabsHost {
 
 export const EXTENSION_ORIGIN = 'bitchord-extension://app';
 
+/** The only origin `scripting.executeScript` runs in: the committed origin of the window's main frame. */
+const SCRIPTABLE_ORIGIN = 'https://discord.com';
+
 function appSession(): Session {
   return electronSession.defaultSession;
 }
@@ -190,6 +193,9 @@ const shim = {
     }) {
       const contents = webContents.fromId(target.tabId);
       if (!contents || contents.isDestroyed()) throw new Error(`No window ${target.tabId}`);
+      // The one script the lib code runs is Discord's token read
+      // (extension/lib/discord.ts), so a page at any other origin gets nothing.
+      if (contents.mainFrame.origin !== SCRIPTABLE_ORIGIN) throw new Error(`Window ${target.tabId} is not on ${SCRIPTABLE_ORIGIN}`);
       const source = `(${func.toString()})(...${JSON.stringify(args)})`;
       return [{ frameId: 0, result: await contents.executeJavaScript(source, true) }];
     },
