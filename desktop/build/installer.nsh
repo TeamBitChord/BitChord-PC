@@ -13,6 +13,14 @@
 
 !define OLD_DESKTOP_UPGRADE_CODE "{8F3C1D24-6A2B-4F5E-9C17-2B8D54E0A913}"
 
+!macro customUnInstall
+  ${ifNot} ${isUpdated}
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "BitChord"
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "BitChord"
+    ClearErrors
+  ${endIf}
+!macroend
+
 !macro removeOldDesktopApp
   Push $0
   Push $1

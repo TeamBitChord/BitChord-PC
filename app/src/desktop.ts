@@ -12,6 +12,8 @@ import { queryClient } from '@/lib/queryClient';
 export interface DesktopSettings {
   /** Closing the window keeps BitChord running in the system tray (the menu bar on macOS). */
   closeToTray: boolean;
+  /** Only installed Windows builds can register their own executable. */
+  launchAtLogin?: boolean;
   /** Experimental Windows WASAPI Exclusive direct pass-through for external DACs / speakers. */
   bitPerfectAudio?: boolean;
   /** Specific WASAPI endpoint id, or null for automatic external output selection. */
@@ -363,8 +365,8 @@ function withHiddenFeatures(settings: DesktopSettings | null): DesktopSettings |
 
 const fetchDesktopSettings = async () => withHiddenFeatures(await desktop!.settings.get());
 
-export function useDesktopSettings() {
-  return useQuery({ queryKey: settingsKey, queryFn: fetchDesktopSettings, enabled: !!desktop, staleTime: Infinity });
+export function useDesktopSettings(refreshOnFocus = false) {
+  return useQuery({ queryKey: settingsKey, queryFn: fetchDesktopSettings, enabled: !!desktop, staleTime: refreshOnFocus ? 0 : Infinity });
 }
 
 export function getCachedDesktopSettings(): DesktopSettings | null {

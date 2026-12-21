@@ -7,6 +7,7 @@ import { join, normalize, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { errorResponse, isBridgeRequest, type BridgeEvent, type Capability } from '@bitchord/shared/bridge';
 import { handleAddonRequest, isAddonRequest, mediaScheme, serveAddonMedia } from './addons';
+import { launchAtLogin } from './launchAtLogin';
 import * as discord from '../../extension/lib/discord';
 import { createCookieWatcher, createDispatcher } from '../../extension/lib/dispatch';
 import { LYRIC_ORIGINS } from '../../extension/lib/lyricHosts';
@@ -112,8 +113,29 @@ function serveRenderer(): void {
     if (!file.startsWith(RENDERER_DIR + sep) || !existsSync(file) || statSync(file).isDirectory()) {
       file = join(RENDERER_DIR, 'index.html');
     }
-    return net.fetch(pathToFileURL(file).toString(), { bypassCustomProtocolHandlers: true });
+    return withIsolation(net.fetch(pathToFileURL(file).toString(), { bypassCustomProtocolHandlers: true }));
   });
+}
+
+/**
+ * Cross-origin isolation for the page, on every platform: Chromium gives a
+ * page SharedArrayBuffer, and so Automix's models their WebAssembly threads
+ * (app/src/playback/automix/analysis/models.ts), only when its document and
+ * workers come with these two headers. `credentialless` rather than
+ * `require-corp`: cover art, thumbnails and audio from other origins load as
+ * before, only without cookies, which they don't use. The page opens no
+ * iframes, and its one window.open is `noreferrer`, which COOP leaves alone.
+ */
+const ISOLATION_HEADERS: Record<string, string> = {
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Cross-Origin-Embedder-Policy': 'credentialless',
+};
+
+async function withIsolation(pending: Promise<Response>): Promise<Response> {
+  const res = await pending;
+  const headers = new Headers(res.headers);
+  for (const [k, v] of Object.entries(ISOLATION_HEADERS)) headers.set(k, v);
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
 }
 
 // ---- Header rules ----------------------------------------------------------------
@@ -174,6 +196,14 @@ function installHeaderRules(): void {
       if (isPartyRequest(request)) deleteHeader(headers, 'origin');
     },
     extraResponseHeaders(request, headers) {
+      // The dev server's page gets the isolation app:// gives the packaged one (withIsolation).
+      if (DEV && originOf(request.url) === DEV_ORIGIN) {
+        for (const [k, v] of Object.entries(ISOLATION_HEADERS)) {
+          deleteHeader(headers, k.toLowerCase());
+          headers[k] = [v];
+        }
+        return;
+      }
       if (isLyricRequest(request)) {
         deleteHeader(headers, 'access-control-allow-origin');
         headers['Access-Control-Allow-Origin'] = ['*'];
@@ -348,10 +378,14 @@ app.on('second-instance', showMainWindow);
 async function serveDesktopSettings(): Promise<void> {
   const update = await setUpTray(() => mainWindow, createMainWindow);
   const deviceHeading = detectDesktopLogHeading(app.getVersion());
-  ipcMain.handle('bitchord-desktop:settings', (event) => (fromPage(event) ? settingsNow() : null));
-  ipcMain.handle('bitchord-desktop:set-settings', (event, change: unknown) =>
-    fromPage(event) && change && typeof change === 'object' ? update(change) : null,
-  );
+  const read = (startup?: unknown) => ({ ...settingsNow(), launchAtLogin: launchAtLogin(startup) });
+  ipcMain.handle('bitchord-desktop:settings', (event) => (fromPage(event) ? read() : null));
+  ipcMain.handle('bitchord-desktop:set-settings', async (event, change: unknown) => {
+    if (!fromPage(event) || !change || typeof change !== 'object') return null;
+    const { launchAtLogin: startup, ...rest } = change as Record<string, unknown>;
+    if (Object.keys(rest).length) await update(rest);
+    return read(startup);
+  });
   ipcMain.handle('bitchord-desktop:device-heading', (event) => (fromPage(event) ? deviceHeading : null));
 }
 
