@@ -1,3 +1,4 @@
+import { config } from '@/config';
 import { PageHeader } from '@/components/PageHeader';
 import { SquareLockup } from '@/components/music/Lockups';
 import { EmptyState, LoadError, NeedsExtension, stateStyles } from '@/components/music/States';
@@ -5,6 +6,8 @@ import type { MusicItem } from '@/data/music/types';
 import { useSpotifyPlaylists } from '@/data/spotify/queries';
 import { useExtension } from '@/extension/useExtension';
 import { openSpotifySignIn, useRefreshSpotifyAuth, useSetSpotifyConnected, useSpotifyAuth } from '@/extension/useSpotifyAuth';
+import { desktopCopy } from '@/shell/signInCopy';
+import { useSignInExplainer } from '@/shell/SignInExplainer';
 import { PlainSkeleton } from '@/skeletons/PageSkeletons';
 import { seeAllGrid } from './pageStyles';
 
@@ -19,6 +22,7 @@ export default function SpotifyPage() {
   const playlists = useSpotifyPlaylists();
   const connect = useSetSpotifyConnected();
   const retry = useRefreshSpotifyAuth();
+  const explainer = useSignInExplainer();
 
   if (extension.state === 'missing') return <NeedsExtension what="your Spotify playlists" />;
   if (auth.state === 'checking') return <PlainSkeleton />;
@@ -26,16 +30,32 @@ export default function SpotifyPage() {
     return (
       <>
         <PageHeader title="Spotify" />
-        <EmptyState title="Update the extension" detail="This version of the BitChord extension doesn’t include Spotify yet." />
+        {config.desktop ? (
+          <EmptyState title={desktopCopy.updateTitle} detail={desktopCopy.spotifyMissingDetail} />
+        ) : (
+          <EmptyState title="Update the extension" detail="This version of the BitChord extension doesn’t include Spotify yet." />
+        )}
       </>
     );
   }
   const state = auth.auth;
   if (!state.signedIn) {
     const [title, detail, action] = !state.browserSignedIn
-      ? ['Sign in to Spotify', 'BitChord uses the Spotify account this browser is signed in to, through the extension.', 'Sign In']
+      ? [
+          'Sign in to Spotify',
+          config.desktop
+            ? desktopCopy.spotifySignInDetail
+            : 'BitChord uses the Spotify account this browser is signed in to, through the extension.',
+          'Sign In',
+        ]
       : !state.connected
-        ? ['Spotify is disconnected', 'You’re signed in to Spotify in this browser. Connect to see your playlists here.', 'Connect']
+        ? [
+            'Spotify is disconnected',
+            config.desktop
+              ? desktopCopy.spotifyDisconnectedDetail
+              : 'You’re signed in to Spotify in this browser. Connect to see your playlists here.',
+            'Connect',
+          ]
         : ['Couldn’t read your Spotify account', state.problem ?? 'Spotify didn’t answer.', 'Try Again'];
     return (
       <>
@@ -47,11 +67,16 @@ export default function SpotifyPage() {
             className={stateStyles.button}
             disabled={connect.isPending || retry.isPending}
             onClick={() =>
-              !state.browserSignedIn ? openSpotifySignIn() : !state.connected ? connect.mutate(true) : retry.mutate()
+              !state.browserSignedIn
+                ? explainer.ask('spotify', openSpotifySignIn)
+                : !state.connected
+                  ? connect.mutate(true)
+                  : retry.mutate()
             }
           >
             {action}
           </button>
+          {explainer.dialog}
         </div>
       </>
     );

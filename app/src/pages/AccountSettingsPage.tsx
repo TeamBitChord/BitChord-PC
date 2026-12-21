@@ -11,12 +11,13 @@ import { useHistorySettings } from '@/playback/historyReporting';
 import { useYoutubePremium } from '@/playback/youtube/premium';
 import { useSignedIn } from '@/data/music/queries';
 import { Glyph, LinkRow } from './SettingsPage';
-import { CanvasToggle, DiscordIntegration, SpotifyIntegration, Toggle } from './IntegrationSettings';
+import { desktopCopy } from '@/shell/signInCopy';
+import { CanvasToggle, DiscordIntegration, SignOutOnThisComputer, SpotifyIntegration, Toggle } from './IntegrationSettings';
 import { settingsUi } from './settingsStyles';
 
 function youtubeText(auth: ReturnType<typeof useYtAuth>): string {
   if (auth.state === 'checking') return 'Checking…';
-  if (auth.state === 'unavailable') return 'Needs the extension';
+  if (auth.state === 'unavailable') return config.desktop ? desktopCopy.notAvailable : 'Needs the extension';
   const { browserSignedIn, connected, active } = auth.auth;
   if (!browserSignedIn) return 'Not signed in';
   if (!connected) return 'Disconnected';
@@ -53,13 +54,22 @@ export default function AccountSettingsPage() {
             <span className={settingsUi.integrationName}>YouTube Music</span>
             <span className={settingsUi.value}>{youtubeText(yt)}</span>
           </div>
+          <SignOutOnThisComputer service="google" />
           <div className={settingsUi.integration}>
             <Glyph Icon={SiSpotify} color="#1ed760" />
             <span className={settingsUi.integrationName}>Spotify</span>
-            {present ? <SpotifyIntegration /> : <span className={settingsUi.value}>Needs the extension</span>}
+            {present ? (
+              <SpotifyIntegration />
+            ) : (
+              <span className={settingsUi.value}>{config.desktop ? desktopCopy.notAvailable : 'Needs the extension'}</span>
+            )}
           </div>
+          <SignOutOnThisComputer service="spotify" />
           {present && discord.state === 'ready' && discord.discord.available && (
-            <LinkRow to="/settings/discord" icon={<Glyph Icon={SiDiscord} color="#5865f2" />} title="Discord" value={discordText} />
+            <>
+              <LinkRow to="/settings/discord" icon={<Glyph Icon={SiDiscord} color="#5865f2" />} title="Discord" value={discordText} />
+              <SignOutOnThisComputer service="discord" />
+            </>
           )}
           {!config.desktop && (
             <LinkRow
@@ -75,7 +85,9 @@ export default function AccountSettingsPage() {
             label="Share Listening Activity to YouTube"
             detail={
               present && !extension.extension.info.capabilities.includes('yt.stats')
-                ? 'Update the BitChord extension to share: this version can’t send plays to YouTube.'
+                ? config.desktop
+                  ? desktopCopy.shareHistoryNeedsUpdate
+                  : 'Update the BitChord extension to share: this version can’t send plays to YouTube.'
                 : 'Songs you play here go to your YouTube Music history and shape its recommendations.'
             }
             icon={<History size={18} />}

@@ -1,6 +1,12 @@
 import type { DiscordPresenceOptions } from '@bitchord/shared/bridge';
+import { useMutation } from '@tanstack/react-query';
 import { Clapperboard, Image, Sparkles } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { config } from '@/config';
+import { desktop, type SignInService } from '@/desktop';
+import { desktopCopy } from '@/shell/signInCopy';
+import { useSignInExplainer } from '@/shell/SignInExplainer';
+import { toast } from '@/state/toast';
 import { APPLE_ORIGINS, useAppleAccess } from '@/data/apple/artistArt';
 import { useAppleSettings } from '@/data/apple/motionArt';
 import { useHostAccess } from '@/extension/useHostAccess';
@@ -27,7 +33,12 @@ import { Select } from '@/components/Select';
 
 /** Allowed, or an Allow button that opens the extension's permission page. */
 function HostAccessValue({ access, request }: ReturnType<typeof useHostAccess>) {
-  const text = { checking: 'Checking…', unavailable: 'Needs the extension', granted: 'Allowed', needed: 'Not allowed' }[access];
+  const text = {
+    checking: 'Checking…',
+    unavailable: config.desktop ? desktopCopy.notAvailable : 'Needs the extension',
+    granted: 'Allowed',
+    needed: 'Not allowed',
+  }[access];
   return (
     <span className={settingsUi.value}>
       <span>{text}</span>
@@ -83,10 +94,11 @@ export function SpotifyIntegration() {
   const auth = useSpotifyAuth();
   const connect = useSetSpotifyConnected();
   const retry = useRefreshSpotifyAuth();
+  const explainer = useSignInExplainer();
   if (auth.state !== 'ready') return <span className={settingsUi.value}>{spotifyText(auth)}</span>;
   const { browserSignedIn, connected, signedIn } = auth.auth;
   const action = !browserSignedIn
-    ? { label: 'Sign In', run: openSpotifySignIn }
+    ? { label: 'Sign In', run: () => explainer.ask('spotify', openSpotifySignIn) }
     : !connected
       ? { label: 'Connect', run: () => connect.mutate(true) }
       : !signedIn
@@ -98,6 +110,7 @@ export function SpotifyIntegration() {
       <button className={settingsUi.inlineButton} onClick={action.run} disabled={connect.isPending || retry.isPending}>
         {action.label}
       </button>
+      {explainer.dialog}
     </span>
   );
 }
@@ -106,7 +119,7 @@ function spotifyText(auth: SpotifyAuthStatus): string {
   if (auth.state === 'checking') return 'Checking…';
   if (auth.state === 'unavailable') return 'Not available in this version yet';
   const { browserSignedIn, connected, signedIn, user } = auth.auth;
-  if (!browserSignedIn) return 'Not signed in in this browser';
+  if (!browserSignedIn) return config.desktop ? desktopCopy.notSignedIn : 'Not signed in in this browser';
   if (!connected) return 'Disconnected';
   return signedIn ? `Signed in as ${user?.name ?? 'your account'}` : 'Couldn’t read your account';
 }
@@ -115,6 +128,7 @@ export function DiscordIntegration() {
   const status = useDiscord();
   const connect = useDiscordConnect();
   const disconnect = useDiscordDisconnect();
+  const explainer = useSignInExplainer();
   const text = discordText(status);
   if (status.state !== 'ready' || !status.discord.available) return <span className={settingsUi.value}>{text}</span>;
   const connected = status.discord.connected;
@@ -123,26 +137,62 @@ export function DiscordIntegration() {
       <span title={status.discord.problem ?? undefined}>{text}</span>
       <button
         className={settingsUi.inlineButton}
-        onClick={() => (connected ? disconnect.mutate() : connect.mutate())}
+        onClick={() => (connected ? disconnect.mutate() : explainer.ask('discord', () => connect.mutate()))}
         disabled={connect.isPending || disconnect.isPending}
       >
         {connected ? 'Disconnect' : 'Connect'}
       </button>
+      {explainer.dialog}
     </span>
   );
 }
 
 function discordText(status: DiscordStatus): string {
+  const missing = config.desktop ? desktopCopy.notInThisVersion : 'Not in this build of the extension';
   if (status.state === 'checking') return 'Checking…';
-  if (status.state === 'unavailable') return 'Not in this build of the extension';
+  if (status.state === 'unavailable') return missing;
   const { available, connected, enabled, user, gateway, problem } = status.discord;
-  if (!available) return 'Not in this build of the extension';
+  if (!available) return missing;
   if (!connected || !user) return 'Not connected';
   if (!enabled) return `${user.name} · presence off`;
   if (gateway === 'error') return problem ?? 'Couldn’t connect';
   if (gateway === 'ready') return `${user.name} · showing what you play`;
   if (gateway === 'connecting') return `${user.name} · connecting…`;
   return `${user.name} · on`;
+}
+
+const SIGN_OUT_NAMES: Record<SignInService, string> = { google: 'Google', spotify: 'Spotify', discord: 'Discord' };
+
+/**
+ * Desktop: signs the app's own windows out of a service, which Disconnect
+ * doesn't (it only stops BitChord using the session). Nothing outside the
+ * desktop app, or in an older shell without it.
+ */
+export function SignOutOnThisComputer({ service }: { service: SignInService }) {
+  const signOut = useMutation({
+    mutationFn: () => desktop!.signIn!.signOut(service),
+    onSuccess: (done) => toast(done ? `Signed out of ${SIGN_OUT_NAMES[service]} on this computer` : 'Couldn’t sign out'),
+    onError: () => toast('Couldn’t sign out'),
+  });
+  if (!desktop?.signIn) return null;
+  return (
+    <div className={settingsUi.integration}>
+      <span aria-hidden="true" />
+      <span className={`${settingsUi.integrationName} type-body-reduced text-secondary`}>
+        Sign out of {SIGN_OUT_NAMES[service]} on this computer
+      </span>
+      <span className={settingsUi.value}>
+        <button
+          className={settingsUi.inlineButton}
+          aria-label={`Sign out of ${SIGN_OUT_NAMES[service]} on this computer`}
+          onClick={() => signOut.mutate()}
+          disabled={signOut.isPending}
+        >
+          Sign Out
+        </button>
+      </span>
+    </div>
+  );
 }
 
 export function Toggle({

@@ -27,6 +27,7 @@ import { SoftwareUpdateHost } from './UpdateDialog';
 import { Toaster } from '@/components/Toaster';
 import { FullScreenPlayer } from './fullScreenLoader';
 import { useRouteMemoryAndScroll } from './navigationMemory';
+import { startSignInResults } from './signInResults';
 
 const mobile = isMobileBrowser();
 
@@ -61,6 +62,8 @@ export function AppShell() {
   useEffect(() => startConfigSync(), []);
   // Desktop app: BitChord Connect, phones running BitChord on this network.
   useEffect(() => startConnect(), []);
+  // Desktop app: how a sign-in window ended, as a toast.
+  useEffect(() => startSignInResults(), []);
   // Desktop app: persist & restore last played track + timestamp (local or YouTube account).
   useDesktopPlaybackSync(navigate);
   const extension = useExtension();

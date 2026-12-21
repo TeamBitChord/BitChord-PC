@@ -185,6 +185,16 @@ export interface ListedDownloadFile {
   coverUrl?: string | null;
 }
 
+/** A service the desktop app opens a sign-in window for (desktop/src/signInState.ts). */
+export type SignInService = 'google' | 'spotify' | 'discord';
+
+/** How a sign-in window ended: finished, closed by the user, or stopped (a refused certificate, a page that didn't load). */
+export interface SignInResult {
+  service: SignInService;
+  result: 'completed' | 'closed' | 'failed';
+  reason?: 'certificate' | 'load';
+}
+
 interface DesktopApi {
   platform: string;
   deviceHeading?: () => Promise<string | null>;
@@ -238,6 +248,12 @@ interface DesktopApi {
   windowControls?: WindowControls;
   window?: DesktopWindow;
   openExternal?(url: string): void;
+  /** The app's sign-in windows (desktop/src/windows.ts); an older shell lacks it. */
+  signIn?: {
+    onResult(callback: (result: SignInResult) => void): () => void;
+    /** Removes the service's sign-in cookies (and Discord's stored session) from the app. */
+    signOut(service: SignInService): Promise<boolean>;
+  };
   exclusiveAudio?: {
     supported(): Promise<boolean>;
     capabilities?(): Promise<ExclusiveCapabilities | null>;
