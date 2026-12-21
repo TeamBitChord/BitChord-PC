@@ -1,0 +1,295 @@
+/*
+ * The sign-in window's address bar. Colours are app/src/styles/tokens.css's
+ * (systemGray6 for the bar, the label alphas for text, keyColor for the
+ * warning), light or dark as the OS is.
+ */
+
+:root {
+  color-scheme: light dark;
+  --bar: #f2f2f7;
+  --divider: #00000026;
+  --text: #000000e0;
+  --text-2: #0000008f;
+  --hover: #0000000d;
+  --pressed: #0000001a;
+  --warn: #d60017;
+  --focus: #000000e0;
+  font: 400 13px / 16px system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bar: #1c1c1e;
+    --divider: #ffffff1a;
+    --text: #ffffffeb;
+    --text-2: #ffffffa3;
+    --hover: #ffffff0d;
+    --pressed: #ffffff1a;
+    --warn: #fa586a;
+    --focus: #ffffffeb;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--bar);
+  color: var(--text);
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+header {
+  position: relative;
+  flex: none;
+  height: 48px;
+  border-bottom: 1px solid var(--divider);
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 100%;
+  padding: 0 8px;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+.icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.icon:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.icon:active:not(:disabled) {
+  background: var(--pressed);
+}
+
+.icon:disabled {
+  color: var(--text-2);
+  opacity: 0.5;
+  cursor: default;
+}
+
+button:focus {
+  outline: none;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* The address: a glyph, then what the connection is and to which host. */
+.address {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 4px;
+}
+
+.glyph {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  color: var(--text-2);
+}
+
+.glyph svg {
+  width: 16px;
+  height: 16px;
+}
+
+.address.off-list .glyph {
+  color: var(--warn);
+}
+
+.lines {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.line {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.security {
+  flex: none;
+  color: var(--text-2);
+}
+
+/* Ellipsized on the left, so the end of the host, the part that names the site, always shows. */
+.host {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  direction: rtl;
+  text-align: left;
+  font-weight: 600;
+}
+
+.host bdi {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+.warning {
+  color: var(--warn);
+  font-size: 12px;
+  line-height: 15px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.loading-label {
+  display: none;
+  flex: none;
+  color: var(--text-2);
+}
+
+/* Loading: a thin bar sliding along the bottom edge; with reduced motion, the word instead. */
+.progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  overflow: hidden;
+}
+
+.progress::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 30%;
+  background: var(--text-2);
+  animation: slide 1.2s linear infinite;
+}
+
+@keyframes slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(340%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .progress {
+    display: none;
+  }
+  .loading-label {
+    display: inline;
+  }
+}
+
+/* The panel that takes the page's place when it can't be shown. */
+.panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 32px;
+  text-align: center;
+}
+
+.panel .glyph {
+  width: auto;
+  color: var(--warn);
+}
+
+.panel .glyph svg {
+  width: 32px;
+  height: 32px;
+}
+
+.panel p {
+  max-width: 340px;
+  margin: 0;
+  font-size: 15px;
+  line-height: 20px;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+}
+
+.text-button {
+  min-width: 80px;
+  min-height: 32px;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--hover);
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.text-button:hover {
+  background: var(--pressed);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

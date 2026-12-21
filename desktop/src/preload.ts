@@ -183,6 +183,20 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
     },
   },
   openExternal: (url: string) => ipcRenderer.send('bitchord-desktop:open-external', url),
+  // Sign-in windows (windows.ts): how each one ended, and signing out of a service on this computer.
+  signIn: {
+    onResult: (
+      callback: (result: { service: 'google' | 'spotify' | 'discord'; result: 'completed' | 'closed' | 'failed'; reason?: string }) => void,
+    ) => {
+      const handler = (
+        _event: unknown,
+        result: { service: 'google' | 'spotify' | 'discord'; result: 'completed' | 'closed' | 'failed'; reason?: string },
+      ) => callback(result);
+      ipcRenderer.on('bitchord-signin:result', handler);
+      return () => ipcRenderer.removeListener('bitchord-signin:result', handler);
+    },
+    signOut: (service: 'google' | 'spotify' | 'discord') => ipcRenderer.invoke('bitchord-signin:sign-out', service),
+  },
   // Bit-Perfect (WASAPI Exclusive) is Windows-only: elsewhere the page sees no bridge and keeps shared output.
   exclusiveAudio: process.platform !== 'win32' ? undefined : {
     supported: () => ipcRenderer.invoke('bitchord-exclusive:supported'),

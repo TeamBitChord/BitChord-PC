@@ -20,7 +20,17 @@ import { detectDesktopLogHeading } from './deviceInfo';
 import { deleteDownload, downloadExists, findAnimatedArt, handleLocalAudioRequest, handleLocalThumbRequest, listDownloads, readDownloadCover, readLyrics, revealDownload, saveAnimatedArt, saveDownload, saveLyrics } from './downloads';
 import { configFlush, configGet, configSet } from './configStore';
 import { playbackFlush, playbackGet, playbackSaveNow, playbackSet } from './playbackStore';
-import { browserWindows, closeBrowserWindow, openBrowserWindow, openExternally, opensInApp } from './windows';
+import {
+  browserWindows,
+  closeBrowserWindow,
+  installSignInGuards,
+  onSignInResult,
+  openBrowserWindow,
+  openExternally,
+  opensInApp,
+  signOutOf,
+} from './windows';
+import { isSignInService } from './signInState';
 import {
   disposeExclusiveSync,
   getExclusiveCapabilities,
@@ -95,7 +105,6 @@ app.commandLine.appendSwitch('disable-background-timer-throttling');
 // decodes that an otherwise quiet music player can leave uncollected for
 // minutes. Measured: 273 MB → 123 MB in the page's process.
 app.commandLine.appendSwitch('js-flags', '--expose-gc');
-
 if (!app.requestSingleInstanceLock()) app.quit();
 
 let mainWindow: BrowserWindow | null = null;
@@ -265,10 +274,11 @@ function serveBridge(): void {
 
   setTabsHost({
     async open(url) {
-      return openBrowserWindow(url, mainWindow).webContents.id;
+      return openBrowserWindow(url, mainWindow).id;
     },
     list: browserWindows,
-    close: closeBrowserWindow,
+    // The lib code closes a tab once it has what it came for (Discord's token).
+    close: (id) => closeBrowserWindow(id, 'completed'),
     async openExtensionPage(path) {
       // The extension's connect page asks for discord.com and then reads the
       // session; a desktop app has nothing to ask, so it goes straight on.
@@ -418,6 +428,14 @@ app.whenReady().then(async () => {
   protocol.handle(LOCAL_SCHEME, (request) => handleLocalAudioRequest(request));
   protocol.handle(THUMB_SCHEME, (request) => handleLocalThumbRequest(request));
   installHeaderRules();
+  // Sign-in windows: certificate errors, permissions and their address bar's IPC (windows.ts).
+  installSignInGuards();
+  onSignInResult((result) => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('bitchord-signin:result', result);
+  });
+  ipcMain.handle('bitchord-signin:sign-out', (event, service: unknown) =>
+    fromPage(event) && isSignInService(service) ? signOutOf(service) : false,
+  );
   serveBridge();
   await serveDesktopSettings();
   // BitChord Connect: phones running BitChord on this network (connect/manager.ts).

@@ -80,6 +80,30 @@ await build({
 
 cpSync(`${root}src/tray.html`, `${root}out/tray.html`);
 
+// The sign-in window's address bar: its preload, its page script (a plain
+// browser script, as its CSP allows only files of its own) and its page.
+await build({
+  ...common,
+  entryPoints: [`${root}src/signInChromePreload.ts`],
+  outfile: `${root}out/signInChromePreload.cjs`,
+  platform: 'browser',
+  target: 'chrome130',
+  format: 'cjs',
+});
+
+await build({
+  ...common,
+  entryPoints: [`${root}src/signInChrome.ts`],
+  outfile: `${root}out/signInChrome.js`,
+  platform: 'browser',
+  target: 'chrome130',
+  format: 'iife',
+  sourcemap: false,
+});
+
+cpSync(`${root}src/signInChrome.html`, `${root}out/signInChrome.html`);
+cpSync(`${root}src/signInChrome.css`, `${root}out/signInChrome.css`);
+
 buildNativeAudio();
 
 if (!existsSync(`${root}renderer/index.html`)) {
