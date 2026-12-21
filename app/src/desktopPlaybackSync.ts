@@ -134,13 +134,14 @@ function trackFromNowPlaying(): Track | null {
       title: baseTrack.title || nowPlaying.title,
       thumbnail: baseTrack.thumbnail ?? nowPlaying.artworkUrl,
       durationSec: baseTrack.durationSec ?? (nowPlaying.durationSec > 0 ? nowPlaying.durationSec : null),
+      album: baseTrack.album ?? (nowPlaying.albumName ? { name: nowPlaying.albumName, id: null } : null),
     };
   }
   return {
     videoId: nowPlaying.videoId,
     title: nowPlaying.title,
     artists: nowPlaying.artist ? [{ name: nowPlaying.artist, id: null }] : [],
-    album: null,
+    album: nowPlaying.albumName ? { name: nowPlaying.albumName, id: null } : null,
     durationSec: nowPlaying.durationSec > 0 ? nowPlaying.durationSec : null,
     explicit: false,
     thumbnail: nowPlaying.artworkUrl,

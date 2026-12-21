@@ -422,7 +422,12 @@ async function enrichTrackMetadata(track: Track): Promise<Track> {
   const np = usePlayer.getState().nowPlaying;
   let resolved =
     np && (np.videoId === track.videoId || np.aliasVideoIds?.includes(track.videoId))
-      ? mergeTrackMeta(track, np)
+      ? mergeTrackMeta(track, {
+          artists: [{ name: np.artist, id: null }],
+          album: np.albumName ? { name: np.albumName, id: null } : null,
+          thumbnail: np.artworkUrl,
+          durationSec: np.durationSec,
+        } as Partial<Track>)
       : track;
 
   if ((!resolved.album?.name || !resolved.thumbnail || !resolved.artists.length) && !isAddonKey(track.videoId)) {
