@@ -7,6 +7,7 @@ import { join, normalize, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { errorResponse, isBridgeRequest, type BridgeEvent, type Capability } from '@bitchord/shared/bridge';
 import { handleAddonRequest, isAddonRequest, mediaScheme, serveAddonMedia } from './addons';
+import { launchAtLogin } from './launchAtLogin';
 import * as discord from '../../extension/lib/discord';
 import { createCookieWatcher, createDispatcher } from '../../extension/lib/dispatch';
 import { LYRIC_ORIGINS } from '../../extension/lib/lyricHosts';
@@ -377,10 +378,14 @@ app.on('second-instance', showMainWindow);
 async function serveDesktopSettings(): Promise<void> {
   const update = await setUpTray(() => mainWindow, createMainWindow);
   const deviceHeading = detectDesktopLogHeading(app.getVersion());
-  ipcMain.handle('bitchord-desktop:settings', (event) => (fromPage(event) ? settingsNow() : null));
-  ipcMain.handle('bitchord-desktop:set-settings', (event, change: unknown) =>
-    fromPage(event) && change && typeof change === 'object' ? update(change) : null,
-  );
+  const read = (startup?: unknown) => ({ ...settingsNow(), launchAtLogin: launchAtLogin(startup) });
+  ipcMain.handle('bitchord-desktop:settings', (event) => (fromPage(event) ? read() : null));
+  ipcMain.handle('bitchord-desktop:set-settings', async (event, change: unknown) => {
+    if (!fromPage(event) || !change || typeof change !== 'object') return null;
+    const { launchAtLogin: startup, ...rest } = change as Record<string, unknown>;
+    if (Object.keys(rest).length) await update(rest);
+    return read(startup);
+  });
   ipcMain.handle('bitchord-desktop:device-heading', (event) => (fromPage(event) ? deviceHeading : null));
 }
 
