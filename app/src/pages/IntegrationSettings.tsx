@@ -6,6 +6,7 @@ import { config } from '@/config';
 import { desktop, type SignInService } from '@/desktop';
 import { desktopCopy } from '@/shell/signInCopy';
 import { useSignInExplainer } from '@/shell/SignInExplainer';
+import { signOutOnThisComputer } from '@/shell/signOut';
 import { toast } from '@/state/toast';
 import { APPLE_ORIGINS, useAppleAccess } from '@/data/apple/artistArt';
 import { useAppleSettings } from '@/data/apple/motionArt';
@@ -165,13 +166,14 @@ const SIGN_OUT_NAMES: Record<SignInService, string> = { google: 'Google', spotif
 
 /**
  * Desktop: signs the app's own windows out of a service, which Disconnect
- * doesn't (it only stops BitChord using the session). Nothing outside the
- * desktop app, or in an older shell without it.
+ * doesn't (it only stops BitChord using the session); for Discord it
+ * disconnects too (signOut.ts). Nothing outside the desktop app, or in an
+ * older shell without it.
  */
 export function SignOutOnThisComputer({ service }: { service: SignInService }) {
   const signOut = useMutation({
-    mutationFn: () => desktop!.signIn!.signOut(service),
-    onSuccess: (done) => toast(done ? `Signed out of ${SIGN_OUT_NAMES[service]} on this computer` : 'Couldn’t sign out'),
+    mutationFn: () => signOutOnThisComputer(service),
+    onSuccess: (message) => toast(message),
     onError: () => toast('Couldn’t sign out'),
   });
   if (!desktop?.signIn) return null;

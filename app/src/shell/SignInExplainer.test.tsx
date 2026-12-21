@@ -109,9 +109,17 @@ describe('SignInExplainer', () => {
 });
 
 describe('sign-in results', () => {
-  it('says a closed window changed nothing', () => {
+  // The desktop app reports "closed" when it found no session as the window
+  // closed, which says nothing about what else happened in it.
+  it('says a closed window closed, and claims nothing changed only where that was checked', () => {
     handleSignInResult({ service: 'google', result: 'closed' });
-    expect(useToast.getState().current?.message).toBe('Sign-in window closed. Nothing changed.');
+    expect(useToast.getState().current?.message).toBe('Sign-in window closed');
+    handleSignInResult({ service: 'spotify', result: 'failed', reason: 'load' });
+    expect(useToast.getState().current?.message).toBe('The sign-in page didn’t load');
+    for (const result of ['closed', 'failed'] as const) {
+      handleSignInResult({ service: 'discord', result, reason: result === 'failed' ? 'load' : undefined });
+      expect(useToast.getState().current?.message).not.toMatch(/nothing changed/i);
+    }
   });
 
   it('says a refused certificate stopped the page', () => {

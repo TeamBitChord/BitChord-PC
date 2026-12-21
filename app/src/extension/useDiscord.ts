@@ -70,6 +70,19 @@ export function useDiscordDisconnect() {
   return useMutation({ mutationFn: () => bridgeCall().call('discord.disconnect', {}), onSuccess: adopt });
 }
 
+/**
+ * Disconnect's own bridge call, outside a component: the bridge forgets the
+ * account and closes its gateway. Null when there's no Discord bridge to ask,
+ * which then holds no account either.
+ */
+export async function disconnectDiscord(): Promise<DiscordState | null> {
+  const extension = detected();
+  if (!extension || !supported(extension)) return null;
+  const state = await extension.bridge.call('discord.disconnect', {});
+  adopt(state);
+  return state;
+}
+
 export function useDiscordEnabled() {
   return useMutation({ mutationFn: (on: boolean) => bridgeCall().call('discord.setEnabled', { enabled: on }), onSuccess: adopt });
 }

@@ -8,7 +8,7 @@ import { toast } from '@/state/toast';
 
 /**
  * Says how a desktop sign-in window ended (desktop/src/windows.ts): who is
- * signed in once the account's name has been read, or that nothing changed.
+ * signed in once the account's name has been read, or that the window closed.
  */
 
 const SERVICE_NAMES: Record<SignInService, string> = { google: 'YouTube Music', spotify: 'Spotify', discord: 'Discord' };
@@ -75,11 +75,12 @@ export function handleSignInResult(result: SignInResult): void {
     toast(
       result.reason === 'certificate'
         ? 'BitChord stopped the sign-in page: its certificate wasn’t valid. Nothing was sent.'
-        : 'The sign-in page didn’t load. Nothing changed.',
+        : 'The sign-in page didn’t load',
     );
     return;
   }
-  toast('Sign-in window closed. Nothing changed.');
+  // The desktop app found no session as the window closed; what else happened in it, it can't say.
+  toast('Sign-in window closed');
 }
 
 /** Mounted once (AppShell): listens for the desktop app's sign-in results. */
