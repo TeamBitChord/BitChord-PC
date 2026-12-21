@@ -5,7 +5,7 @@ import { app, BrowserWindow, ipcMain, net, protocol, session } from 'electron';
 import { existsSync, statSync } from 'node:fs';
 import { join, normalize, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { errorResponse, isBridgeRequest, type BridgeEvent, type Capability } from '@bitchord/shared/bridge';
+import { errorResponse, isBridgeRequest, type BridgeEvent, type BridgeRequest, type BridgeResponse, type Capability } from '@bitchord/shared/bridge';
 import { handleAddonRequest, isAddonRequest, mediaScheme, serveAddonMedia } from './addons';
 import * as discord from '../../extension/lib/discord';
 import { createCookieWatcher, createDispatcher } from '../../extension/lib/dispatch';
@@ -20,6 +20,7 @@ import { detectDesktopLogHeading } from './deviceInfo';
 import { deleteDownload, downloadExists, findAnimatedArt, handleLocalAudioRequest, handleLocalThumbRequest, listDownloads, readDownloadCover, readLyrics, revealDownload, saveAnimatedArt, saveDownload, saveLyrics } from './downloads';
 import { configFlush, configGet, configSet } from './configStore';
 import { playbackFlush, playbackGet, playbackSaveNow, playbackSet } from './playbackStore';
+import { forgetSession, signOutOf } from './signOut';
 import { browserWindows, closeBrowserWindow, openBrowserWindow, openExternally, opensInApp } from './windows';
 import {
   disposeExclusiveSync,
@@ -36,6 +37,8 @@ import {
 } from './exclusiveAudio';
 import { serveConnect } from './connect/ipc';
 import { serveUpdates } from './updates';
+import { handleModelRequest, MODEL_SCHEME, serveModels } from './models';
+import { serveScrobbling } from './scrobble';
 
 
 /**
@@ -77,6 +80,11 @@ protocol.registerSchemesAsPrivileged([
     scheme: THUMB_SCHEME,
     privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true },
   },
+  // Automix's and Karaoke's models, downloaded on first use (models.ts).
+  {
+    scheme: MODEL_SCHEME,
+    privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true },
+  },
 ]);
 
 // Sites see Chrome; Google's sign-in windows keep Electron's own agent (windows.ts).
@@ -112,8 +120,29 @@ function serveRenderer(): void {
     if (!file.startsWith(RENDERER_DIR + sep) || !existsSync(file) || statSync(file).isDirectory()) {
       file = join(RENDERER_DIR, 'index.html');
     }
-    return net.fetch(pathToFileURL(file).toString(), { bypassCustomProtocolHandlers: true });
+    return withIsolation(net.fetch(pathToFileURL(file).toString(), { bypassCustomProtocolHandlers: true }));
   });
+}
+
+/**
+ * Cross-origin isolation for the page, on every platform: Chromium gives a
+ * page SharedArrayBuffer, and so Automix's models their WebAssembly threads
+ * (app/src/playback/automix/analysis/models.ts), only when its document and
+ * workers come with these two headers. `credentialless` rather than
+ * `require-corp`: cover art, thumbnails and audio from other origins load as
+ * before, only without cookies, which they don't use. The page opens no
+ * iframes, and its one window.open is `noreferrer`, which COOP leaves alone.
+ */
+const ISOLATION_HEADERS: Record<string, string> = {
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Cross-Origin-Embedder-Policy': 'credentialless',
+};
+
+async function withIsolation(pending: Promise<Response>): Promise<Response> {
+  const res = await pending;
+  const headers = new Headers(res.headers);
+  for (const [k, v] of Object.entries(ISOLATION_HEADERS)) headers.set(k, v);
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
 }
 
 // ---- Header rules ----------------------------------------------------------------
@@ -174,6 +203,14 @@ function installHeaderRules(): void {
       if (isPartyRequest(request)) deleteHeader(headers, 'origin');
     },
     extraResponseHeaders(request, headers) {
+      // The dev server's page gets the isolation app:// gives the packaged one (withIsolation).
+      if (DEV && originOf(request.url) === DEV_ORIGIN) {
+        for (const [k, v] of Object.entries(ISOLATION_HEADERS)) {
+          deleteHeader(headers, k.toLowerCase());
+          headers[k] = [v];
+        }
+        return;
+      }
       if (isLyricRequest(request)) {
         deleteHeader(headers, 'access-control-allow-origin');
         headers['Access-Control-Allow-Origin'] = ['*'];
@@ -212,6 +249,24 @@ const dispatch = createDispatcher({
   broadcast,
 });
 
+/**
+ * The bridge, with the desktop's sign-out: disconnecting forgets the service's
+ * session (signOut.ts), so the next sign-in asks for an account afresh.
+ */
+async function handleBridge(message: BridgeRequest): Promise<BridgeResponse> {
+  const service = signOutOf(message);
+  if (!service) return dispatch(message);
+  if (service === 'discord') {
+    const response = await dispatch(message);
+    await forgetSession('discord');
+    return response;
+  }
+  await forgetSession(service);
+  // Nothing is left to be connected to, so "connected" goes back to its
+  // default: the next sign-in is used at once, with no extra Connect step.
+  return dispatch({ ...message, params: { connected: true } } as BridgeRequest);
+}
+
 /** Only the app's own page, at its own origin, talks to the bridge. */
 function fromPage(event: { sender: Electron.WebContents; senderFrame?: Electron.WebFrameMain | null }): boolean {
   if (!mainWindow || event.sender !== mainWindow.webContents) return false;
@@ -222,7 +277,7 @@ function serveBridge(): void {
   ipcMain.handle('bitchord-bridge:call', async (event, message: unknown) => {
     if (!isBridgeRequest(message)) return null;
     if (!fromPage(event)) return errorResponse(message.id, 'forbidden', 'Only the BitChord page may use the bridge.');
-    return (isAddonRequest(message) ? handleAddonRequest(message) : dispatch(message)).catch((error: unknown) => errorResponse(message.id, 'internal', String(error)));
+    return (isAddonRequest(message) ? handleAddonRequest(message) : handleBridge(message)).catch((error: unknown) => errorResponse(message.id, 'internal', String(error)));
   });
 
   const onCookie = createCookieWatcher(broadcast);
@@ -388,6 +443,7 @@ app.whenReady().then(async () => {
   serveDownloadedCovers();
   protocol.handle(LOCAL_SCHEME, (request) => handleLocalAudioRequest(request));
   protocol.handle(THUMB_SCHEME, (request) => handleLocalThumbRequest(request));
+  protocol.handle(MODEL_SCHEME, (request) => handleModelRequest(request));
   installHeaderRules();
   serveBridge();
   await serveDesktopSettings();
@@ -395,6 +451,10 @@ app.whenReady().then(async () => {
   serveConnect(() => mainWindow, fromPage);
   // Software updates from TeamBitChord/BitChord-PC's releases (updates.ts).
   serveUpdates(() => mainWindow, fromPage);
+  // Automix's and Karaoke's models, from the BitChord (Android) release on first use (models.ts).
+  serveModels(() => mainWindow, fromPage);
+  // Last.fm, ListenBrainz and Resonance scrobbling, with its queue on disk (scrobble.ts).
+  serveScrobbling(() => mainWindow, fromPage);
 
   // The app's own folder in the user's Music directory, and its JSON config.
   ipcMain.handle('bitchord-app:get-root', (event) => (fromPage(event) ? ensureAppFolders() : null));
