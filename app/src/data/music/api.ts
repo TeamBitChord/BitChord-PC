@@ -450,6 +450,10 @@ export async function fetchAudioVersion(videoId: string): Promise<Track | null> 
   try {
     const panel = await yt.music.getUpNext(videoId, true);
     const row = (panel.contents as unknown as Raw[]).find((raw) => panelCuts(raw).some((cut) => cut.video_id === videoId));
+    // Already the catalogue song: nothing to convert. The search below would
+    // otherwise swap the listener's pick for another release of it (#50).
+    const own = row ? panelCuts(row).find((c) => c.video_id === videoId) : undefined;
+    if (own && !isMusicVideo(own)) return null;
     const cut = row ? panelCandidate(row, false) : null;
     if (cut && cut.track.videoId !== videoId && !cut.isVideo) return cut.track;
   } catch {
