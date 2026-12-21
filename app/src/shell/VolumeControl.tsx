@@ -20,6 +20,21 @@ const slider = [
   'data-open:pointer-events-auto data-open:translate-none data-open:opacity-100',
 ].join(' ');
 
+/**
+ * The invisible native range over the bar. A range pads its track by half its
+ * thumb width, and the input carries a default 2px margin; both put the value
+ * under the pointer out of step with the visible fill. Flatten the range's
+ * own geometry (no margin, full-width track, zero-sized thumb) so the fill
+ * edge lands exactly under the pointer.
+ */
+const rangeInput = [
+  'absolute inset-0 m-0 size-full appearance-none border-0 bg-transparent p-0 opacity-0',
+  '[&::-webkit-slider-runnable-track]:h-full [&::-webkit-slider-runnable-track]:appearance-none [&::-webkit-slider-runnable-track]:bg-transparent',
+  '[&::-webkit-slider-thumb]:size-0 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:border-0 [&::-webkit-slider-thumb]:bg-transparent',
+  '[&::-moz-range-track]:h-full [&::-moz-range-track]:appearance-none [&::-moz-range-track]:bg-transparent',
+  '[&::-moz-range-thumb]:size-0 [&::-moz-range-thumb]:appearance-none [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-transparent',
+].join(' ');
+
 /** The level's track and thumb, filled to `--fill`; Karaoke's vocal slider wears it too. */
 export const rangeLook = [
   '[&::-webkit-slider-runnable-track]:h-1 [&::-webkit-slider-runnable-track]:rounded-[2px] [&::-webkit-slider-runnable-track]:bg-[linear-gradient(to_right,var(--systemPrimary)_var(--fill),var(--systemQuaternary)_var(--fill))]',
@@ -108,7 +123,7 @@ export function VolumeControl({ open, onOpen, className, iconSize = 20 }: Volume
           />
         </div>
         <input
-          className={`absolute inset-0 size-full opacity-0 ${exclusiveActive ? 'cursor-not-allowed' : 'cursor-pointer'}`}
+          className={`${rangeInput} ${exclusiveActive ? 'cursor-not-allowed' : 'cursor-pointer'}`}
           type="range"
           min={0}
           max={1}
