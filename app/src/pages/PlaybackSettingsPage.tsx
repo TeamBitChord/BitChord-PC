@@ -20,6 +20,7 @@ import { useTurnOnAutomix } from '@/shell/AutomixWarning';
 import { BitPerfectMark } from '@/shell/QualityBadge';
 import { CROSSFADE_CHOICES, usePlayer } from '@/state/player';
 import { Toggle } from './IntegrationSettings';
+import { KaraokeSettings } from './KaraokeSettings';
 import { settingsUi } from './settingsStyles';
 
 const AUTO_EXTERNAL_VALUE = '__auto__';
@@ -222,6 +223,7 @@ export default function PlaybackSettingsPage() {
           </p>
         )}
 
+        <KaraokeSettings />
         {supportsPlatformAudio && (
           <div className="mt-5">
             <h2 className={settingsUi.sectionHeader}>

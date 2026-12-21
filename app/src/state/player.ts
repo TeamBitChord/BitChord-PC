@@ -611,7 +611,7 @@ let stopKaraoke: (() => void) | null = null;
 /** The song Karaoke was switched on for: it is a choice for one song, as on the phone. */
 let karaokeSong: string | null = null;
 useKaraoke.subscribe((state, before) => {
-  if (state.on === before.on) return;
+  if (state.on === before.on && state.mode === before.mode) return;
   karaokeSong = state.on ? (usePlayer.getState().nowPlaying?.videoId ?? null) : null;
   stopKaraoke?.();
   stopKaraoke = null;

@@ -1,6 +1,8 @@
 // First: the `browser` global the extension's lib code expects.
 import { chromeUserAgent, EXTENSION_ORIGIN, extensionStorage, setTabsHost } from './browserShim';
 
+import { dispose as stopKaraokeWorker } from './karaoke/client';
+import { registerKaraoke } from './karaoke/ipc';
 import { app, BrowserWindow, ipcMain, net, protocol, session } from 'electron';
 import { existsSync, statSync } from 'node:fs';
 import { join, normalize, sep } from 'node:path';
@@ -352,7 +354,12 @@ function createMainWindow(): void {
   // Minimised or in the tray: the page goes to the background and lets go of memory.
   releaseMemoryWhileHidden(mainWindow);
 
+  mainWindow.webContents.on('render-process-gone', () => void stopKaraokeWorker());
+  mainWindow.webContents.on('did-start-navigation', (_event, _url, inPlace, mainFrame) => {
+    if (mainFrame && !inPlace) void stopKaraokeWorker();
+  });
   mainWindow.on('closed', () => {
+    void stopKaraokeWorker();
     mainWindow = null;
     discord.allPagesClosed();
     // Sign-in windows don't outlive the player (macOS keeps the app itself running).
@@ -407,6 +414,7 @@ function serveDownloadedCovers(): void {
 }
 
 app.whenReady().then(async () => {
+  if (process.platform === 'win32' && process.arch === 'x64') registerKaraoke(fromPage);
   try {
     ensureAppFolders();
   } catch (error) {

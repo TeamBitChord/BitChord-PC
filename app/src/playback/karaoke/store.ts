@@ -9,6 +9,8 @@ export type KaraokeStatus = 'off' | 'preparing' | 'singing' | 'failed';
 
 interface KaraokeState {
   on: boolean;
+  mode: 'standard' | 'enhanced';
+  fallback: boolean;
   /** 1 the original vocal, 0 as much of it out as the mask finds. */
   level: number;
   status: KaraokeStatus;
@@ -27,11 +29,18 @@ function storedLevel(): number {
 
 export const useKaraoke = create<KaraokeState>()(() => ({
   on: false,
+  mode: localStorage.getItem('bitchord:karaoke-mode') === 'enhanced' ? 'enhanced' : 'standard',
+  fallback: false,
   level: storedLevel(),
   status: 'off',
   singable: null,
   latencySec: 0,
 }));
+
+export function setKaraokeMode(mode: KaraokeState['mode']) {
+  localStorage.setItem('bitchord:karaoke-mode', mode);
+  useKaraoke.setState({ mode, fallback: false });
+}
 
 export const setKaraokeOn = (on: boolean) => useKaraoke.setState({ on });
 
