@@ -196,7 +196,12 @@ const shim = {
       // The one script the lib code runs is Discord's token read
       // (extension/lib/discord.ts), so a page at any other origin gets nothing.
       if (contents.mainFrame.origin !== SCRIPTABLE_ORIGIN) throw new Error(`Window ${target.tabId} is not on ${SCRIPTABLE_ORIGIN}`);
-      const source = `(${func.toString()})(...${JSON.stringify(args)})`;
+      // Electron holds a script back while the main frame loads and then runs
+      // it in whatever page is there: the origin above may be gone by then.
+      if (contents.isLoadingMainFrame()) throw new Error(`Window ${target.tabId} is still loading`);
+      // And the script checks again where it runs, in case a navigation still slips in between.
+      const call = `(${func.toString()})(...${JSON.stringify(args)})`;
+      const source = `(() => { if (location.origin !== ${JSON.stringify(SCRIPTABLE_ORIGIN)}) return undefined; return ${call}; })()`;
       return [{ frameId: 0, result: await contents.executeJavaScript(source, true) }];
     },
   },

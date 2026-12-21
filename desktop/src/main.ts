@@ -428,8 +428,10 @@ app.whenReady().then(async () => {
   protocol.handle(LOCAL_SCHEME, (request) => handleLocalAudioRequest(request));
   protocol.handle(THUMB_SCHEME, (request) => handleLocalThumbRequest(request));
   installHeaderRules();
-  // Sign-in windows: certificate errors, permissions and their address bar's IPC (windows.ts).
-  installSignInGuards();
+  // Sign-in windows: certificate errors, client certificates, permissions and
+  // their address bar's IPC (windows.ts). The dev server's origin counts as
+  // the app's own only when the window loads it.
+  installSignInGuards({ appOrigins: DEV ? [APP_ORIGIN, DEV_ORIGIN] : [APP_ORIGIN] });
   onSignInResult((result) => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('bitchord-signin:result', result);
   });

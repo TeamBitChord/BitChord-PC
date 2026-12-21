@@ -13,8 +13,12 @@ const electron = await vi.hoisted(async () => {
   const { pathToFileURL: toFileUrl } = await import('node:url');
   let nextId = 1;
 
+  /**
+   * As in Electron, a destroyed webContents throws on almost everything
+   * ("Object has been destroyed"), its id included; isDestroyed() still answers.
+   */
   class FakeWebContents extends Emitter {
-    id = nextId++;
+    readonly ident = nextId++;
     userAgent: string | null = null;
     url = '';
     destroyed = false;
@@ -25,33 +29,50 @@ const electron = await vi.hoisted(async () => {
     stops = 0;
     backs = 0;
     history = { back: false };
-    mainFrame = { url: '', origin: '' };
+    frame = { url: '', origin: '', processId: 7, routingId: this.ident };
+    private alive() {
+      if (this.destroyed) throw new TypeError('Object has been destroyed');
+    }
+    get id() {
+      this.alive();
+      return this.ident;
+    }
+    get mainFrame() {
+      this.alive();
+      return this.frame;
+    }
     navigationHistory = {
-      canGoBack: () => this.history.back,
-      goBack: () => void this.backs++,
+      canGoBack: () => (this.alive(), this.history.back),
+      goBack: () => (this.alive(), void this.backs++),
     };
     setUserAgent(userAgent: string) {
       this.userAgent = userAgent;
     }
     setWindowOpenHandler() {}
     loadURL(url: string) {
+      this.alive();
       this.loaded.push(url);
       return Promise.resolve();
     }
     loadFile(file: string) {
+      this.alive();
       this.loaded.push(toFileUrl(file).href);
       return Promise.resolve();
     }
     getURL() {
+      this.alive();
       return this.url;
     }
     reload() {
+      this.alive();
       this.reloads++;
     }
     stop() {
+      this.alive();
       this.stops++;
     }
     focus() {
+      this.alive();
       this.focused = true;
     }
     isFocused() {
@@ -61,9 +82,12 @@ const electron = await vi.hoisted(async () => {
       return this.destroyed;
     }
     close() {
+      if (this.destroyed) return;
       this.destroyed = true;
+      this.emit('destroyed');
     }
     send(channel: string, ...args: unknown[]) {
+      this.alive();
       this.sent.push({ channel, args });
     }
   }
@@ -190,7 +214,8 @@ type FakeWebContents = InstanceType<typeof electron.FakeWebContents>;
 type FakeView = InstanceType<typeof electron.FakeView>;
 type FakeBaseWindow = InstanceType<typeof electron.FakeBaseWindow>;
 
-installSignInGuards();
+// The packaged app's origin, and the dev server's (main.ts passes the one its window loads).
+installSignInGuards({ appOrigins: ['app://bitchord', 'http://localhost:5173'] });
 const results: unknown[] = [];
 onSignInResult((result) => results.push(result));
 
@@ -211,11 +236,29 @@ function open(url: string) {
 const lastState = (bar: FakeView) =>
   bar.webContents.sent.filter((m) => m.channel === 'bitchord-signin:state').at(-1)?.args[0] as Record<string, unknown> | undefined;
 
+/** A main-frame navigation commits: the frame has the URL by the time did-navigate fires. */
 const navigate = (page: FakeWebContents, url: string) => {
   page.url = url;
-  page.mainFrame = { url, origin: new URL(url).origin };
+  page.frame = { ...page.frame, url, origin: new URL(url).origin };
   page.emit('did-navigate', {}, url, 200, 'OK');
 };
+
+/** An in-page navigation; only the main frame's moves the frame's URL. */
+const inPage = (page: FakeWebContents, url: string, isMainFrame: boolean) => {
+  if (isMainFrame) page.frame = { ...page.frame, url };
+  page.emit('did-navigate-in-page', {}, url, isMainFrame, 1, 1);
+};
+
+/** did-fail-load as Electron 45 sends it, from the page's main frame unless told otherwise. */
+const failLoad = (
+  page: FakeWebContents,
+  code: number,
+  url: string,
+  { isMainFrame = true, processId = page.frame.processId, routingId = page.frame.routingId } = {},
+) => page.emit('did-fail-load', {}, code, `net error ${code}`, url, isMainFrame, processId, routingId);
+
+const barAction = (bar: FakeView, action: string) =>
+  electron.ipcListeners.get('bitchord-signin:action')!({ sender: bar.webContents, senderFrame: { url: BAR_URL } }, action);
 
 /** A navigation event as Electron 45 sends it: a details object that can be prevented. */
 function navigation(url: string, isMainFrame = true) {
@@ -290,10 +333,25 @@ describe('the bar shows committed URLs only', () => {
 
   it('flags an off-list https host, and follows in-page navigations of the main frame only', () => {
     const { page, bar } = open('https://accounts.google.com/ServiceLogin');
-    page.emit('did-navigate-in-page', {}, 'https://evil.example/#x', false, 1, 1);
+    inPage(page, 'https://evil.example/#x', false);
     expect(lastState(bar)?.host).not.toBe('evil.example');
-    page.emit('did-navigate-in-page', {}, 'https://sso.example.edu/#x', true, 1, 1);
+    inPage(page, 'https://sso.example.edu/#x', true);
     expect(lastState(bar)).toMatchObject({ host: 'sso.example.edu', expected: false, secure: true });
+  });
+
+  // A fenced frame's root counts as a main frame in Electron's events, with its own URL.
+  it("reads the host from the page's main frame, never the event's URL, and ignores other frames' failures", () => {
+    const { page, bar, content } = open('https://accounts.google.com/ServiceLogin');
+    navigate(page, 'https://accounts.google.com/ServiceLogin');
+    page.emit('did-navigate', {}, 'https://ads.example/fenced', 200, 'OK');
+    expect(lastState(bar)).toMatchObject({ host: 'accounts.google.com', expected: true });
+    page.emit('did-navigate-in-page', {}, 'https://ads.example/#x', true, 1, 1);
+    expect(lastState(bar)).toMatchObject({ host: 'accounts.google.com', expected: true });
+
+    failLoad(page, -105, 'https://ads.example/', { processId: 99, routingId: 99 });
+    failLoad(page, -105, 'https://ads.example/', { routingId: page.frame.routingId + 1000 });
+    expect(lastState(bar)).toMatchObject({ status: 'ready' });
+    expect(content.visible).toBe(true);
   });
 });
 
@@ -328,7 +386,7 @@ describe('navigation guard', () => {
 });
 
 describe('certificate errors', () => {
-  it('stops and hides the page, shows the error, and never trusts the certificate', () => {
+  it('stops and hides the page, shows the error, and never trusts the certificate', async () => {
     const { page, content, bar, win } = open('https://accounts.google.com/ServiceLogin');
     navigate(page, 'https://accounts.google.com/ServiceLogin');
     const callback = vi.fn();
@@ -352,13 +410,15 @@ describe('certificate errors', () => {
     expect(bar.bounds.height).toBe(760);
 
     // Nothing the page does afterwards brings it back.
-    page.emit('did-fail-load', {}, -202, 'ERR_CERT_AUTHORITY_INVALID', 'https://accounts.google.com/x', true);
+    failLoad(page, -202, 'https://accounts.google.com/x');
     navigate(page, 'https://accounts.google.com/ServiceLogin');
     expect(lastState(bar)).toMatchObject({ status: 'cert-error' });
     expect(content.visible).toBe(false);
 
+    // Not even a session cookie left from before turns this into a sign-in.
+    electron.cookieStore.push({ name: 'SAPISID', domain: '.youtube.com', path: '/', value: 'x' });
     win.close();
-    expect(results).toContainEqual({ service: 'google', result: 'failed', reason: 'certificate' });
+    await vi.waitFor(() => expect(results).toEqual([{ service: 'google', result: 'failed', reason: 'certificate' }]));
   });
 
   it("leaves other windows' and sub-frames' certificate errors alone", () => {
@@ -373,16 +433,15 @@ describe('certificate errors', () => {
 describe('load errors', () => {
   it('shows the error panel for a failed main-frame load, offers Retry, and ignores -3', () => {
     const { page, bar, content } = open('https://accounts.spotify.com/login');
-    page.emit('did-fail-load', {}, -3, 'ERR_ABORTED', 'https://accounts.spotify.com/login', true);
-    page.emit('did-fail-load', {}, -105, 'ERR_NAME_NOT_RESOLVED', 'https://ads.example/', false);
+    failLoad(page, -3, 'https://accounts.spotify.com/login');
+    failLoad(page, -105, 'https://ads.example/', { isMainFrame: false });
     expect(lastState(bar)?.status).not.toBe('load-error');
 
-    page.emit('did-fail-load', {}, -105, 'ERR_NAME_NOT_RESOLVED', 'https://accounts.spotify.com/login', true);
+    failLoad(page, -105, 'https://accounts.spotify.com/login');
     expect(lastState(bar)).toMatchObject({ status: 'load-error' });
     expect(content.visible).toBe(false);
 
-    const action = electron.ipcListeners.get('bitchord-signin:action')!;
-    action({ sender: bar.webContents, senderFrame: { url: BAR_URL } }, 'reload');
+    barAction(bar, 'reload');
     expect(page.loaded.at(-1)).toBe('https://accounts.spotify.com/login');
 
     navigate(page, 'https://accounts.spotify.com/login');
@@ -390,10 +449,128 @@ describe('load errors', () => {
     expect(content.visible).toBe(true);
   });
 
+  it('names the address that failed, and keeps the panel through Retry until something commits', () => {
+    const { page, bar, content } = open('https://accounts.spotify.com/login');
+    navigate(page, 'https://accounts.spotify.com/login');
+    failLoad(page, -105, 'https://challenge.spotify.com/c/x');
+    expect(lastState(bar)).toMatchObject({ status: 'load-error', host: 'challenge.spotify.com', secure: false, expected: false });
+
+    barAction(bar, 'reload');
+    expect(page.loaded.at(-1)).toBe('https://challenge.spotify.com/c/x');
+    expect(lastState(bar)).toMatchObject({ status: 'load-error', loading: true, host: 'challenge.spotify.com' });
+    expect(content.visible).toBe(false);
+
+    // The retry fails too: still the panel, no longer loading.
+    failLoad(page, -105, 'https://challenge.spotify.com/c/x');
+    page.emit('did-stop-loading');
+    expect(lastState(bar)).toMatchObject({ status: 'load-error', loading: false });
+    expect(content.visible).toBe(false);
+
+    barAction(bar, 'reload');
+    navigate(page, 'https://challenge.spotify.com/c/x');
+    expect(lastState(bar)).toMatchObject({ status: 'ready', host: 'challenge.spotify.com', secure: true });
+    expect(content.visible).toBe(true);
+  });
+
   it('treats a crashed page as a load error', () => {
     const { page, bar } = open('https://accounts.spotify.com/login');
     page.emit('render-process-gone', {}, { reason: 'crashed', exitCode: 1 });
     expect(lastState(bar)).toMatchObject({ status: 'load-error' });
+  });
+});
+
+describe('the bar going away', () => {
+  const crash = (bar: FakeView) => bar.webContents.emit('render-process-gone', {}, { reason: 'crashed', exitCode: 1 });
+
+  it('hides the page while the bar reloads, and shows it again once the bar is back', () => {
+    const { page, bar, content } = open('https://accounts.google.com/ServiceLogin');
+    navigate(page, 'https://accounts.google.com/ServiceLogin');
+    bar.webContents.emit('did-finish-load');
+    expect(content.visible).toBe(true);
+
+    crash(bar);
+    expect(content.visible).toBe(false);
+    expect(bar.webContents.loaded).toEqual([BAR_URL, BAR_URL]);
+    bar.webContents.emit('did-finish-load');
+    expect(content.visible).toBe(true);
+
+    failLoad(bar.webContents, -6, BAR_URL);
+    expect(content.visible).toBe(false);
+    expect(bar.webContents.loaded).toEqual([BAR_URL, BAR_URL, BAR_URL]);
+    bar.webContents.emit('did-finish-load');
+    expect(content.visible).toBe(true);
+
+    // Its own aborted loads and sub-frames don't count.
+    failLoad(bar.webContents, -3, BAR_URL);
+    failLoad(bar.webContents, -6, 'about:blank', { isMainFrame: false });
+    expect(content.visible).toBe(true);
+  });
+
+  it('keeps the page hidden behind an error panel that is still up when the bar comes back', () => {
+    const { page, bar, content } = open('https://accounts.google.com/ServiceLogin');
+    failLoad(page, -105, 'https://accounts.google.com/ServiceLogin');
+    crash(bar);
+    bar.webContents.emit('did-finish-load');
+    expect(content.visible).toBe(false);
+  });
+
+  it('closes the window when the bar fails to come back', async () => {
+    const { bar, win } = open('https://accounts.google.com/ServiceLogin');
+    for (let i = 0; i < 3; i++) crash(bar);
+    expect(win.destroyed).toBe(false);
+    crash(bar);
+    expect(win.destroyed).toBe(true);
+    await vi.waitFor(() => expect(results).toEqual([{ service: 'google', result: 'closed' }]));
+  });
+});
+
+describe('a page that closes itself', () => {
+  it('takes its window with it, and nothing reaches the gone page', async () => {
+    const { page, win } = open('https://accounts.spotify.com/login');
+    const id = page.id;
+    page.close(); // window.close() from the page
+    expect(win.destroyed).toBe(true);
+    await vi.waitFor(() => expect(results).toEqual([{ service: 'spotify', result: 'closed' }]));
+    expect(windows.browserWindows().map((w) => w.id)).not.toContain(id);
+    expect(() => closeBrowserWindow(id)).not.toThrow();
+  });
+
+  it("doesn't touch the page between its going and the window closing", () => {
+    const { page, bar } = open('https://accounts.spotify.com/login');
+    navigate(page, 'https://accounts.spotify.com/login');
+    const id = page.id;
+    page.destroyed = true; // gone, before 'destroyed' has been heard
+    expect(() => windows.browserWindows()).not.toThrow();
+    expect(windows.browserWindows().map((w) => w.id)).not.toContain(id);
+    for (const action of ['back', 'reload', 'focus-page']) expect(() => barAction(bar, action), action).not.toThrow();
+    expect(() => bar.webContents.emit('before-input-event', { preventDefault() {} }, { type: 'keyDown', key: 'F6' })).not.toThrow();
+  });
+});
+
+describe('client certificates', () => {
+  const ask = (contents: unknown) => {
+    const callback = vi.fn();
+    let prevented = false;
+    electron.app.emit('select-client-certificate', { preventDefault: () => (prevented = true) }, contents, 'https://x.example/', [{ subjectName: 'me' }], callback);
+    return { callback, prevented: () => prevented };
+  };
+
+  it('never offers one to a sign-in page or its bar', () => {
+    const { page, bar } = open('https://accounts.google.com/ServiceLogin');
+    for (const contents of [page, bar.webContents]) {
+      const { callback, prevented } = ask(contents);
+      expect(prevented()).toBe(true);
+      expect(callback).toHaveBeenCalledOnce();
+      expect(callback.mock.calls[0]).toEqual([]);
+    }
+  });
+
+  it('leaves every other request alone', () => {
+    for (const contents of [new electron.FakeWebContents(), null]) {
+      const { callback, prevented } = ask(contents);
+      expect(prevented()).toBe(false);
+      expect(callback).not.toHaveBeenCalled();
+    }
   });
 });
 
@@ -409,10 +586,36 @@ describe('the window title', () => {
 });
 
 describe('results', () => {
-  it('says closed when the window closes before the session cookie', () => {
+  it('says closed when the window closes without the session cookie', async () => {
+    electron.cookieStore.push({ name: 'sp_t', domain: 'open.spotify.com', path: '/', value: 'x' });
     const { win } = open('https://accounts.spotify.com/login?continue=https%3A%2F%2Fopen.spotify.com%2F');
     win.close();
-    expect(results).toEqual([{ service: 'spotify', result: 'closed' }]);
+    await vi.waitFor(() => expect(results).toEqual([{ service: 'spotify', result: 'closed' }]));
+  });
+
+  it('says completed when the session cookie is there as the window closes', async () => {
+    electron.cookieStore.push({ name: 'sp_dc', domain: '.spotify.com', path: '/', value: 'x' });
+    const { win } = open('https://accounts.spotify.com/login');
+    win.close();
+    await vi.waitFor(() => expect(results).toEqual([{ service: 'spotify', result: 'completed' }]));
+
+    results.length = 0;
+    electron.cookieStore.push({ name: 'SAPISID', domain: '.youtube.com', path: '/', value: 'x' });
+    open('https://accounts.google.com/ServiceLogin').win.close();
+    await vi.waitFor(() => expect(results).toEqual([{ service: 'google', result: 'completed' }]));
+  });
+
+  it("says closed for a Discord window the bridge didn't read: its session isn't a cookie", async () => {
+    electron.cookieStore.push({ name: '__dcfduid', domain: 'discord.com', path: '/', value: 'x' });
+    open('https://discord.com/login').win.close();
+    await vi.waitFor(() => expect(results).toEqual([{ service: 'discord', result: 'closed' }]));
+  });
+
+  it('says a load failed only when the cookie is not there either', async () => {
+    const { page, win } = open('https://accounts.spotify.com/login');
+    failLoad(page, -105, 'https://accounts.spotify.com/login');
+    win.close();
+    await vi.waitFor(() => expect(results).toEqual([{ service: 'spotify', result: 'failed', reason: 'load' }]));
   });
 
   it('says completed, and closes, once the page lands with the cookie', async () => {
@@ -420,14 +623,14 @@ describe('results', () => {
     const { page, win } = open('https://accounts.google.com/ServiceLogin?continue=https://music.youtube.com/');
     navigate(page, 'https://music.youtube.com/');
     await vi.waitFor(() => expect(win.destroyed).toBe(true));
-    expect(results).toEqual([{ service: 'google', result: 'completed' }]);
+    await vi.waitFor(() => expect(results).toEqual([{ service: 'google', result: 'completed' }]));
     expect(page.destroyed).toBe(true);
   });
 
-  it('says completed when the bridge closes the tab it read', () => {
+  it('says completed when the bridge closes the tab it read', async () => {
     const { page } = open('https://discord.com/app');
     closeBrowserWindow(page.id, 'completed');
-    expect(results).toEqual([{ service: 'discord', result: 'completed' }]);
+    await vi.waitFor(() => expect(results).toEqual([{ service: 'discord', result: 'completed' }]));
   });
 });
 
@@ -501,6 +704,31 @@ describe('session permissions', () => {
 
       expect(electron.permission.check!(page, permission, 'https://accounts.google.com', {}), permission).toBe(false);
       expect(electron.permission.check!(mainPage, permission, 'app://bitchord', {}), permission).toBe(true);
+    }
+  });
+
+  // A check with no page behind it (a service worker's, say) is decided by who asks.
+  it("allows a check without a page only for the app's own origins", () => {
+    for (const permission of ['notifications', 'background-sync', 'persistent-storage', 'clipboard-sanitized-write']) {
+      for (const origin of ['app://bitchord', 'app://bitchord/', 'http://localhost:5173/']) {
+        expect(electron.permission.check!(null, permission, origin, {}), `${permission} ${origin}`).toBe(true);
+      }
+      for (const origin of [
+        'https://accounts.google.com/',
+        'https://discord.com',
+        'https://open.spotify.com/',
+        'http://localhost:5174/',
+        'https://localhost:5173/',
+        'app://bitchord.evil',
+        'app://evil',
+        'null',
+        '',
+      ]) {
+        expect(electron.permission.check!(null, permission, origin, {}), `${permission} ${origin}`).toBe(false);
+      }
+      const asked = vi.fn();
+      electron.permission.request!(null, permission, asked, { requestingUrl: 'https://accounts.google.com/x' });
+      expect(asked).toHaveBeenCalledWith(false);
     }
   });
 });

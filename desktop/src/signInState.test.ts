@@ -68,6 +68,22 @@ describe('describeUrl', () => {
     expect(describeUrl('https://discord.com/app', null).expected).toBe(false);
   });
 
+  it("expects the federated sign-in hosts a service's own page sends people to", () => {
+    // Spotify's "Continue with Google / Apple / Facebook".
+    for (const url of ['https://accounts.google.com/o/oauth2/v2/auth', 'https://appleid.apple.com/auth/authorize', 'https://www.facebook.com/dialog/oauth']) {
+      expect(describeUrl(url, 'spotify').expected, url).toBe(true);
+    }
+    // Google's cookie consent, which a sign-in can pass through.
+    expect(describeUrl('https://consent.youtube.com/m', 'google').expected).toBe(true);
+    expect(describeUrl('https://consent.google.com/m', 'google').expected).toBe(true);
+    // Exact hosts still: no other subdomain, and not for another service.
+    for (const url of ['https://m.facebook.com/', 'https://facebook.com/', 'https://apple.com/', 'https://idmsa.apple.com/']) {
+      expect(describeUrl(url, 'spotify').expected, url).toBe(false);
+    }
+    expect(describeUrl('https://www.facebook.com/', 'google').expected).toBe(false);
+    expect(describeUrl('https://consent.youtube.com/', 'spotify').expected).toBe(false);
+  });
+
   it('gives no host for something that is not a web address', () => {
     expect(describeUrl('about:blank', 'google')).toEqual({ host: '', secure: false, expected: false });
     expect(describeUrl('not a url', 'google')).toEqual({ host: '', secure: false, expected: false });
@@ -142,6 +158,14 @@ describe('the words the bar shows', () => {
     expect(words.label).toBe('Certificate not valid: accounts.google.com');
     // Even if the state still says https, a certificate error wins.
     expect(barWords(state({ status: 'cert-error' })).label).not.toMatch(/encrypted/i);
+  });
+
+  it('never calls an address that failed to load encrypted', () => {
+    const words = barWords(state({ status: 'load-error', host: 'challenge.spotify.com', secure: false, expected: false }));
+    expect(words.glyph).toBe('warning');
+    expect(words.security).toBe('Didn’t load:');
+    expect(words.label).toBe('Didn’t load: challenge.spotify.com');
+    expect(barWords(state({ status: 'load-error' })).label).not.toMatch(/encrypted/i);
   });
 
   it('titles the window from the host only', () => {

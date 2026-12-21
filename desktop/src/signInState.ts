@@ -7,18 +7,34 @@
 export type SignInService = 'google' | 'spotify' | 'discord';
 
 /**
- * Each service's own sign-in hosts, exactly (no wildcards), and the cookie
+ * Each service's own sign-in hosts, exactly (no wildcards), with the
+ * federated sign-in hosts its own page sends people to, and the cookie
  * domains "Sign out on this computer" clears (a domain covers its subdomains).
  */
 export const SERVICES: Record<SignInService, { name: string; hosts: readonly string[]; cookieDomains: readonly string[] }> = {
   google: {
     name: 'Google',
-    hosts: ['accounts.google.com', 'accounts.youtube.com', 'music.youtube.com', 'www.youtube.com'],
+    hosts: [
+      'accounts.google.com',
+      'accounts.youtube.com',
+      'music.youtube.com',
+      'www.youtube.com',
+      // Cookie consent, on the way in for some regions.
+      'consent.youtube.com',
+      'consent.google.com',
+    ],
     cookieDomains: ['google.com', 'youtube.com'],
   },
   spotify: {
     name: 'Spotify',
-    hosts: ['accounts.spotify.com', 'open.spotify.com'],
+    hosts: [
+      'accounts.spotify.com',
+      'open.spotify.com',
+      // "Continue with Google / Apple / Facebook".
+      'accounts.google.com',
+      'appleid.apple.com',
+      'www.facebook.com',
+    ],
     cookieDomains: ['spotify.com'],
   },
   discord: {
@@ -122,6 +138,10 @@ export function barWords(state: SignInBarState): BarWords {
   if (state.status === 'cert-error') {
     // The panel below says what happened; the bar never calls this connection encrypted.
     return { glyph: 'warning', security: 'Certificate not valid:', warning: null, label: `Certificate not valid: ${state.host}` };
+  }
+  if (state.status === 'load-error') {
+    // The address that failed: nothing from it is on screen, so nothing about it is claimed.
+    return { glyph: 'warning', security: 'Didn’t load:', warning: null, label: `Didn’t load: ${state.host}` };
   }
   const glyph = state.secure && state.expected ? 'lock' : 'warning';
   const security = state.secure ? 'Encrypted connection to' : 'Not encrypted:';

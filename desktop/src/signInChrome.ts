@@ -60,12 +60,12 @@ function render(state: SignInBarState | null): void {
   host.textContent = state.host;
   warning.textContent = words.warning ?? '';
   warning.hidden = words.warning === null;
-  address.title = words.label;
   // Nothing committed yet: just the word.
   if (!state.host) security.textContent = words.label;
 
-  progress.hidden = !state.loading || error !== null;
-  loadingLabel.hidden = !state.loading || !state.host || error !== null;
+  // Retry keeps the panel up while it loads (windows.ts), so loading shows over the panel too.
+  progress.hidden = !state.loading;
+  loadingLabel.hidden = !state.loading || !state.host;
 
   back.disabled = !state.canGoBack || error !== null;
   reload.disabled = error !== null;

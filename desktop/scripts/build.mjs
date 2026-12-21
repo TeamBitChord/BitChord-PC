@@ -99,10 +99,18 @@ await build({
   target: 'chrome130',
   format: 'iife',
   sourcemap: false,
+  minify: true,
+});
+
+await build({
+  entryPoints: [`${root}src/signInChrome.css`],
+  outfile: `${root}out/signInChrome.css`,
+  target: 'chrome130',
+  minify: true,
+  logLevel: 'info',
 });
 
 cpSync(`${root}src/signInChrome.html`, `${root}out/signInChrome.html`);
-cpSync(`${root}src/signInChrome.css`, `${root}out/signInChrome.css`);
 
 buildNativeAudio();
 

@@ -55,20 +55,31 @@ export function openExternally(url: string): void {
 
 /**
  * When a sign-in has finished: the window lands back on the service with its
- * session cookie set, and closes itself.
+ * session cookie set, and closes itself. The same cookie, there as a window
+ * closes, says the sign-in went through. Discord's session isn't a cookie:
+ * the bridge reads it from the page and closes the window (closeBrowserWindow).
  */
-const FINISHED: { start: RegExp; landed: RegExp; cookie: { url: string; name: string } }[] = [
+const FINISHED: { service: SignInService; start: RegExp; landed: RegExp; cookie: { url: string; name: string } }[] = [
   {
+    service: 'google',
     start: /^https:\/\/accounts\.google\.com\//,
     landed: /^https:\/\/(music|www)\.youtube\.com\//,
     cookie: { url: 'https://music.youtube.com/', name: 'SAPISID' },
   },
   {
+    service: 'spotify',
     start: /^https:\/\/accounts\.spotify\.com\//,
     landed: /^https:\/\/open\.spotify\.com\//,
     cookie: { url: 'https://open.spotify.com/', name: 'sp_dc' },
   },
 ];
+
+async function hasSession(service: SignInService): Promise<boolean> {
+  const finish = FINISHED.find((f) => f.service === service);
+  if (!finish) return false;
+  const [cookie] = await session.defaultSession.cookies.get(finish.cookie).catch(() => []);
+  return !!cookie;
+}
 
 /** What the page hears when a sign-in window goes away (preload.ts, `signIn.onResult`). */
 export interface SignInResult {
@@ -82,14 +93,20 @@ interface SignInWindow {
   bar: WebContentsView;
   content: WebContentsView;
   state: SignInBarState;
-  /** Set once the sign-in is known to have finished; otherwise closing says closed or failed. */
+  /** Set once the sign-in is known to have finished; otherwise closing checks for the session. */
   completed: boolean;
   /** The address a load error failed at, for Retry. */
   retryUrl: string | null;
+  /** The bar is loaded and showing; while it isn't, neither is the page. */
+  barUp: boolean;
+  /** The bar's failed loads and crashes since it last loaded. */
+  barFailures: number;
 }
 
 const BAR_HEIGHT = 48;
 const BAR_FILE = join(__dirname, 'signInChrome.html');
+/** How often the bar is reloaded after failing before its window closes instead. */
+const BAR_RELOADS = 3;
 
 /** By the page's webContents id: the "tab id" the shim hands the extension's code. */
 const windows = new Map<number, SignInWindow>();
@@ -120,14 +137,19 @@ const isGoogle = (url: string) => {
   }
 };
 
+const alive = (contents: WebContents) => !contents.isDestroyed();
+
+/** The page shows only under a working bar, and only when there's no error to show instead. */
+const pageShown = (rec: SignInWindow) => rec.state.status === 'ready' && rec.barUp;
+
 /** Bar on top; the page under it, or, when it can't be shown, hidden behind a full-height panel. */
 function layout(rec: SignInWindow): void {
   if (rec.win.isDestroyed()) return;
   const { width, height } = rec.win.getContentBounds();
-  const panel = rec.state.status !== 'ready';
-  rec.bar.setBounds({ x: 0, y: 0, width, height: panel ? height : BAR_HEIGHT });
+  const shown = pageShown(rec);
+  rec.bar.setBounds({ x: 0, y: 0, width, height: shown ? BAR_HEIGHT : height });
   rec.content.setBounds({ x: 0, y: BAR_HEIGHT, width, height: Math.max(0, height - BAR_HEIGHT) });
-  rec.content.setVisible(!panel);
+  rec.content.setVisible(shown);
 }
 
 function update(rec: SignInWindow, patch: Partial<SignInBarState>): void {
@@ -136,22 +158,41 @@ function update(rec: SignInWindow, patch: Partial<SignInBarState>): void {
   if (rec.win.isDestroyed()) return;
   // The title comes from our state alone; the page's <title> never reaches a BaseWindow.
   rec.win.setTitle(windowTitle(rec.state));
-  if (!rec.bar.webContents.isDestroyed()) rec.bar.webContents.send('bitchord-signin:state', rec.state);
+  if (alive(rec.bar.webContents)) rec.bar.webContents.send('bitchord-signin:state', rec.state);
   if (before.status === rec.state.status) return;
   layout(rec);
   // The panel takes the hidden page's focus, and gives it back once the page shows again.
-  if (rec.state.status === 'ready') rec.content.webContents.focus();
-  else rec.bar.webContents.focus();
+  if (pageShown(rec)) focusPage(rec);
+  else if (alive(rec.bar.webContents)) rec.bar.webContents.focus();
 }
 
 function focusPage(rec: SignInWindow): void {
-  if (rec.state.status !== 'ready') return focusBar(rec);
-  rec.content.webContents.focus();
+  if (!pageShown(rec)) return focusBar(rec);
+  if (alive(rec.content.webContents)) rec.content.webContents.focus();
 }
 
 function focusBar(rec: SignInWindow): void {
+  if (!alive(rec.bar.webContents)) return;
   rec.bar.webContents.focus();
   rec.bar.webContents.send('bitchord-signin:focus');
+}
+
+function closeWindow(rec: SignInWindow): void {
+  if (!rec.win.isDestroyed()) rec.win.close();
+}
+
+/** What a load error shows in the bar: the address that failed, claimed neither encrypted nor expected. */
+function failedAt(url: string, service: SignInService | null): Partial<SignInBarState> {
+  return { host: describeUrl(url, service).host, secure: false, expected: false };
+}
+
+/** How a window that has closed ended: in that order, so a refused certificate is never reported as a sign-in. */
+async function outcome(rec: SignInWindow, service: SignInService): Promise<SignInResult> {
+  if (rec.completed) return { service, result: 'completed' };
+  if (rec.state.status === 'cert-error') return { service, result: 'failed', reason: 'certificate' };
+  if (await hasSession(service)) return { service, result: 'completed' };
+  if (rec.state.status === 'load-error') return { service, result: 'failed', reason: 'load' };
+  return { service, result: 'closed' };
 }
 
 /** F6 and Shift+F6 move between the bar and the page; Ctrl+W (Cmd+W) closes the window. */
@@ -166,7 +207,7 @@ function onKey(rec: SignInWindow, from: 'bar' | 'page') {
     }
     if ((input.control || input.meta) && !input.alt && !input.shift && input.key.toLowerCase() === 'w') {
       event.preventDefault();
-      rec.win.close();
+      closeWindow(rec);
     }
   };
 }
@@ -208,25 +249,59 @@ export function openBrowserWindow(url: string, parent?: BaseWindow | null): WebC
   win.contentView.addChildView(content);
   win.contentView.addChildView(bar);
 
-  const rec: SignInWindow = { win, bar, content, state: initialState(service), completed: false, retryUrl: null };
+  const rec: SignInWindow = {
+    win,
+    bar,
+    content,
+    state: initialState(service),
+    completed: false,
+    retryUrl: null,
+    barUp: true,
+    barFailures: 0,
+  };
   const page = content.webContents;
-  windows.set(page.id, rec);
-  bars.set(bar.webContents.id, rec);
+  // A destroyed webContents throws on everything, its id included: keep the ids for cleanup.
+  const pageId = page.id;
+  const barId = bar.webContents.id;
+  windows.set(pageId, rec);
+  bars.set(barId, rec);
   layout(rec);
   win.on('resize', () => layout(rec));
 
   if (electronUserAgent && isGoogle(url)) page.setUserAgent(electronUserAgent);
 
+  // A failed load rejects the promise and fires did-fail-load, which is where it's handled.
+  const load = (next: string) => void page.loadURL(next).catch(() => {});
+  const loadBar = () => void bar.webContents.loadFile(BAR_FILE).catch(() => {});
+
   // ---- The bar: our own file, and it stays on it.
   bar.webContents.on('will-navigate', (event) => event.preventDefault());
   bar.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   bar.webContents.on('before-input-event', onKey(rec, 'bar'));
-  void bar.webContents.loadFile(BAR_FILE);
+  // Without its bar the page has no address above it: it hides until the bar is back.
+  const barDown = () => {
+    if (win.isDestroyed()) return;
+    rec.barUp = false;
+    layout(rec);
+    if (++rec.barFailures > BAR_RELOADS) return closeWindow(rec);
+    if (alive(bar.webContents)) loadBar();
+  };
+  bar.webContents.on('render-process-gone', barDown);
+  bar.webContents.on('did-fail-load', (_event, errorCode, _description, _url, isMainFrame) => {
+    if (isMainFrame && errorCode !== -3) barDown();
+  });
+  bar.webContents.on('did-finish-load', () => {
+    rec.barFailures = 0;
+    if (rec.barUp) return;
+    rec.barUp = true;
+    layout(rec);
+  });
+  loadBar();
 
   // ---- The page.
   // Popups inside a sign-in (Google's account chooser, "Continue with…") stay in this window.
   page.setWindowOpenHandler(({ url: next }) => {
-    if (opensInApp(next)) void page.loadURL(next);
+    if (opensInApp(next)) load(next);
     else openExternally(next);
     return { action: 'deny' };
   });
@@ -234,30 +309,36 @@ export function openBrowserWindow(url: string, parent?: BaseWindow | null): WebC
   page.on('will-redirect', guardNavigation);
   page.on('page-title-updated', (event) => event.preventDefault());
   page.on('before-input-event', onKey(rec, 'page'));
+  // window.close() from the page: the window goes with it.
+  page.once('destroyed', () => closeWindow(rec));
 
-  const commit = (committed: string) => {
+  // The address is the main frame's, read from the frame itself: a fenced
+  // frame's navigation reaches these events as a main frame's too.
+  const commit = () => {
     // A refused certificate is final: nothing the page does afterwards shows it again.
-    if (rec.state.status === 'cert-error') return;
-    update(rec, { ...describeUrl(committed, service), status: 'ready', canGoBack: page.navigationHistory.canGoBack() });
+    if (rec.state.status === 'cert-error' || !alive(page)) return;
+    update(rec, { ...describeUrl(page.mainFrame.url, service), status: 'ready', canGoBack: page.navigationHistory.canGoBack() });
   };
-  page.on('did-navigate', (_event, committed) => commit(committed));
-  page.on('did-navigate-in-page', (_event, committed, isMainFrame) => {
-    if (isMainFrame) commit(committed);
+  page.on('did-navigate', () => commit());
+  page.on('did-navigate-in-page', (_event, _url, isMainFrame) => {
+    if (isMainFrame) commit();
   });
   page.on('did-start-navigation', (details) => {
     if (details.isMainFrame && !details.isSameDocument) update(rec, { loading: true });
   });
   page.on('did-stop-loading', () => update(rec, { loading: false }));
-  page.on('did-fail-load', (_event, errorCode, _description, validatedURL, isMainFrame) => {
+  page.on('did-fail-load', (_event, errorCode, _description, validatedURL, isMainFrame, frameProcessId, frameRoutingId) => {
     // -3 is ERR_ABORTED: a navigation that was replaced or stopped, ours included.
-    if (!isMainFrame || errorCode === -3 || rec.state.status === 'cert-error') return;
+    if (!isMainFrame || errorCode === -3 || rec.state.status === 'cert-error' || !alive(page)) return;
+    const { processId, routingId } = page.mainFrame;
+    if (frameProcessId !== processId || frameRoutingId !== routingId) return;
     rec.retryUrl = validatedURL;
-    update(rec, { status: 'load-error', loading: false });
+    update(rec, { ...failedAt(validatedURL, service), status: 'load-error', loading: false });
   });
   page.on('render-process-gone', () => {
-    if (rec.state.status === 'cert-error') return;
+    if (rec.state.status === 'cert-error' || !alive(page)) return;
     rec.retryUrl = page.getURL() || url;
-    update(rec, { status: 'load-error', loading: false });
+    update(rec, { ...failedAt(rec.retryUrl, service), status: 'load-error', loading: false });
   });
 
   const finish = FINISHED.find((f) => f.start.test(url));
@@ -272,39 +353,30 @@ export function openBrowserWindow(url: string, parent?: BaseWindow | null): WebC
   }
 
   win.on('closed', () => {
-    windows.delete(page.id);
-    bars.delete(bar.webContents.id);
+    windows.delete(pageId);
+    bars.delete(barId);
     // A view's page isn't tied to its window: close both so neither keeps running.
-    for (const contents of [page, bar.webContents]) if (!contents.isDestroyed()) contents.close();
+    for (const contents of [page, bar.webContents]) if (alive(contents)) contents.close();
     if (!service) return;
-    const { status } = rec.state;
-    resultListener?.(
-      rec.completed
-        ? { service, result: 'completed' }
-        : status === 'cert-error'
-          ? { service, result: 'failed', reason: 'certificate' }
-          : status === 'load-error'
-            ? { service, result: 'failed', reason: 'load' }
-            : { service, result: 'closed' },
-    );
+    void outcome(rec, service).then((result) => resultListener?.(result));
   });
 
-  void page.loadURL(url);
+  load(url);
   page.focus();
   return page;
 }
 
 export function browserWindows(): { id: number; url: string }[] {
   return [...windows.entries()]
-    .filter(([, rec]) => !rec.win.isDestroyed())
+    .filter(([, rec]) => !rec.win.isDestroyed() && alive(rec.content.webContents))
     .map(([id, rec]) => ({ id, url: rec.content.webContents.getURL() }));
 }
 
 /** Closes a sign-in window by its tab id; `completed` when the bridge closes the tab it has read (Discord). */
-export function closeBrowserWindow(id: number, outcome?: 'completed'): void {
+export function closeBrowserWindow(id: number, ending?: 'completed'): void {
   const rec = windows.get(id);
   if (!rec || rec.win.isDestroyed()) return;
-  if (outcome === 'completed') rec.completed = true;
+  if (ending === 'completed') rec.completed = true;
   rec.win.close();
 }
 
@@ -335,11 +407,30 @@ function barWindow(event: { sender: WebContents; senderFrame?: Electron.WebFrame
   return isBarFile(event.senderFrame?.url) ? rec : null;
 }
 
+/** `scheme://host[:port]` of a URL or origin, trailing slash or not; null for anything else. */
+function originOf(url: string | undefined): string | null {
+  try {
+    const { protocol, host } = new URL(url ?? '');
+    return host ? `${protocol}//${host}` : null;
+  } catch {
+    return null;
+  }
+}
+
 let installed = false;
 
-export function installSignInGuards(): void {
+/**
+ * `appOrigins`: the origins of the app's own page (main.ts), the only ones a
+ * permission is granted to when no page is behind the check, as with a
+ * service worker's.
+ */
+export function installSignInGuards({ appOrigins }: { appOrigins: readonly string[] }): void {
   if (installed) return;
   installed = true;
+  const isAppOrigin = (url: string | undefined) => {
+    const origin = originOf(url);
+    return origin !== null && appOrigins.includes(origin);
+  };
 
   // Electron refuses a certificate Chromium rejected unless a listener
   // prevents that; this one never does. A refusal in a sign-in page's main
@@ -353,35 +444,47 @@ export function installSignInGuards(): void {
     update(rec, { host, secure: false, expected: false, status: 'cert-error', loading: false });
   });
 
+  // A client certificate is never offered to a sign-in page, or to its bar.
+  app.on('select-client-certificate', (event, contents, _url, _certificates, callback) => {
+    if (!contents || !isSignInContents(contents)) return;
+    event.preventDefault();
+    callback();
+  });
+
   // Electron grants every permission unless told otherwise, and the app's own
   // page relies on that (clipboard, full screen, audio output devices): it
   // keeps it. A sign-in window gets none, full screen included, so the page
-  // can never cover the bar.
+  // can never cover the bar. A check or request with no page behind it is
+  // granted only to the app's own origins.
   const appSession = session.defaultSession;
-  appSession.setPermissionRequestHandler((contents, _permission, callback) => callback(!isSignInContents(contents)));
-  appSession.setPermissionCheckHandler((contents) => !isSignInContents(contents));
+  appSession.setPermissionRequestHandler((contents, _permission, callback, details) =>
+    callback(contents ? !isSignInContents(contents) : isAppOrigin(details?.requestingUrl)),
+  );
+  appSession.setPermissionCheckHandler((contents, _permission, requestingOrigin) =>
+    contents ? !isSignInContents(contents) : isAppOrigin(requestingOrigin),
+  );
 
   ipcMain.handle('bitchord-signin:get-state', (event) => barWindow(event)?.state ?? null);
   ipcMain.on('bitchord-signin:action', (event, action: unknown) => {
     const rec = barWindow(event);
     if (!rec) return;
     const page = rec.content.webContents;
+    if (action === 'close') return closeWindow(rec);
+    if (!alive(page)) return;
     switch (action) {
       case 'back':
         if (rec.state.status === 'ready' && page.navigationHistory.canGoBack()) page.navigationHistory.goBack();
         break;
       case 'reload':
         if (rec.state.status === 'load-error') {
+          // The panel stays up, loading, until the main frame commits something (commit).
           const retry = rec.retryUrl;
-          update(rec, { status: 'ready', loading: true });
-          if (retry && navigationVerdict(retry) === 'allow') void page.loadURL(retry);
+          update(rec, { loading: true });
+          if (retry && navigationVerdict(retry) === 'allow') void page.loadURL(retry).catch(() => {});
           else page.reload();
         } else if (rec.state.status === 'ready') {
           page.reload();
         }
-        break;
-      case 'close':
-        rec.win.close();
         break;
       case 'focus-page':
         focusPage(rec);
