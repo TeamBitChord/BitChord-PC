@@ -1,6 +1,8 @@
 // First: the `browser` global the extension's lib code expects.
 import { chromeUserAgent, EXTENSION_ORIGIN, extensionStorage, setTabsHost } from './browserShim';
 
+import { dispose as stopKaraokeWorker } from './karaoke/client';
+import { registerKaraoke } from './karaoke/ipc';
 import { app, BrowserWindow, ipcMain, net, protocol, session } from 'electron';
 import { existsSync, statSync } from 'node:fs';
 import { join, normalize, sep } from 'node:path';
@@ -112,8 +114,29 @@ function serveRenderer(): void {
     if (!file.startsWith(RENDERER_DIR + sep) || !existsSync(file) || statSync(file).isDirectory()) {
       file = join(RENDERER_DIR, 'index.html');
     }
-    return net.fetch(pathToFileURL(file).toString(), { bypassCustomProtocolHandlers: true });
+    return withIsolation(net.fetch(pathToFileURL(file).toString(), { bypassCustomProtocolHandlers: true }));
   });
+}
+
+/**
+ * Cross-origin isolation for the page, on every platform: Chromium gives a
+ * page SharedArrayBuffer, and so Automix's models their WebAssembly threads
+ * (app/src/playback/automix/analysis/models.ts), only when its document and
+ * workers come with these two headers. `credentialless` rather than
+ * `require-corp`: cover art, thumbnails and audio from other origins load as
+ * before, only without cookies, which they don't use. The page opens no
+ * iframes, and its one window.open is `noreferrer`, which COOP leaves alone.
+ */
+const ISOLATION_HEADERS: Record<string, string> = {
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Cross-Origin-Embedder-Policy': 'credentialless',
+};
+
+async function withIsolation(pending: Promise<Response>): Promise<Response> {
+  const res = await pending;
+  const headers = new Headers(res.headers);
+  for (const [k, v] of Object.entries(ISOLATION_HEADERS)) headers.set(k, v);
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
 }
 
 // ---- Header rules ----------------------------------------------------------------
@@ -174,6 +197,14 @@ function installHeaderRules(): void {
       if (isPartyRequest(request)) deleteHeader(headers, 'origin');
     },
     extraResponseHeaders(request, headers) {
+      // The dev server's page gets the isolation app:// gives the packaged one (withIsolation).
+      if (DEV && originOf(request.url) === DEV_ORIGIN) {
+        for (const [k, v] of Object.entries(ISOLATION_HEADERS)) {
+          deleteHeader(headers, k.toLowerCase());
+          headers[k] = [v];
+        }
+        return;
+      }
       if (isLyricRequest(request)) {
         deleteHeader(headers, 'access-control-allow-origin');
         headers['Access-Control-Allow-Origin'] = ['*'];
@@ -323,7 +354,12 @@ function createMainWindow(): void {
   // Minimised or in the tray: the page goes to the background and lets go of memory.
   releaseMemoryWhileHidden(mainWindow);
 
+  mainWindow.webContents.on('render-process-gone', () => void stopKaraokeWorker());
+  mainWindow.webContents.on('did-start-navigation', (_event, _url, inPlace, mainFrame) => {
+    if (mainFrame && !inPlace) void stopKaraokeWorker();
+  });
   mainWindow.on('closed', () => {
+    void stopKaraokeWorker();
     mainWindow = null;
     discord.allPagesClosed();
     // Sign-in windows don't outlive the player (macOS keeps the app itself running).
@@ -378,6 +414,7 @@ function serveDownloadedCovers(): void {
 }
 
 app.whenReady().then(async () => {
+  if (process.platform === 'win32' && process.arch === 'x64') registerKaraoke(fromPage);
   try {
     ensureAppFolders();
   } catch (error) {

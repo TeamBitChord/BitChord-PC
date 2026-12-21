@@ -24,6 +24,13 @@ import {
  */
 contextBridge.exposeInMainWorld('bitchordDesktop', {
   platform: process.platform,
+  karaoke: process.platform === 'win32' && process.arch === 'x64' ? {
+    installed: () => ipcRenderer.invoke('karaoke:installed'),
+    download: () => ipcRenderer.invoke('karaoke:download'),
+    remove: () => ipcRenderer.invoke('karaoke:remove'),
+    separate: (pcm: Float32Array, offset: number, count: number) => ipcRenderer.invoke('karaoke:separate', pcm, offset, count),
+    dispose: () => ipcRenderer.invoke('karaoke:dispose'),
+  } : undefined,
   deviceHeading: () => ipcRenderer.invoke('bitchord-desktop:device-heading'),
   settings: {
     get: () => ipcRenderer.invoke('bitchord-desktop:settings'),

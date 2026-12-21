@@ -45,10 +45,14 @@ export function KaraokeControl({ singable }: { singable: boolean }) {
 export function KaraokeNote({ singable }: { singable: boolean }) {
   const on = useKaraoke((s) => s.on);
   const status = useKaraoke((s) => s.status);
+  const fallback = useKaraoke((s) => s.fallback);
   const mixing = usePlayer((s) => s.automix || s.crossfadeSec > 0);
   if (!singable || !on) return null;
   const note =
-    status === 'failed' ? 'Karaoke couldn’t read this song.' : mixing ? 'Automix and crossfade are paused while you sing.' : null;
+    status === 'failed' ? 'Karaoke couldn’t read this song.'
+      : fallback ? 'Enhanced unavailable. Using Standard on CPU.'
+      : mixing ? 'Automix and crossfade are paused while you sing.'
+      : null;
   return note ? (
     <p className="px-6 pb-1 type-[400_12px/16px] text-secondary" role="status">
       {note}

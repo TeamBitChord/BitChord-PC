@@ -186,6 +186,13 @@ export interface ListedDownloadFile {
 }
 
 interface DesktopApi {
+  karaoke?: {
+    installed(): Promise<boolean>;
+    download(): Promise<boolean>;
+    remove(): Promise<boolean>;
+    separate(pcm: Float32Array, offset: number, count: number): Promise<Float32Array>;
+    dispose(): Promise<void>;
+  };
   platform: string;
   deviceHeading?: () => Promise<string | null>;
   settings: {

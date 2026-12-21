@@ -14,6 +14,8 @@ import type { KaraokeMessage } from './karaoke.worklet';
 import type { MaskRequest, MaskResponse } from './karaoke.worker';
 import { MODEL_RATE, type MaskWindow, neededWindows, STEP_SEC, WINDOW_SAMPLES } from './masks';
 import { useKaraoke } from './store';
+import { desktop } from '@/desktop';
+import { STRIDE, PAD } from './stems';
 
 const TICK_MS = 250;
 const NEXT_FROM_END_SEC = 40;
@@ -39,6 +41,9 @@ export function startKaraoke(): () => void {
   const aborts = new AbortController();
   const worker = new Worker(new URL('./karaoke.worker.ts', import.meta.url), { type: 'module' });
   let current = '';
+  let enhanced = useKaraoke.getState().mode === 'enhanced' ? desktop?.karaoke : undefined;
+  const ready = new Set<number>();
+  let busy = false;
 
   const post = (m: KaraokeMessage, transfer: Transferable[] = []) => node?.port.postMessage(m, transfer);
   const fail = () => useKaraoke.setState({ status: 'failed' });
@@ -91,7 +96,10 @@ export function startKaraoke(): () => void {
   function anchor() {
     const audio = route?.audio;
     if (!audio || !ctx) return;
-    post({ type: 'anchor', trackSec: audio.currentTime, ctxSec: ctx.currentTime });
+    post({
+      type: 'anchor', trackSec: audio.currentTime, ctxSec: ctx.currentTime,
+      playing: !audio.paused && !audio.seeking && audio.readyState >= 3, rate: audio.playbackRate,
+    });
   }
 
   let route: Awaited<ReturnType<typeof karaokeRoute>> = null;
@@ -118,8 +126,49 @@ export function startKaraoke(): () => void {
     deck.setInsert(node);
     deckGeneration = usePlayer.getState().deck;
     current = '';
-    useKaraoke.setState({ latencySec: LATENCY / ctx.sampleRate });
-    for (const event of ['play', 'seeked', 'ratechange'] as const) route.audio.addEventListener(event, anchor, { signal: aborts.signal });
+    post({ type: 'enhanced', value: !!enhanced });
+    useKaraoke.setState({ latencySec: enhanced ? 0 : LATENCY / ctx.sampleRate });
+    for (const event of ['play', 'playing', 'pause', 'waiting', 'seeking', 'seeked', 'ratechange'] as const) {
+      route.audio.addEventListener(event, anchor, { signal: aborts.signal });
+    }
+  }
+
+  async function prepareStem(track: TrackAudio) {
+    if (busy || !enhanced) return;
+    busy = true;
+    const target = node;
+    try {
+      const samples = await track.samples;
+      if (!samples || stopped || node !== target || current !== track.id) return;
+      const now = () => Math.max(0, Math.floor((route?.audio.currentTime ?? 0) * MODEL_RATE / STRIDE));
+      const first = now();
+      const index = ready.has(first) ? first + 1 : first;
+      const start = index * STRIDE;
+      if (ready.has(index) || start >= samples.left.length) return;
+      const count = Math.min(STRIDE, samples.left.length - start);
+      const from = Math.max(0, start - PAD);
+      const to = Math.min(samples.left.length, start + count + PAD);
+      const input = new Float32Array(2 * (to - from));
+      for (let f = from; f < to; f++) {
+        input[2 * (f - from)] = samples.left[f]!;
+        input[2 * (f - from) + 1] = samples.right[f]!;
+      }
+      const pcm = await enhanced.separate(input, start - from, count);
+      if (stopped || target !== node || current !== track.id || index < now() || index > now() + 1) return;
+      for (const k of ready) if (Math.abs(k - index) > 2) ready.delete(k);
+      ready.add(index);
+      const original = input.subarray(2 * (start - from), 2 * (start - from + count));
+      post({ type: 'stem', id: track.id, index, pcm, original }, [pcm.buffer as ArrayBuffer, input.buffer]);
+    } catch (error) {
+      if (stopped) return;
+      console.warn('[karaoke] DirectML unavailable, using Standard', error);
+      void enhanced?.dispose().catch(() => {});
+      enhanced = undefined;
+      post({ type: 'enhanced', value: false });
+      useKaraoke.setState({ fallback: true, latencySec: LATENCY / (ctx?.sampleRate ?? MODEL_RATE) });
+    } finally {
+      busy = false;
+    }
   }
 
   function tick() {
@@ -138,12 +187,19 @@ export function startKaraoke(): () => void {
     if (!id) return;
     if (id !== current) {
       current = id;
+      ready.clear();
       post({ type: 'track', id });
       for (const [k, w] of load(id).windows) post({ type: 'window', id, index: k, ...w });
       for (const held of tracks.keys()) if (held !== id && held !== queue[index + 1]?.track.videoId) tracks.delete(held);
     }
     const track = load(id);
     const sec = route?.audio.currentTime ?? 0;
+    if (enhanced) {
+      void prepareStem(track);
+      const index = Math.floor(sec * MODEL_RATE / STRIDE);
+      useKaraoke.setState({ status: track.failed ? 'failed' : ready.has(index) ? 'singing' : 'preparing' });
+      return;
+    }
     const [first, second] = neededWindows(sec);
     for (const k of track.windows.keys()) if (k < first) track.windows.delete(k);
     void ask(track, first).then(() => ask(track, second));
@@ -159,7 +215,7 @@ export function startKaraoke(): () => void {
     });
   }
 
-  useKaraoke.setState({ status: 'preparing' });
+  useKaraoke.setState({ status: 'preparing', fallback: false });
   void attach().then(() => tick());
   const timer = setInterval(tick, TICK_MS);
 
@@ -167,9 +223,10 @@ export function startKaraoke(): () => void {
     stopped = true;
     clearInterval(timer);
     aborts.abort();
+    void enhanced?.dispose().catch(() => {});
     worker.terminate();
     deck?.setInsert(null);
     node?.disconnect();
-    useKaraoke.setState({ status: 'off', latencySec: 0 });
+    useKaraoke.setState({ status: 'off', latencySec: 0, fallback: false });
   };
 }

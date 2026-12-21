@@ -18,6 +18,7 @@ files:
 asar: true
 asarUnpack:
   - out/*.node
+  - out/bin/**
 npmRebuild: false
 artifactName: ${productName}-${version}-${os}-${arch}.${ext}
 

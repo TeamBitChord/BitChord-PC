@@ -13,6 +13,8 @@ minimumReleaseAgeExclude:
 # unapproved install script, so it is declined here, explicitly.
 allowBuilds:
   protobufjs: false
+  # DirectML binaries ship in the package. Skip optional CUDA downloads.
+  onnxruntime-node: false
   # The desktop app (desktop): esbuild's postinstall checks its native
   # binary; electron-winstaller's is for Squirrel installers, which the
   # NSIS build doesn't use.

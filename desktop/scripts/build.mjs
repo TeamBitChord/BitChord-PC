@@ -80,6 +80,21 @@ await build({
 
 cpSync(`${root}src/tray.html`, `${root}out/tray.html`);
 
+if (process.platform === 'win32' && process.arch === 'x64') {
+  // Keep the binding relative to the bundled runtime, as in onnxruntime-node/dist.
+  const binaries = 'bin/napi-v6/win32/x64';
+  cpSync(root + 'node_modules/onnxruntime-node/' + binaries, root + 'out/' + binaries, { recursive: true });
+  await build({
+    ...common,
+    entryPoints: [root + 'src/karaoke/worker.ts'],
+    outfile: root + 'out/dist/karaoke.cjs',
+    platform: 'node',
+    target: 'node22',
+    format: 'cjs',
+    external: ['../bin/*'],
+  });
+}
+
 buildNativeAudio();
 
 if (!existsSync(`${root}renderer/index.html`)) {

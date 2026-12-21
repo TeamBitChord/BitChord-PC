@@ -5,6 +5,7 @@
  * block's track time is worked out; a seek is just an anchor that jumps.
  */
 import { VocalCut } from './dsp';
+import { StemMixer } from './stems';
 import { MaskStore } from './masks';
 
 // AudioWorkletGlobalScope, which the DOM typings don't describe.
@@ -19,13 +20,17 @@ export type KaraokeMessage =
   | { type: 'level'; value: number }
   | { type: 'track'; id: string }
   | { type: 'window'; id: string; index: number; start: number; values: Uint8Array; frames: number }
-  | { type: 'anchor'; trackSec: number; ctxSec: number };
+  | { type: 'enhanced'; value: boolean }
+  | { type: 'stem'; id: string; index: number; pcm: Float32Array; original: Float32Array }
+  | { type: 'anchor'; trackSec: number; ctxSec: number; playing: boolean; rate: number };
 
 class KaraokeProcessor extends AudioWorkletProcessor {
   private readonly cut = new VocalCut();
   private readonly store = new MaskStore();
   private track = '';
-  private anchor = { trackSec: 0, ctxSec: 0 };
+  private anchor = { trackSec: 0, ctxSec: 0, playing: false, rate: 1 };
+  private enhanced = false;
+  private stems = new StemMixer();
   private fed = 0;
   private input = new Float32Array(256);
   private output = new Float32Array(256);
@@ -35,10 +40,20 @@ class KaraokeProcessor extends AudioWorkletProcessor {
     this.port.onmessage = (e: MessageEvent<KaraokeMessage>) => {
       const m = e.data;
       if (m.type === 'level') this.cut.level = m.value;
-      else if (m.type === 'anchor') this.anchor = m;
-      else if (m.type === 'track') {
+      else if (m.type === 'enhanced') {
+        this.enhanced = m.value;
+        this.stems.clear();
+      } else if (m.type === 'stem') {
+        if (m.id === this.track) this.stems.add(m.index, m.pcm, m.original);
+      } else if (m.type === 'anchor') {
+        // Ignore small HTML media clock jitter. Jumping every tick clicks on sustained notes.
+        const predicted = this.anchor.trackSec + (m.ctxSec - this.anchor.ctxSec) * m.rate;
+        if (!this.enhanced || !m.playing || !this.anchor.playing || m.rate !== this.anchor.rate ||
+            Math.abs(predicted - m.trackSec) > 0.04) this.anchor = m;
+      } else if (m.type === 'track') {
         this.track = m.id;
         this.store.clear();
+        this.stems.clear();
       } else if (m.id === this.track) this.store.add(m.index, m);
     };
   }
@@ -50,6 +65,16 @@ class KaraokeProcessor extends AudioWorkletProcessor {
     if (source.length < 2) {
       // Nothing playing, or a mono stream: no centre to find, so it passes as it is.
       sink.forEach((channel, c) => (source[c] ? channel.set(source[c]) : channel.fill(0)));
+      return true;
+    }
+    if (this.enhanced) {
+      const { playing, trackSec, ctxSec, rate } = this.anchor;
+      const sec = trackSec + (currentTime - ctxSec) * rate;
+      if (playing) this.stems.mix(source, sink, sec, sampleRate, this.cut.level, rate);
+      else {
+        sink[0]!.set(source[0]!);
+        sink[1]!.set(source[1]!);
+      }
       return true;
     }
     if (this.input.length < frames * 2) {
