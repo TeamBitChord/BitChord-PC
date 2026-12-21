@@ -40,6 +40,8 @@ const MAX_UPCOMING = 25;
 /** Autoplay.MAX_QUEUED_AUTOPLAY. */
 const MAX_QUEUED_AUTOPLAY = 10;
 const QUEUE_ECHO_TIMEOUT_MS = 5_000;
+/** How long a publish waits for a picked track to load before going out with the row's figures. */
+const LOAD_WAIT_MS = 10_000;
 
 // ---- Tracks across the boundary ----------------------------------------------------
 
@@ -101,6 +103,7 @@ let locallyPaused = false;
 let driftStrikes = 0;
 let driftCooldownUntil = 0;
 let publishTimer: ReturnType<typeof setTimeout> | undefined;
+let publishWaitingSince = 0;
 let startTimer: ReturnType<typeof setTimeout> | undefined;
 let lastPartyCode: string | null = null;
 /** The personal queue, put back after the party (PartyPersonalQueueStash). */
@@ -129,9 +132,27 @@ function publish(): void {
   const { queue, index } = usePlayer.getState();
   const entry = current();
   if (!entry) return;
+  // A picked track is announced before it loads (startAt isn't awaited), and until it does the
+  // deck's element still holds the previous song: its length would become the party's cap on
+  // this one, pulling every device back to it (#71). Wait for the load, holding reconcile off
+  // so it doesn't put the party's old track back meanwhile.
+  const loading = usePlayer.getState().status === 'loading';
+  if (loading) {
+    const now = performance.now();
+    if (!publishWaitingSince) publishWaitingSince = now;
+    if (now - publishWaitingSince < LOAD_WAIT_MS) {
+      reconcileQuietUntil = Math.max(reconcileQuietUntil, now + INTENT_QUIET_MS);
+      clearTimeout(publishTimer);
+      publishTimer = setTimeout(publish, PUBLISH_DEBOUNCE_MS);
+      return;
+    }
+  }
+  publishWaitingSince = 0;
   const audio = getAudio();
-  const track = toPartyTrack(entry.track, entry.tier, audio && Number.isFinite(audio.duration) ? audio.duration * 1000 : 0);
-  const position = positionMs();
+  // Still loading after the wait: nothing on the element is this track's, so the row's length and its start.
+  const elementDurationMs = !loading && audio && Number.isFinite(audio.duration) ? audio.duration * 1000 : 0;
+  const track = toPartyTrack(entry.track, entry.tier, elementDurationMs);
+  const position = loading ? 0 : positionMs();
   // During a deferred resume the player isn't going yet; what the user asked for is.
   const wantsPlaying = state.awaitingStart || playWhenReady();
   const basePlayback = state.playback.seq;
@@ -254,6 +275,7 @@ function reconcile(): void {
     lastIsPlaying = false;
     driftStrikes = 0;
     driftCooldownUntil = 0;
+    publishWaitingSince = 0;
     setAwaiting(false);
     return;
   }
