@@ -20,6 +20,7 @@ Prompt §5.3. There's no login screen: BitChord uses the YouTube session the bro
 - **Default:** the login YouTube Music's own page uses: `SESSION_INDEX` from the music.youtube.com HTML (4 for the user, not 0). Within it, the channel YouTube has selected (`isSelected`). The user's choice is stored in `storage.local` (`yt.prefs`).
 - **Caching:** the list is cached for 10 minutes. A change to a session cookie (SAPISID, SID and their `__Secure-` forms; not SIDCC, which rotates constantly) clears it, re-reads, and pushes the new state.
 - **Disconnect** (sidebar account menu, or the popup) stops BitChord using the session. The user stays signed in to Google.
+- **Desktop app:** "Continue with Google" and "Add Account" first explain where the sign-in happens, then open Google's page in a BitChord window whose address bar shows the page's real host (`desktop/README.md`). Settings → Account & Integrations has "Sign out of Google on this computer", which removes the app's google.com and youtube.com cookies; Disconnect alone keeps them.
 
 ## Pushes
 
