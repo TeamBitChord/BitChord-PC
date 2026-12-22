@@ -1,16 +1,16 @@
 import { useQuery } from '@tanstack/react-query';
-import { ArrowUpDown, GripVertical, MoreHorizontal, Pencil, Pin, PinOff, Trash2, X } from 'lucide-react';
+import { ArrowUpDown, GripVertical, Pencil, Pin, PinOff, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { Dialog, DialogButton, dialogField } from '@/components/Dialog';
-import { Menu, MenuItem, MenuSeparator } from '@/components/Menu';
+import { MenuItem, MenuSeparator } from '@/components/Menu';
 import { isPinned, MAX_PINNED_PLAYLISTS, usePinnedPlaylists } from '@/data/music/pinnedPlaylists';
 import { fetchPlaylistEntries, useDeletePlaylist, useRenamePlaylist, useReorderPlaylist, type PlaylistEntry } from '@/data/music/playlistEdit';
 import { Artwork } from './Artwork';
 import { detailButton } from './DetailHeader';
 import { LoadError } from './States';
 
-/** A pinned playlist's icon in the sidebar, in place of the list icon. */
+/** Marks a pinned playlist at the end of its sidebar row; its artwork keeps the icon's place. */
 export const PinnedIcon = () => <Pin size={17} strokeWidth={1.8} aria-label="Pinned" />;
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -89,34 +89,21 @@ function DeleteDialog({ id, title, onClose }: { id: string; title: string; onClo
 }
 
 /**
- * The playlist header's ⋯ (BrowseActionsMenu.kt, DetailScreen.kt): Pin for
- * any playlist, signed in; then Reorder, Rename and Delete on the account's
- * own.
+ * The phone's playlist actions for the playlist header's ⋯ (BrowseActionsMenu.kt,
+ * DetailScreen.kt): Pin for any playlist, signed in; then Reorder, Rename and
+ * Delete on the account's own. The dialogs outlive the menu that opens them, so
+ * they are handed back to be drawn beside it.
  */
-export function PlaylistMenu({ id, title, owned, signedIn, onReorder }: { id: string; title: string; owned: boolean; signedIn: boolean; onReorder: () => void }) {
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+export function usePlaylistActions({ id, title, owned, signedIn, onReorder }: { id: string; title: string; owned: boolean; signedIn: boolean; onReorder: () => void }) {
   const [dialog, setDialog] = useState<'rename' | 'delete' | null>(null);
-  const close = useCallback(() => setAnchor(null), []);
   const closeDialog = useCallback(() => setDialog(null), []);
   const pins = usePinnedPlaylists((s) => s.ids);
-  if (!signedIn) return null;
   const pinned = isPinned(pins, id);
   const full = !pinned && pins.length >= MAX_PINNED_PLAYLISTS;
-  return (
-    <>
-      <button
-        className={detailButton.circle}
-        aria-label={`More options for ${title}`}
-        aria-haspopup="menu"
-        aria-expanded={anchor !== null}
-        data-open={anchor !== null || undefined}
-        title="More"
-        onClick={(e) => setAnchor(anchor ? null : e.currentTarget)}
-      >
-        <MoreHorizontal size={18} strokeWidth={2} />
-      </button>
-      {anchor && (
-        <Menu anchor={anchor} placement="below-end" onClose={close} label={title} panelClassName="w-[240px]">
+  const menuItems = signedIn
+    ? (close: () => void) => (
+        <>
+          <MenuSeparator />
           <MenuItem
             icon={pinned ? <PinOff size={17} /> : <Pin size={17} />}
             disabled={full}
@@ -138,12 +125,16 @@ export function PlaylistMenu({ id, title, owned, signedIn, onReorder }: { id: st
               </MenuItem>
             </>
           )}
-        </Menu>
-      )}
+        </>
+      )
+    : undefined;
+  const dialogs = (
+    <>
       {dialog === 'rename' && <RenameDialog id={id} title={title} onClose={closeDialog} />}
       {dialog === 'delete' && <DeleteDialog id={id} title={title} onClose={closeDialog} />}
     </>
   );
+  return { menuItems, dialogs };
 }
 
 const reorderRow =

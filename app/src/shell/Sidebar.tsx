@@ -170,11 +170,16 @@ function LibraryNav({ onNavigate }: { onNavigate: () => void }) {
                   )}
                 </span>
                 <span className={navLabel}>{playlist.title}</span>
+                {isPinned(pins, playlist.id) && (
+                  <span className="ml-auto shrink-0 text-secondary">
+                    <PinnedIcon />
+                  </span>
+                )}
                 {isCurrent && (
                   <PlayingIndicator
                     playing={playing}
                     plate={false}
-                    className="ml-auto shrink-0 [color:var(--artist-icon,var(--keyColor))]"
+                    className={`${isPinned(pins, playlist.id) ? '' : 'ml-auto'} shrink-0 [color:var(--artist-icon,var(--keyColor))]`}
                   />
                 )}
               </SectionNavLink>
