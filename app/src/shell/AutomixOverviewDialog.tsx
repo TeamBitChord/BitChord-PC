@@ -1,3 +1,4 @@
+import { tr } from '@/i18n';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Track } from '@/data/music/types';
@@ -354,10 +355,10 @@ function MixDecks({
   const bars = Math.max(1, Math.round(view.beats / 4));
   const chipLabel =
     view.beats <= 0
-      ? `${Math.max(1, Math.round(view.outEnd - view.outStart))} sec`
+      ? tr("{0} sec", Math.max(1, Math.round(view.outEnd - view.outStart)))
       : bars === 1
-        ? '1 Bar'
-        : `${bars} Bars`;
+        ? tr("1 Bar")
+        : tr("{0} Bars", bars);
 
   return (
     <div ref={hostRef} className="relative w-full" style={{ height: DECK_AREA_HEIGHT }}>
@@ -535,13 +536,13 @@ function AutomixOverviewModal() {
   useEffect(() => {
     if (inParty || !automix) {
       close();
-      toast('No Automix transition coming up');
+      toast(tr("No Automix transition coming up"));
       return;
     }
     if (view !== null) return;
     const timer = window.setTimeout(() => {
       close();
-      toast('No Automix transition coming up');
+      toast(tr("No Automix transition coming up"));
     }, PREVIEW_WAIT_MS);
     return () => window.clearTimeout(timer);
   }, [inParty, automix, view]);
@@ -558,7 +559,7 @@ function AutomixOverviewModal() {
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="Automix overview"
+          aria-label={tr("Automix overview")}
           className="relative flex w-[min(480px,calc(100vw-32px))] animate-zoom flex-col items-center gap-3 rounded-[24px] bg-[#0D0D0D]/94 py-3.5 text-white shadow-[0_24px_64px_rgba(0,0,0,0.65)] ring-1 ring-white/10 backdrop-blur-2xl"
         >
           <DeckHeader
@@ -619,7 +620,7 @@ function AutomixOverviewModal() {
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Automix overview"
+        aria-label={tr("Automix overview")}
         data-automix-overview
         className="relative flex w-[min(480px,calc(100vw-32px))] animate-zoom flex-col items-center gap-3 rounded-[24px] bg-[#0D0D0D]/94 py-3.5 text-white shadow-[0_24px_64px_rgba(0,0,0,0.65)] ring-1 ring-white/10 backdrop-blur-2xl"
       >

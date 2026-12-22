@@ -1,3 +1,4 @@
+import { tr } from '@/i18n';
 import { isDolbyAtmos, isLossless } from '@/addons/format';
 import type { StreamStats } from '@/playback/youtube/engine';
 
@@ -43,9 +44,9 @@ export function qualityLabel(tier: Quality): string | null {
     case 'dolby':
       return 'Dolby Atmos';
     case 'hi-res':
-      return 'Hi-Res Lossless';
+      return tr("Hi-Res Lossless");
     case 'lossless':
-      return 'Lossless';
+      return tr("Lossless");
     default:
       return null;
   }

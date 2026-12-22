@@ -1,3 +1,4 @@
+import { tr } from '@/i18n';
 import { queries, ranked, sharesArtist, withinSeconds, type MatchTarget } from '@/data/match/trackMatcher';
 import { trackLog } from '@/playback/trackLog';
 import { AddonNotFound } from './client';
@@ -283,7 +284,7 @@ export async function streamForKey(key: string, opts: { fresh?: boolean; forDown
   const parsed = parseTrackKey(key);
   const source = parsed && addonById(parsed.configId);
   if (!parsed || !source) return null;
-  if (opts.forDownload && !(await downloadPermitted(source))) throw new Error(`${addonName(source)} does not allow downloads`);
+  if (opts.forDownload && !(await downloadPermitted(source))) throw new Error(tr("{0} does not allow downloads", addonName(source)));
   if (opts.fresh) clientFor(source).clearCompletedTrackCalls();
   // A stereo row picked by hand stays stereo: no Atmos hint to swap it for the immersive sibling.
   const row = rows.get(key);

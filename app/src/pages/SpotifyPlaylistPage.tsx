@@ -1,3 +1,4 @@
+import { tr } from '@/i18n';
 import { useMutation } from '@tanstack/react-query';
 import { ListPlus } from 'lucide-react';
 import { useState } from 'react';
@@ -33,8 +34,8 @@ export default function SpotifyPlaylistPage() {
   usePageTint(useArtworkColor(info.data?.imageUrl));
   const controls = useTrackListControls(rows.rows);
 
-  if (extension.state === 'missing') return <NeedsExtension what="your Spotify playlists" />;
-  if (!signedIn) return <EmptyState title="Sign in to Spotify" detail="Open Spotify in the sidebar to connect your account." />;
+  if (extension.state === 'missing') return <NeedsExtension what={tr("your Spotify playlists")} />;
+  if (!signedIn) return <EmptyState title={tr("Sign in to Spotify")} detail={tr("Open Spotify in the sidebar to connect your account.")} />;
   if (rows.status === 'error' && !rows.rows.length) return <LoadError error={rows.error} onRetry={rows.retry} />;
   if (!info.data || (rows.status === 'loading' && !rows.rows.length)) return <PlaylistSkeleton />;
 
@@ -42,15 +43,15 @@ export default function SpotifyPlaylistPage() {
   const missing = rows.rows.filter((t) => t.unavailable === 'missing');
   const total = Math.max(rows.total, info.data.total);
   const meta = [
-    `${total} ${total === 1 ? 'song' : 'songs'}`,
-    rows.matching > 0 ? `finding on YouTube Music, ${rows.rows.length - rows.matching} of ${rows.rows.length}` : null,
-    rows.matching === 0 && missing.length > 0 ? `${missing.length} not on YouTube Music` : null,
+    `${total} ${total === 1 ? tr('song') : tr('songs')}`,
+    rows.matching > 0 ? tr("finding on YouTube Music, {0} of {1}", rows.rows.length - rows.matching, rows.rows.length) : null,
+    rows.matching === 0 && missing.length > 0 ? tr("{0} not on YouTube Music", missing.length) : null,
   ]
     .filter(Boolean)
     .join(' • ');
   const headerInfo: HeaderInfo = {
     title: info.data.name,
-    subtitle: 'Spotify Playlist',
+    subtitle: tr("Spotify Playlist"),
     meta,
     description: null,
     thumbnail: info.data.imageUrl,
@@ -105,11 +106,11 @@ export default function SpotifyPlaylistPage() {
         />
       ) : (
         <div className="mx-(--body-gutter) py-10 text-center type-body text-secondary">
-          No songs matching “{controls.searchQuery.trim()}”
+         {tr("No songs matching “")}{controls.searchQuery.trim()}”
         </div>
       )}
       <footer className={detailFooter}>
-        <p>From Spotify. Songs are matched to YouTube Music by title, artist and length.</p>
+        <p>{tr("From Spotify. Songs are matched to YouTube Music by title, artist and length.")}</p>
       </footer>
     </>
   );
@@ -121,19 +122,19 @@ function ImportButton({ title, videoIds, ready }: { title: string; videoIds: str
   const navigate = useNavigate();
   const [confirming, setConfirming] = useState(false);
   const create = useMutation({
-    mutationFn: () => createPlaylist(title, videoIds, 'Imported from Spotify with BitChord'),
+    mutationFn: () => createPlaylist(title, videoIds, tr("Imported from Spotify with BitChord")),
     onSuccess: (playlistId) => navigate(`/playlist/${encodeURIComponent(`VL${playlistId}`)}`),
   });
   if (!ytSignedIn) return null;
   const label = !ready
-    ? 'Import to YouTube Music (matching…)'
+    ? tr("Import to YouTube Music (matching…)")
     : create.isPending
-      ? 'Importing…'
+      ? tr("Importing…")
       : create.isError
-        ? 'Import failed. Try again'
+        ? tr("Import failed. Try again")
         : confirming
-          ? `Make a private playlist of ${videoIds.length} songs?`
-          : 'Import to YouTube Music';
+          ? tr("Make a private playlist of {0} songs?", videoIds.length)
+          : tr("Import to YouTube Music");
   return (
     <button
       className={confirming ? detailButton.pill : detailButton.circle}
@@ -144,7 +145,7 @@ function ImportButton({ title, videoIds, ready }: { title: string; videoIds: str
       onBlur={() => setConfirming(false)}
     >
       <ListPlus size={18} strokeWidth={2.2} />
-      {confirming && <span>Make Playlist</span>}
+      {confirming && <span>{tr("Make Playlist")}</span>}
     </button>
   );
 }

@@ -1,4 +1,5 @@
-﻿import { Maximize2 } from 'lucide-react';
+﻿import { tr } from '@/i18n';
+import { Maximize2 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { LogoMark } from '@/components/icons/LogoMark';
@@ -132,7 +133,7 @@ function LcdPlaying({ nowPlaying }: { nowPlaying: NonNullable<ReturnType<typeof 
         // A music video plays here in small, at 16:9.
         data-mini-art
         className={`group/art relative block h-[34px] overflow-hidden rounded-[6px] bg-joe p-0 transition-[filter,opacity] ${video ? 'w-[60px] bg-black' : 'w-[34px]'}`}
-        aria-label="Open full screen player"
+        aria-label={tr("Open full screen player")}
         onClick={() => openFullScreen(true)}
       >
         {nowPlaying.artworkUrl && (
@@ -188,7 +189,7 @@ function LcdPlaying({ nowPlaying }: { nowPlaying: NonNullable<ReturnType<typeof 
         ) : (
           <span className={titleClass}>
             {status === 'loading' ? (
-              <span className="my-[3px] block h-2.5 w-28 animate-matching rounded-pill bg-quaternary motion-reduce:animate-none" aria-label="Loading" />
+              <span className="my-[3px] block h-2.5 w-28 animate-matching rounded-pill bg-quaternary motion-reduce:animate-none" aria-label={tr("Loading")} />
             ) : (
               ''
             )}

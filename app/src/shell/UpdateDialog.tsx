@@ -1,3 +1,4 @@
+import { tr } from '@/i18n';
 import { useEffect } from 'react';
 import { Dialog, DialogButton } from '@/components/Dialog';
 import { desktop, type UpdateSnapshot } from '@/desktop';
@@ -31,10 +32,10 @@ export function SoftwareUpdateHost() {
 }
 
 const INSTALL_HINT: Record<UpdateSnapshot['installKind'], string> = {
-  nsis: 'BitChord will close, update and open again.',
-  dmg: 'BitChord will close and open the installer. Drag BitChord into Applications to replace this version.',
-  appimage: 'BitChord will restart on the new version.',
-  deb: 'Your package installer will open to finish the update.',
+  nsis: tr("BitChord will close, update and open again."),
+  dmg: tr("BitChord will close and open the installer. Drag BitChord into Applications to replace this version."),
+  appimage: tr("BitChord will restart on the new version."),
+  deb: tr("Your package installer will open to finish the update."),
 };
 
 export function UpdateDialog({ snapshot, onClose }: { snapshot: UpdateSnapshot; onClose: () => void }) {
@@ -46,44 +47,44 @@ export function UpdateDialog({ snapshot, onClose }: { snapshot: UpdateSnapshot; 
 
   const message =
     download.state === 'downloading'
-      ? `Downloading ${name}…`
+      ? tr("Downloading {0}…", name)
       : download.state === 'ready'
-        ? `${name} is ready to install. ${INSTALL_HINT[snapshot.installKind]}`
+        ? tr("{0} is ready to install. {1}", name, INSTALL_HINT[snapshot.installKind])
         : download.state === 'failed'
-          ? `Couldn’t download ${name}.`
+          ? tr("Couldn’t download {0}.", name)
           : update.asset
-            ? `${name} is available to download. You have ${snapshot.currentVersion}.`
-            : `${name} is available on GitHub. You have ${snapshot.currentVersion}.`;
+            ? tr("{0} is available to download. You have {1}.", name, snapshot.currentVersion)
+            : tr("{0} is available on GitHub. You have {1}.", name, snapshot.currentVersion);
 
   const actions =
     download.state === 'downloading' ? (
-      <DialogButton onClick={() => void updates?.cancel()}>Cancel</DialogButton>
+      <DialogButton onClick={() => void updates?.cancel()}>{tr("Cancel")}</DialogButton>
     ) : download.state === 'ready' ? (
       <>
-        <DialogButton onClick={onClose}>Later</DialogButton>
+        <DialogButton onClick={onClose}>{tr("Later")}</DialogButton>
         <DialogButton tone="primary" autoFocus onClick={() => void updates?.install()}>
-          Install Now
+          {tr("Install Now")}
         </DialogButton>
       </>
     ) : download.state === 'failed' ? (
       <>
-        <DialogButton onClick={openRelease}>Open Releases Page</DialogButton>
+        <DialogButton onClick={openRelease}>{tr("Open Releases Page")}</DialogButton>
         <DialogButton tone="primary" autoFocus onClick={() => void updates?.download()}>
-          Try Again
+          {tr("Try Again")}
         </DialogButton>
       </>
     ) : update.asset ? (
       <>
-        <DialogButton onClick={onClose}>Remind Me Later</DialogButton>
+        <DialogButton onClick={onClose}>{tr("Remind Me Later")}</DialogButton>
         <DialogButton tone="primary" autoFocus onClick={() => void updates?.download()}>
-          Download Now
+          {tr("Download Now")}
         </DialogButton>
       </>
     ) : (
       <>
-        <DialogButton onClick={onClose}>Remind Me Later</DialogButton>
+        <DialogButton onClick={onClose}>{tr("Remind Me Later")}</DialogButton>
         <DialogButton tone="primary" autoFocus onClick={openRelease}>
-          Open Releases Page
+          {tr("Open Releases Page")}
         </DialogButton>
       </>
     );
@@ -91,13 +92,13 @@ export function UpdateDialog({ snapshot, onClose }: { snapshot: UpdateSnapshot; 
   const fraction = download.state === 'downloading' ? download.fraction : null;
 
   return (
-    <Dialog role="alertdialog" title="Software Update" description={message} onClose={onClose} actions={actions}>
+    <Dialog role="alertdialog" title={tr("Software Update")} description={message} onClose={onClose} actions={actions}>
       {(download.state === 'downloading' || download.state === 'failed') && (
         <div className="flex flex-col gap-1.5">
           <div
             className="h-1 overflow-hidden rounded-full bg-quinary"
             role="progressbar"
-            aria-label="Download progress"
+            aria-label={tr("Download progress")}
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={fraction === null ? undefined : Math.round(fraction * 100)}
@@ -114,7 +115,7 @@ export function UpdateDialog({ snapshot, onClose }: { snapshot: UpdateSnapshot; 
       )}
       {update.notes && (
         <div className="flex flex-col gap-1.5 border-t border-quinary pt-3">
-          <h3 className="type-subhead-emphasized text-secondary">What’s new</h3>
+          <h3 className="type-subhead-emphasized text-secondary">{tr("What’s new")}</h3>
           <div className="max-h-[220px] overflow-y-auto overscroll-contain pe-1">
             <ReleaseNotes markdown={update.notes} />
           </div>

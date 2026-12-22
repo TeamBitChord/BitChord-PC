@@ -1,3 +1,4 @@
+import { tr } from '@/i18n';
 /**
  * Shared Automix / crossfade animation clock and DOM drivers, keeping the
  * full-screen "Mixing" text, miniplayer "Mixing" badge, seek bar pulse, and
@@ -20,14 +21,12 @@ export const RIPPLE_FALLBACK_SEC = 1.5;
 const BEATS_PER_RIPPLE = 2;
 
 /** Characters of "Mixing" with normalized center-outward wave lags (0 / 110ms / 220ms over 1.5s). */
-export const MIXING_CHARS = [
-  { ch: 'M', lag: 220 / 1500 },
-  { ch: 'i', lag: 110 / 1500 },
-  { ch: 'x', lag: 0 },
-  { ch: 'i', lag: 0 },
-  { ch: 'n', lag: 110 / 1500 },
-  { ch: 'g', lag: 220 / 1500 },
-] as const;
+const mixing = Array.from(tr('Mixing'));
+export const MIXING_CHARS = mixing.map((ch, index) => {
+  const center = (mixing.length - 1) / 2;
+  const distance = Math.floor(Math.abs(index - center));
+  return { ch, lag: (distance / Math.max(1, Math.floor(center))) * (220 / 1500) };
+});
 
 /** The FastOutSlowIn-like ease the phone's tweens use, over a linear 0..1. */
 export const mixEase = (x: number) => x * x * (3 - 2 * x);

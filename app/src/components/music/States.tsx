@@ -1,3 +1,4 @@
+import { tr } from '@/i18n';
 import { PrefetchLink } from '@/components/PrefetchLink';
 
 /** A page-sized message, centred: also the Spotify page's sign-in invitation. */
@@ -12,12 +13,12 @@ export const stateStyles = {
 export function NeedsExtension({ what = 'YouTube Music' }: { what?: string }) {
   return (
     <div className={stateStyles.state}>
-      <p className={stateStyles.title}>Browse {what} with the BitChord extension</p>
+      <p className={stateStyles.title}>{tr("Browse")} {what} {tr("with the BitChord extension")}</p>
       <p className={stateStyles.detail}>
-        The extension lets this page reach YouTube Music from your own browser. Addons and lyrics work without it.
+        {tr("The extension lets this page reach YouTube Music from your own browser. Addons and lyrics work without it.")}
       </p>
       <PrefetchLink to="/extension" className={stateStyles.button}>
-        Get the Extension
+        {tr("Get the Extension")}
       </PrefetchLink>
     </div>
   );
@@ -26,10 +27,10 @@ export function NeedsExtension({ what = 'YouTube Music' }: { what?: string }) {
 export function LoadError({ error, onRetry }: { error: unknown; onRetry: () => void }) {
   return (
     <div className={stateStyles.state}>
-      <p className={stateStyles.title}>Couldn’t load this page</p>
+      <p className={stateStyles.title}>{tr("Couldn’t load this page")}</p>
       <p className={stateStyles.detail}>{error instanceof Error ? error.message : String(error)}</p>
       <button className={stateStyles.button} onClick={onRetry}>
-        Try Again
+        {tr("Try Again")}
       </button>
     </div>
   );
@@ -48,9 +49,9 @@ export function EmptyState({ title, detail }: { title: string; detail?: string }
 export function LoadMoreError({ onRetry }: { onRetry: () => void }) {
   return (
     <div className="flex items-center justify-center gap-2.5 px-(--body-gutter) pt-6 pb-10 type-callout text-secondary">
-      <span>Couldn’t load more.</span>
+      <span>{tr("Couldn’t load more.")}</span>
       <button className="type-callout-emphasized text-key" onClick={onRetry}>
-        Try Again
+        {tr("Try Again")}
       </button>
     </div>
   );

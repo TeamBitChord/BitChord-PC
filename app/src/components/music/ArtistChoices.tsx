@@ -1,3 +1,4 @@
+import { tr } from '@/i18n';
 import { ChevronLeft } from 'lucide-react';
 import { MenuHeader, MenuItem, MenuSeparator } from '@/components/Menu';
 import { ArtistIcon } from '@/components/icons/MenuIcons';
@@ -40,10 +41,10 @@ export function ArtistChoices({
   return (
     <>
       <MenuItem icon={<ChevronLeft size={14} />} onSelect={onBack}>
-        Back
+       {tr("Back")}
       </MenuItem>
       <MenuSeparator />
-      <MenuHeader>Open artist</MenuHeader>
+      <MenuHeader>{tr("Open artist")}</MenuHeader>
       {artists.map((artist, index) => (
         <MenuItem
           key={`${artist.id ?? artist.name}-${index}`}

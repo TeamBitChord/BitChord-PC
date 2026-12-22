@@ -1,3 +1,4 @@
+import { tr } from '@/i18n';
 import { PageHeader } from '@/components/PageHeader';
 import { SkeletonBlock, SkeletonLine } from '@/components/Skeleton';
 import { DetailSkeleton } from './DetailSkeleton';
@@ -11,7 +12,7 @@ const sectionTitle = 'mx-(--body-gutter) mt-3';
 export function HomeSkeleton() {
   return (
     <div aria-busy="true">
-      <PageHeader title="Home" />
+      <PageHeader title={tr("Home")} />
       <ShelfSkeleton kind="editorial" />
       <ShelfSkeleton kind="tracks" />
       <ShelfSkeleton kind="square" />
@@ -23,7 +24,7 @@ export function HomeSkeleton() {
 export function NewSkeleton() {
   return (
     <div aria-busy="true">
-      <PageHeader title="New" />
+      <PageHeader title={tr("New")} />
       <ShelfSkeleton kind="editorial" title={false} />
       <ShelfSkeleton kind="tracks" />
       <ShelfSkeleton kind="square" />
