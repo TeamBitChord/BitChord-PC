@@ -170,7 +170,7 @@ function LibraryNav({ onNavigate }: { onNavigate: () => void }) {
               <SectionNavLink to={hrefFor(playlist) ?? '/library/playlists'} label={playlist.title} onNavigate={onNavigate}>
                 <span className={playlist.thumbnail ? cover : icon}>
                   {playlist.thumbnail ? (
-                    <Artwork src={playlist.thumbnail} displayWidth={64} radius="6px" />
+                    <Artwork src={playlist.thumbnail} displayWidth={32} radius="6px" />
                   ) : (
                     <ListMusic size={17} strokeWidth={1.8} />
                   )}
@@ -214,7 +214,7 @@ function SpotifyNav({ onNavigate }: { onNavigate: () => void }) {
               <SectionNavLink to={`/spotify/playlist/${encodeURIComponent(playlist.id)}`} label={playlist.name} onNavigate={onNavigate}>
                 <span className={playlist.imageUrl ? cover : icon}>
                   {playlist.imageUrl ? (
-                    <Artwork src={playlist.imageUrl} displayWidth={64} radius="6px" />
+                    <Artwork src={playlist.imageUrl} displayWidth={32} radius="6px" />
                   ) : (
                     <ListMusic size={17} strokeWidth={1.8} />
                   )}
