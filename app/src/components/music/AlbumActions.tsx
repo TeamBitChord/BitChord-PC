@@ -1,5 +1,5 @@
 import { ChevronRight, MoreHorizontal, Search, X } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Menu, MenuHeader, MenuItem, MenuSeparator } from '@/components/Menu';
 import {
   AddToPlaylistIcon,
@@ -203,6 +203,7 @@ function AlbumMenuItems({
   playableTracks,
   context,
   shareUrl,
+  moreItems,
   onClose,
 }: {
   albumId: string;
@@ -210,6 +211,7 @@ function AlbumMenuItems({
   playableTracks: Track[];
   context: ListContext;
   shareUrl: string | null;
+  moreItems?: (close: () => void) => ReactNode;
   onClose: () => void;
 }) {
   const [view, setView] = useState<'main' | 'playlists'>('main');
@@ -283,6 +285,7 @@ function AlbumMenuItems({
           </MenuItem>
         </>
       )}
+      {moreItems?.(onClose)}
     </>
   );
 }
@@ -307,6 +310,7 @@ export function AlbumActions({
   onCloseSearch,
   kind = 'album',
   shareUrl = albumShareUrl(albumId),
+  moreItems,
 }: {
   albumId: string;
   albumTitle: string;
@@ -323,6 +327,8 @@ export function AlbumActions({
   onCloseSearch: () => void;
   kind?: 'album' | 'playlist';
   shareUrl?: string | null;
+  /** Entries of the list's own after Share (a playlist's Pin, Reorder, Rename, Delete). */
+  moreItems?: (close: () => void) => ReactNode;
 }) {
   const [sortAnchor, setSortAnchor] = useState<HTMLElement | null>(null);
   const [moreAnchor, setMoreAnchor] = useState<HTMLElement | null>(null);
@@ -505,6 +511,7 @@ export function AlbumActions({
             playableTracks={playableTracks}
             context={context}
             shareUrl={shareUrl}
+            moreItems={moreItems}
             onClose={closeMore}
           />
         </Menu>

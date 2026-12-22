@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router';
 import { AlbumActions, playlistShareUrl, useTrackListControls } from '@/components/music/AlbumActions';
 import { DetailHeader } from '@/components/music/DetailHeader';
-import { PlaylistMenu, ReorderSongs } from '@/components/music/PlaylistActions';
+import { ReorderSongs, usePlaylistActions } from '@/components/music/PlaylistActions';
 import { playList, shuffleList } from '@/components/music/play';
 import { LoadError, LoadMoreError, NeedsExtension } from '@/components/music/States';
 import { TrackList } from '@/components/music/TrackList';
@@ -41,6 +41,14 @@ export default function PlaylistPage() {
     };
   }, [id, playlist.data?.pages.length, hasNextPage, isFetchNextPageError]);
 
+  const actions = usePlaylistActions({
+    id,
+    title: header?.title ?? '',
+    owned: !!header && isOwnedPlaylist(id, header, signedIn),
+    signedIn,
+    onReorder: () => setReorderingId(id),
+  });
+
   if (missing) return <NeedsExtension />;
   if (playlist.isError && !playlist.data) return <LoadError error={playlist.error} onRetry={() => void playlist.refetch()} />;
   if (!playlist.data || !header) return <PlaylistSkeleton />;
@@ -71,9 +79,11 @@ export default function PlaylistPage() {
             onCloseSearch={controls.closeSearch}
             kind="playlist"
             shareUrl={playlistShareUrl(id)}
+            moreItems={actions.menuItems}
           />
         }
       />
+      {actions.dialogs}
       {reorderingId === id ? (
         <ReorderSongs id={id} onClose={() => setReorderingId(null)} />
       ) : controls.visibleTracks.length > 0 || !controls.normalizedQuery ? (
