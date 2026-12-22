@@ -868,8 +868,6 @@ export function setRemoteHooks(hooks: RemoteHooks | null): void {
 export const isRemote = () => !!remoteHooks?.active();
 const remote = () => (remoteHooks?.active() ? remoteHooks : null);
 const inParty = () => !!partyHooks?.inParty();
-/** The phone's volume before Mute here took it to 0. */
-let mutedPhoneVolume = 1;
 /**
  * The mirrored queue is the phone's, and the next report from it replaces
  * whatever was changed here (the protocol carries no queue edits), so an
