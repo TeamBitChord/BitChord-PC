@@ -1,15 +1,16 @@
-import { ArrowUpRight, ChevronsUpDown } from 'lucide-react';
+import { ArrowUpRight, ChevronsUpDown, RotateCw, UserRoundPlus } from 'lucide-react';
 import { useCallback, useState } from 'react';
 import { Menu, MenuHeader, MenuItem, MenuSeparator } from '@/components/Menu';
 import { useRefreshYtAuth, useSelectChannel, useSetConnected, useYtAuth } from '@/extension/useYtAuth';
+import { useUi } from '@/state/ui';
 
 const SIGN_IN_URL = 'https://accounts.google.com/ServiceLogin?service=youtube&continue=https://music.youtube.com/';
 
 // The signed-out capsule matches Android's onboarding primary button (white bg, black text, Google G mark).
 const googlePill =
-  'inline-flex h-10 w-full max-w-full items-center justify-center gap-2.5 rounded-pill border border-black/10 bg-white px-4 type-[600_12px/16px] text-black shadow-[0_1px_4px_rgb(0_0_0/0.16)] transition-[filter,transform] duration-150 hover:brightness-95 active:scale-[0.98]';
+  'mx-auto flex h-10 w-full max-w-full overflow-hidden whitespace-nowrap items-center justify-center gap-2.5 rounded-pill border border-black/10 bg-white px-4 type-[600_12px/16px] text-black shadow-[0_1px_4px_rgb(0_0_0/0.16)] transition-[filter,transform,max-width] duration-[0.15s,0.15s,var(--duration-panel)] ease-[ease,ease,var(--ease-out-panel)] hover:brightness-95 active:scale-[0.98] rail:max-w-10 rail:px-0';
 const pill =
-  'self-start rounded-pill bg-key px-3.5 py-[5px] type-[600_13px/18px] text-white hover:brightness-[1.08] disabled:opacity-60';
+  'max-w-full self-start overflow-hidden whitespace-nowrap rounded-pill bg-key px-3.5 py-[5px] type-[600_13px/18px] text-white hover:brightness-[1.08] disabled:opacity-60 rail:relative rail:mx-auto rail:grid rail:size-10 rail:place-items-center rail:p-0';
 const avatar = 'inline-grid flex-none place-items-center rounded-full bg-quinary object-cover type-[600_11px/1] text-secondary';
 
 /** Four-colour Google "G" mark (matches Android sharedUi ic_google_g). */
@@ -63,6 +64,7 @@ export function AccountButton() {
   // A retry that still can't read the account: re-reading the same session
   // won't change that, so the button becomes Google's own sign-in instead.
   const [retryFailed, setRetryFailed] = useState(false);
+  const collapsed = useUi((s) => s.sidebarCollapsed);
   const close = useCallback(() => setAnchor(null), []);
 
   if (status.state !== 'ready') return null;
@@ -70,20 +72,27 @@ export function AccountButton() {
 
   if (!auth.browserSignedIn) {
     return (
-      <a className={googlePill} href={SIGN_IN_URL} target="_blank" rel="noreferrer">
+      <a className={googlePill} href={SIGN_IN_URL} target="_blank" rel="noreferrer" title={collapsed ? 'Continue with Google' : undefined}>
         <GoogleIcon size={18} />
-        <span>Continue with Google</span>
+        <span className="rail:sr-only">Continue with Google</span>
       </a>
     );
   }
   if (!auth.connected) {
     return (
-      <button className={pill} onClick={() => connect.mutate(true)} disabled={connect.isPending}>
-        Connect YouTube Music
+      <button
+        className={pill}
+        title={collapsed ? 'Connect YouTube Music' : undefined}
+        onClick={() => connect.mutate(true)}
+        disabled={connect.isPending}
+      >
+        <UserRoundPlus size={18} className="hidden rail:block" />
+        <span className="rail:sr-only">Connect YouTube Music</span>
       </button>
     );
   }
   if (!auth.active) {
+    const hint = (label: string) => (collapsed ? [label, auth.problem].filter(Boolean).join(': ') : (auth.problem ?? undefined));
     // Signed in to the browser, but the account couldn't be read (the reason is on the Extension page).
     if (retryFailed) {
       return (
@@ -92,22 +101,23 @@ export function AccountButton() {
           href={SIGN_IN_URL}
           target="_blank"
           rel="noreferrer"
-          title={auth.problem ?? undefined}
+          title={hint('Sign In Again')}
           onClick={() => setRetryFailed(false)}
         >
           <GoogleIcon size={18} />
-          <span>Sign In Again</span>
+          <span className="rail:sr-only">Sign In Again</span>
         </a>
       );
     }
     return (
       <button
         className={pill}
-        title={auth.problem ?? undefined}
+        title={hint('Retry YouTube Sign-In')}
         onClick={() => refresh.mutate(undefined, { onSettled: (state) => setRetryFailed(!state?.active) })}
         disabled={refresh.isPending}
       >
-        {refresh.isPending ? 'Reading account…' : 'Retry YouTube Sign-In'}
+        <RotateCw size={18} className="hidden rail:block" />
+        <span className="rail:sr-only">{refresh.isPending ? 'Reading account…' : 'Retry YouTube Sign-In'}</span>
       </button>
     );
   }
@@ -118,14 +128,15 @@ export function AccountButton() {
     <>
       <button
         // Signed in: a 24px avatar and the name, opening the account menu.
-        className="flex w-full min-w-0 items-center gap-2 rounded-nav px-1 py-1.5 text-start type-body-reduced text-primary hover:bg-quinary aria-expanded:bg-quinary"
+        title={collapsed ? active.name : undefined}
+        className="relative flex w-full min-w-0 items-center gap-2 rounded-nav px-1 py-1.5 text-start type-body-reduced text-primary transition-[padding] duration-(--duration-panel) ease-panel rail:px-4 hover:bg-quinary aria-expanded:bg-quinary"
         aria-haspopup="menu"
         aria-expanded={anchor !== null}
         onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}
       >
         <Avatar src={active.avatarUrl} name={active.name} size={24} />
-        <span className="min-w-0 flex-1 truncate">{active.name}</span>
-        {multiple && <ChevronsUpDown size={14} strokeWidth={2} className="flex-none text-secondary" />}
+        <span className="min-w-0 flex-1 truncate transition-opacity duration-150 rail:opacity-0">{active.name}</span>
+        {multiple && <ChevronsUpDown size={14} strokeWidth={2} className="flex-none text-secondary transition-opacity duration-150 rail:opacity-0" />}
       </button>
       {anchor && (
         <Menu anchor={anchor} placement="above-start" onClose={close} label="Account">
