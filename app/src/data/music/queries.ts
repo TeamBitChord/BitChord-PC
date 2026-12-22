@@ -192,8 +192,6 @@ export async function drainPlaylist(
         }
       } catch {
         // Ignore transient continuation failures; manual retry or next trigger can resume.
-      } finally {
-        playlistDrains.delete(id);
       }
     })();
     playlistDrains.set(id, run);
@@ -202,6 +200,8 @@ export async function drainPlaylist(
   try {
     await run;
   } finally {
+    // Even an already cached playlist can finish before its promise is registered.
+    if (playlistDrains.get(id) === run) playlistDrains.delete(id);
     keepers.delete(keep);
     if (keepers.size === 0) playlistKeepAlives.delete(id);
     if (onUpdate) {

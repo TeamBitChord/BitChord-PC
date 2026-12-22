@@ -107,6 +107,29 @@ describe('large playlist shuffle & continuation drain', () => {
     expect(firstPage2Pos).toBeGreaterThan(lastPage1Pos);
   });
 
+  it('counts raw page offsets but queues each video once, even across a duplicate-only page', async () => {
+    // A previous visit with no remaining pages must not block a fresh drain.
+    await drainPlaylist(source.id);
+    const [a, b, c, d] = makeTracks(1, 4) as [Track, Track, Track, Track];
+    b.title = a.title;
+    const tracks = [a, a, b];
+    const last = async () => ({ data: [b, c, c, d], next: null });
+    const next = async () => ({ data: [a, b], next: last });
+    queryClient.setQueryData(playlistQuery(source.id).queryKey, {
+      pages: [{ header: null, tracks, next }], pageParams: [null],
+    });
+
+    shuffleList(tracks, { source });
+    await drainPlaylist(source.id);
+    const ids = () => usePlayer.getState().queue.map((entry) => entry.track.videoId).sort();
+    expect(ids()).toEqual(['vid-1', 'vid-2', 'vid-3', 'vid-4']);
+    expect(tracks).toEqual([a, a, b]);
+
+    // A new shuffle starts a fresh pass, including the already cached pages.
+    shuffleList([a, a, b, a, b, b, c, c, d], { source });
+    expect(ids()).toEqual(['vid-1', 'vid-2', 'vid-3', 'vid-4']);
+  });
+
   it('drains continuation pages when shuffling a large playlist and re-shuffles without repeating the playing song', async () => {
     const page1 = makeTracks(1, 100);
     const page2 = makeTracks(101, 100);
