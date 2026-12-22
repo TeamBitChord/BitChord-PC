@@ -11,7 +11,15 @@ function isQueueHoldingSource(source: QueueSource): boolean {
   return queue.slice(index).some((e) => e.tier === 'context' && e.source?.type === source.type && e.source?.id === source.id);
 }
 
-function keepPlaylistQueueFilled(context: ListContext, tracks: Track[], ordered: boolean): void {
+function uniqueVideos(tracks: Track[], seen: Set<string>): Track[] {
+  return tracks.filter(({ videoId }) => {
+    if (seen.has(videoId)) return false;
+    seen.add(videoId);
+    return true;
+  });
+}
+
+function keepPlaylistQueueFilled(context: ListContext, tracks: Track[], ordered: boolean, seen?: Set<string>): void {
   const { source } = context;
   if (source.type !== 'playlist' || !source.id || source.id.startsWith('spotify:')) return;
   const cached = playlistCachedTracks(source.id);
@@ -30,7 +38,9 @@ function keepPlaylistQueueFilled(context: ListContext, tracks: Track[], ordered:
       if (token !== playlistFillToken || allTracks.length <= fedCount) return;
       const fresh = allTracks.slice(fedCount);
       fedCount = allTracks.length;
-      usePlayer.getState().appendContextTracks(prepareTracks(fresh, context), source);
+      // Page offsets count raw rows, including duplicates. Filter only after advancing.
+      const additions = seen ? uniqueVideos(fresh, seen) : fresh;
+      if (additions.length) usePlayer.getState().appendContextTracks(prepareTracks(additions, context), source);
     },
   });
 }
@@ -98,14 +108,17 @@ export function shuffleList(tracks: Track[], context: ListContext) {
   if (!tracks.length) return;
   const player = usePlayer.getState();
   if (!player.shuffle) player.toggleShuffle();
+  const seen = context.source.type === 'playlist' && !context.source.id?.startsWith('spotify:')
+    ? new Set<string>() : undefined;
+  const candidates = seen ? uniqueVideos(tracks, seen) : tracks;
   const playingId = player.nowPlaying?.videoId ?? null;
   const otherIndices =
-    tracks.length > 1 && playingId
-      ? tracks.map((t, i) => (t.videoId !== playingId ? i : -1)).filter((i) => i >= 0)
+    candidates.length > 1 && playingId
+      ? candidates.map((t, i) => (t.videoId !== playingId ? i : -1)).filter((i) => i >= 0)
       : [];
   const startIndex = otherIndices.length
     ? otherIndices[Math.floor(Math.random() * otherIndices.length)]!
-    : Math.floor(Math.random() * tracks.length);
-  player.playTracks(prepareTracks(tracks, context), startIndex, context.source);
-  keepPlaylistQueueFilled(context, tracks, false);
+    : Math.floor(Math.random() * candidates.length);
+  player.playTracks(prepareTracks(candidates, context), startIndex, context.source);
+  keepPlaylistQueueFilled(context, tracks, false, seen);
 }
