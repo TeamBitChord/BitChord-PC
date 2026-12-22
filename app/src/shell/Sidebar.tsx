@@ -1,4 +1,4 @@
-import { ArrowUpRight, CircleArrowDown, ListMusic, Settings } from 'lucide-react';
+import { ArrowUpRight, CircleArrowDown, ListMusic, PanelLeftClose, PanelLeftOpen, Settings } from 'lucide-react';
 import type { CSSProperties, MouseEvent } from 'react';
 import { MdOutlineExtension } from 'react-icons/md';
 import { useLocation, useNavigate } from 'react-router';
@@ -72,29 +72,37 @@ const DOWNLOADS_ONLY: NavItem[] = [{ to: '/downloads', label: 'Downloads', Icon:
 
 // A sidebar row; NavLink sets aria-current on the page's own row.
 const item =
-  'group flex h-9 items-center gap-2.5 mb-0.5 px-2.5 py-1 rounded-[11px] type-body-reduced text-primary transition-[background-color] duration-150 hover:bg-quinary aria-[current=page]:bg-[color-mix(in_srgb,var(--systemPrimary)_10%,transparent)]';
+  'group relative flex h-9 items-center gap-2.5 mb-0.5 px-2.5 py-1 rail:justify-center rail:px-0 rounded-[11px] type-body-reduced text-primary transition-[background-color] duration-150 hover:bg-quinary aria-[current=page]:bg-[color-mix(in_srgb,var(--systemPrimary)_10%,transparent)]';
 // Apple's glyphs, drawn at 24px (their 24-unit box), which the user preferred to Apple's own 28px.
 const icon =
   'inline-grid size-6 flex-none place-items-center transition-colors duration-200 [color:var(--artist-icon,var(--systemPrimary))] group-aria-[current=page]:[color:var(--artist-icon,var(--keyColor))]';
-const navLabel = 'min-w-0 truncate';
+const navLabel = 'min-w-0 truncate rail:sr-only';
 // "Library", "Playlists" (report §1: 12px/15px 600, secondary, padding 4px 8px).
-const sectionHeader = 'mt-4 px-2 py-1 type-callout-emphasized text-secondary';
-const list = 'flex flex-col';
+const sectionHeader = 'mt-4 px-2 py-1 type-callout-emphasized text-secondary rail:sr-only';
+const list = 'flex flex-col rail:mt-4 rail:first:mt-0';
+// Collapsed, it sits over the cover, as on artwork elsewhere.
+const playingMark =
+  'ml-auto shrink-0 [color:var(--artist-icon,var(--keyColor))] rail:absolute rail:ml-0 rail:rounded-[6px] rail:bg-[rgb(0_0_0/0.52)] rail:text-white';
+// Collapsed, only a dot is left of it.
+const badge =
+  'ml-auto rounded-[10px] bg-key px-[7px] py-0.5 type-subhead-emphasized text-white rail:absolute rail:top-1 rail:right-2.5 rail:size-2 rail:overflow-hidden rail:p-0 rail:text-transparent';
 
 function SectionNavLink({
   to,
   end,
-  className,
+  label,
   onNavigate,
   children,
 }: {
   to: string;
   end?: boolean;
-  className: string;
+  /** Its tooltip while the sidebar is collapsed. */
+  label: string;
   onNavigate: () => void;
   children: React.ReactNode;
 }) {
   const location = useLocation();
+  const collapsed = useUi((s) => s.sidebarCollapsed);
   const target = to === '/search' && location.pathname !== '/search' ? getLastSearchHref() : to;
   const targetPath = target.split(/[?#]/)[0] ?? target;
   const sameHref = `${location.pathname}${location.search}` === target;
@@ -104,7 +112,8 @@ function SectionNavLink({
       to={target}
       end={end}
       state={{ restoreScroll: true }}
-      className={className}
+      className={item}
+      title={collapsed ? label : undefined}
       onClick={(e: MouseEvent<HTMLAnchorElement>) => {
         if (sameHref) {
           e.preventDefault();
@@ -126,7 +135,7 @@ function NavList({ items, onNavigate }: { items: NavItem[]; onNavigate: () => vo
     <ul className={list}>
       {items.map(({ to, label, Icon }) => (
         <li key={to}>
-          <SectionNavLink to={to} className={item} onNavigate={onNavigate}>
+          <SectionNavLink to={to} label={label} onNavigate={onNavigate}>
             <Icon size={24} className={icon} />
             <span className={navLabel}>{label}</span>
           </SectionNavLink>
@@ -148,7 +157,7 @@ function LibraryNav({ onNavigate }: { onNavigate: () => void }) {
       <h2 className={sectionHeader}>Playlists</h2>
       <ul className={list}>
         <li>
-          <SectionNavLink to="/library/playlists" className={item} onNavigate={onNavigate}>
+          <SectionNavLink to="/library/playlists" label={LIBRARY_SECTIONS.playlists.title} onNavigate={onNavigate}>
             <AllPlaylistsIcon size={24} className={icon} />
             <span className={navLabel}>{LIBRARY_SECTIONS.playlists.title}</span>
           </SectionNavLink>
@@ -157,10 +166,10 @@ function LibraryNav({ onNavigate }: { onNavigate: () => void }) {
           const isCurrent = isQueueSourceCurrent(activeSource, 'playlist', playlist.id);
           return (
             <li key={playlist.id}>
-              <SectionNavLink to={hrefFor(playlist) ?? '/library/playlists'} className={item} onNavigate={onNavigate}>
-                <span className={playlist.thumbnail ? 'size-6 flex-none overflow-hidden rounded-[6px]' : icon}>
+              <SectionNavLink to={hrefFor(playlist) ?? '/library/playlists'} label={playlist.title} onNavigate={onNavigate}>
+                <span className={playlist.thumbnail ? 'size-6 flex-none overflow-hidden rounded-[6px] rail:size-8' : icon}>
                   {playlist.thumbnail ? (
-                    <Artwork src={playlist.thumbnail} displayWidth={48} radius="6px" />
+                    <Artwork src={playlist.thumbnail} displayWidth={64} radius="6px" />
                   ) : (
                     <ListMusic size={17} strokeWidth={1.8} />
                   )}
@@ -170,7 +179,7 @@ function LibraryNav({ onNavigate }: { onNavigate: () => void }) {
                   <PlayingIndicator
                     playing={playing}
                     plate={false}
-                    className="ml-auto shrink-0 [color:var(--artist-icon,var(--keyColor))]"
+                    className={playingMark}
                   />
                 )}
               </SectionNavLink>
@@ -192,7 +201,7 @@ function SpotifyNav({ onNavigate }: { onNavigate: () => void }) {
       <h2 className={sectionHeader}>Spotify</h2>
       <ul className={list}>
         <li>
-          <SectionNavLink to="/spotify" end className={item} onNavigate={onNavigate}>
+          <SectionNavLink to="/spotify" end label="All Spotify Playlists" onNavigate={onNavigate}>
             <AllPlaylistsIcon size={24} className={icon} />
             <span className={navLabel}>All Spotify Playlists</span>
           </SectionNavLink>
@@ -201,7 +210,7 @@ function SpotifyNav({ onNavigate }: { onNavigate: () => void }) {
           const isCurrent = isQueueSourceCurrent(activeSource, 'spotify-playlist', playlist.id);
           return (
             <li key={playlist.id}>
-              <SectionNavLink to={`/spotify/playlist/${encodeURIComponent(playlist.id)}`} className={item} onNavigate={onNavigate}>
+              <SectionNavLink to={`/spotify/playlist/${encodeURIComponent(playlist.id)}`} label={playlist.name} onNavigate={onNavigate}>
                 <span className={icon}>
                   <ListMusic size={17} strokeWidth={1.8} />
                 </span>
@@ -210,7 +219,7 @@ function SpotifyNav({ onNavigate }: { onNavigate: () => void }) {
                   <PlayingIndicator
                     playing={playing}
                     plate={false}
-                    className="ml-auto shrink-0 [color:var(--artist-icon,var(--keyColor))]"
+                    className={playingMark}
                   />
                 )}
               </SectionNavLink>
@@ -235,12 +244,22 @@ export function Sidebar() {
   const navigate = useNavigate();
   const drawerOpen = useUi((s) => s.drawerOpen);
   const setDrawerOpen = useUi((s) => s.setDrawerOpen);
+  const collapsed = useUi((s) => s.sidebarCollapsed);
+  const setCollapsed = useUi((s) => s.setSidebarCollapsed);
   const update = useExtensionUpdate();
   const softwareUpdate = useSoftwareUpdate();
   const signedIn = useSignedIn();
   const spotifySignedIn = useSpotifySignedIn();
   const close = () => setDrawerOpen(false);
   const inSettings = isSettingsPath(location.pathname);
+  const ToggleIcon = collapsed ? PanelLeftOpen : PanelLeftClose;
+  const toggleLabel = collapsed ? 'Expand Sidebar' : 'Collapse Sidebar';
+  const updateLabel =
+    softwareUpdate?.download.state === 'ready'
+      ? 'Install Update'
+      : softwareUpdate?.download.state === 'downloading'
+        ? 'Downloading Update…'
+        : 'Software Update';
 
   return (
     <>
@@ -253,7 +272,7 @@ export function Sidebar() {
         {MAC_TRAFFIC_LIGHTS && (
           <div className="relative z-1 h-10 flex-none" style={{ WebkitAppRegion: 'drag' } as CSSProperties} aria-hidden="true" />
         )}
-        <div className={`relative z-1 flex items-center px-4.5 ${MAC_TRAFFIC_LIGHTS ? 'h-12' : 'mt-1 h-15'}`}>
+        <div className={`relative z-1 flex items-center justify-between pr-3 pl-4.5 rail:h-auto rail:flex-col rail:gap-3 rail:px-0 rail:pt-4.5 rail:pb-2 ${MAC_TRAFFIC_LIGHTS ? 'h-12' : 'mt-1 h-15'}`}>
           <PrefetchLink
             to="/home"
             state={{ restoreScroll: true }}
@@ -269,8 +288,19 @@ export function Sidebar() {
           >
             {/* White on dark, as Apple's own wordmark; tints to the artist's colour on artist pages while leaving the text primary. */}
             <LogoMark size={22} className="transition-colors duration-200 [color:var(--artist-icon,var(--systemPrimary))]" />
-            <span className="type-[700_19px/24px] tracking-[-0.01em]">BitChord</span>
+            <span className="type-[700_19px/24px] tracking-[-0.01em] rail:hidden">BitChord</span>
           </PrefetchLink>
+          <button
+            type="button"
+            className="grid size-7 flex-none place-items-center rounded-nav text-secondary hover:bg-quinary hover:text-primary max-sm:hidden"
+            // Its top reaches into the window's drag strip (AppShell).
+            style={{ WebkitAppRegion: 'no-drag' } as CSSProperties}
+            aria-label={toggleLabel}
+            title={toggleLabel}
+            onClick={() => setCollapsed(!collapsed)}
+          >
+            <ToggleIcon size={17} strokeWidth={1.9} className="transition-colors duration-200 [color:var(--artist-icon,currentColor)]" />
+          </button>
         </div>
         <div className="relative z-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-1 [mask-image:linear-gradient(180deg,transparent_0%,#000_10px,#000_calc(100%-12px),transparent_100%)] [scrollbar-width:none]">
           <NavList items={PRIMARY} onNavigate={close} />
@@ -286,44 +316,38 @@ export function Sidebar() {
         </div>
         <div className="relative z-1 flex flex-col gap-2 px-3 pt-2.5 pb-4">
           {!config.desktop && (
-            <SectionNavLink to="/extension" className={item} onNavigate={close}>
+            <SectionNavLink to="/extension" label="BitChord Extension" onNavigate={close}>
               {/* Chrome's own toolbar glyph for extensions (Material "extension"). */}
               <span className={icon}>
                 <MdOutlineExtension size={18} />
               </span>
               <span className={navLabel}>BitChord Extension</span>
               {update.state === 'available' && (
-                <span className="ml-auto rounded-[10px] bg-key px-[7px] py-0.5 type-subhead-emphasized text-white" title={`Version ${update.latest.version} is available`}>
+                <span className={badge} title={`Version ${update.latest.version} is available`}>
                   Update
                 </span>
               )}
             </SectionNavLink>
           )}
           {config.desktop && softwareUpdate?.available && (
-            <button type="button" className={`${item} w-full text-left`} onClick={openUpdateDialog}>
+            <button type="button" className={`${item} w-full text-left`} title={collapsed ? updateLabel : undefined} onClick={openUpdateDialog}>
               <span className={icon}>
                 <CircleArrowDown size={18} />
               </span>
-              <span className={navLabel}>
-                {softwareUpdate.download.state === 'ready'
-                  ? 'Install Update'
-                  : softwareUpdate.download.state === 'downloading'
-                    ? 'Downloading Update…'
-                    : 'Software Update'}
-              </span>
-              <span className="ml-auto rounded-[10px] bg-key px-[7px] py-0.5 type-subhead-emphasized text-white" title={`BitChord ${softwareUpdate.available.version} is available`}>
+              <span className={navLabel}>{updateLabel}</span>
+              <span className={badge} title={`BitChord ${softwareUpdate.available.version} is available`}>
                 {softwareUpdate.available.version}
               </span>
             </button>
           )}
           {!config.desktop && <AccountButton />}
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center justify-between gap-2 rail:flex-col">
             {config.desktop ? (
               <div className="min-w-0 flex-1">
                 <AccountButton />
               </div>
             ) : (
-              <a className="inline-flex items-center gap-1 ps-1 type-callout text-primary hover:underline" href={config.androidAppUrl} target="_blank" rel="noreferrer">
+              <a className="inline-flex items-center gap-1 ps-1 type-callout text-primary hover:underline rail:hidden" href={config.androidAppUrl} target="_blank" rel="noreferrer">
                 <span>Get the Android app</span>
                 <ArrowUpRight size={14} strokeWidth={2} className="transition-colors duration-200 [color:var(--artist-icon,currentColor)]" />
               </a>

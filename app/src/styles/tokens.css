@@ -159,6 +159,13 @@
   }
 }
 
+/* The sidebar collapsed to icons: just wide enough for macOS's window buttons. */
+@media (min-width: 484px) {
+  :root[data-sidebar='collapsed'] {
+    --web-navigation-width: 80px;
+  }
+}
+
 :root[data-theme='dark'] {
   color-scheme: dark;
 
