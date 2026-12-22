@@ -1,5 +1,5 @@
 ﻿import { lazy, Suspense, useEffect, useState } from 'react';
-import { AudioLines, ChevronRight, Gauge, Layers, Link2, Palette, PenTool, Quote, ShieldCheck } from 'lucide-react';
+import { AudioLines, ChevronRight, Gauge, Layers, Link2, Palette, PenTool, Quote, Rotate3d, ShieldCheck } from 'lucide-react';
 import { config } from '@/config';
 import { PageHeader } from '@/components/PageHeader';
 import { useAppleSettings, type MotionQuality } from '@/data/apple/motionArt';
@@ -189,6 +189,8 @@ export default function AppearanceSettingsPage() {
   const setTheme = useUi((s) => s.setTheme);
   const fullScreenTheme = useUi((s) => s.fullScreenTheme);
   const setFullScreenTheme = useUi((s) => s.setFullScreenTheme);
+  const artworkTilt = useUi((s) => s.artworkTilt);
+  const setArtworkTilt = useUi((s) => s.setArtworkTilt);
   const motion = useAppleSettings((s) => s.motion);
   const motionQuality = useAppleSettings((s) => s.motionQuality);
   const setMotionQuality = useAppleSettings((s) => s.setMotionQuality);
@@ -233,6 +235,13 @@ export default function AppearanceSettingsPage() {
               onChange={setFullScreenTheme}
             />
           </div>
+          <Toggle
+            label="3D Artwork Tilt"
+            detail="Make album artwork tilt interactively towards your cursor when hovering over it."
+            icon={<Rotate3d size={18} />}
+            checked={artworkTilt}
+            onChange={setArtworkTilt}
+          />
         </section>
 
         {!config.desktop && (
