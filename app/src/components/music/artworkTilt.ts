@@ -6,8 +6,14 @@ import { useUi } from '@/state/ui';
 export const ARTWORK_TILT_MAX_DEG = 7;
 export const ARTWORK_TILT_PERSPECTIVE_PX = 900;
 
-const ACTIVE_TRANSITION = 'transform 110ms cubic-bezier(0.22, 1, 0.36, 1)';
-const REST_TRANSITION = 'transform 420ms cubic-bezier(0.22, 1, 0.36, 1)';
+// A lightly underdamped spring: fast enough to feel attached to the cursor,
+// with a touch of angular momentum and a soft settle.
+const SPRING_STIFFNESS = 260;
+const SPRING_DAMPING = 22;
+const MAX_FRAME_SEC = 0.05;
+const MAX_SUBSTEP_SEC = 1 / 60;
+const REST_ANGLE_DEG = 0.02;
+const REST_VELOCITY_DEG_PER_SEC = 0.15;
 const FLAT_TRANSFORM = `perspective(${ARTWORK_TILT_PERSPECTIVE_PX}px) rotateX(0deg) rotateY(0deg)`;
 
 const clamp = (value: number) => Math.max(-1, Math.min(1, value));
@@ -29,72 +35,151 @@ export function artworkTiltTransform(rotateX: number, rotateY: number): string {
 }
 
 /**
- * Pointer-following 3D tilt for the full-screen album artwork poster. Pointer
- * coordinates stay in refs and styles are written directly, so moving the
- * cursor never re-renders React. Disabled by the appearance setting or
- * prefers-reduced-motion, and the element is left untouched in both cases.
+ * Pointer-following 3D tilt for the full-screen album artwork poster. A
+ * requestAnimationFrame loop interpolates the poster toward the pointer's
+ * target angles through a damped spring, so movement accelerates, carries
+ * a little rotational inertia and eases back flat after the pointer leaves.
+ * Pointer coordinates stay in refs and styles are written directly, so
+ * moving the cursor never re-renders React. Disabled by the appearance
+ * setting or prefers-reduced-motion, and the element is left untouched in
+ * both cases.
  */
 export function useArtworkTilt<T extends HTMLElement = HTMLDivElement>(allowed = true) {
   const enabled = useUi((s) => s.artworkTilt);
   const reducedMotion = useReducedMotion();
   const active = allowed && enabled && !reducedMotion;
   const ref = useRef<T>(null);
+  const tiltRef = useRef<T>(null);
 
   useEffect(() => {
     const el = ref.current;
-    if (!el) return;
+    const target = tiltRef.current ?? el;
+    if (!el || !target) return;
     if (!active) {
-      el.style.transform = '';
-      el.style.transition = '';
-      el.style.willChange = '';
+      target.style.transform = '';
+      target.style.transition = '';
+      target.style.willChange = '';
       return;
     }
 
     let hovering = false;
     let frame: number | null = null;
+    let lastTime: number | null = null;
     let pending: { clientX: number; clientY: number } | null = null;
+    let targetX = 0;
+    let targetY = 0;
+    let currentX = 0;
+    let currentY = 0;
+    let velocityX = 0;
+    let velocityY = 0;
 
-    const cancelFrame = () => {
+    const stopFrame = () => {
       if (frame !== null) cancelAnimationFrame(frame);
       frame = null;
-      pending = null;
+      lastTime = null;
     };
 
-    const applyPending = () => {
+    const atRest = () =>
+      Math.abs(currentX) < REST_ANGLE_DEG &&
+      Math.abs(currentY) < REST_ANGLE_DEG &&
+      Math.abs(velocityX) < REST_VELOCITY_DEG_PER_SEC &&
+      Math.abs(velocityY) < REST_VELOCITY_DEG_PER_SEC;
+
+    const settleFlat = () => {
+      stopFrame();
+      pending = null;
+      targetX = 0;
+      targetY = 0;
+      currentX = 0;
+      currentY = 0;
+      velocityX = 0;
+      velocityY = 0;
+      target.style.transform = FLAT_TRANSFORM;
+      target.style.willChange = '';
+    };
+
+    const tick = (now: number) => {
       frame = null;
-      if (!hovering || !pending) return;
-      const { clientX, clientY } = pending;
-      pending = null;
-      const angles = artworkTiltAngles(clientX, clientY, el.getBoundingClientRect());
-      if (!angles) return;
-      el.style.transform = artworkTiltTransform(angles.rotateX, angles.rotateY);
+      const dt =
+        lastTime === null ? 1 / 60 : Math.min(MAX_FRAME_SEC, Math.max(0, (now - lastTime) / 1000));
+      lastTime = now;
+
+      if (pending) {
+        const { clientX, clientY } = pending;
+        pending = null;
+        const angles = artworkTiltAngles(clientX, clientY, el.getBoundingClientRect());
+        if (angles) {
+          targetX = angles.rotateX;
+          targetY = angles.rotateY;
+        }
+      }
+
+      // Sub-step long frames so the spring stays smooth and stable at any refresh rate.
+      const steps = Math.max(1, Math.ceil(dt / MAX_SUBSTEP_SEC));
+      const step = dt / steps;
+      for (let i = 0; i < steps; i++) {
+        const ax = (targetX - currentX) * SPRING_STIFFNESS - velocityX * SPRING_DAMPING;
+        const ay = (targetY - currentY) * SPRING_STIFFNESS - velocityY * SPRING_DAMPING;
+        velocityX += ax * step;
+        velocityY += ay * step;
+        currentX += velocityX * step;
+        currentY += velocityY * step;
+      }
+
+      const settled =
+        Math.abs(targetX - currentX) < REST_ANGLE_DEG &&
+        Math.abs(targetY - currentY) < REST_ANGLE_DEG &&
+        Math.abs(velocityX) < REST_VELOCITY_DEG_PER_SEC &&
+        Math.abs(velocityY) < REST_VELOCITY_DEG_PER_SEC;
+
+      if (settled) {
+        currentX = targetX;
+        currentY = targetY;
+        velocityX = 0;
+        velocityY = 0;
+        if (!hovering && targetX === 0 && targetY === 0) {
+          settleFlat();
+          return;
+        }
+        target.style.transform = artworkTiltTransform(currentX, currentY);
+        stopFrame();
+        return;
+      }
+
+      target.style.transform = artworkTiltTransform(currentX, currentY);
+      frame = requestAnimationFrame(tick);
     };
 
-    const schedule = (clientX: number, clientY: number) => {
-      pending = { clientX, clientY };
+    const ensureFrame = () => {
       if (frame !== null) return;
-      frame = requestAnimationFrame(applyPending);
+      frame = requestAnimationFrame(tick);
     };
 
     const reset = () => {
       hovering = false;
-      cancelFrame();
-      el.style.transition = REST_TRANSITION;
-      el.style.transform = FLAT_TRANSFORM;
-      el.style.willChange = '';
+      pending = null;
+      targetX = 0;
+      targetY = 0;
+      if (atRest()) {
+        settleFlat();
+        return;
+      }
+      target.style.willChange = 'transform';
+      ensureFrame();
     };
 
     const onPointerEnter = (event: PointerEvent) => {
       if (event.pointerType === 'touch') return;
       hovering = true;
-      el.style.transition = ACTIVE_TRANSITION;
-      el.style.willChange = 'transform';
-      schedule(event.clientX, event.clientY);
+      target.style.willChange = 'transform';
+      pending = { clientX: event.clientX, clientY: event.clientY };
+      ensureFrame();
     };
 
     const onPointerMove = (event: PointerEvent) => {
       if (!hovering || event.pointerType === 'touch') return;
-      schedule(event.clientX, event.clientY);
+      pending = { clientX: event.clientX, clientY: event.clientY };
+      ensureFrame();
     };
 
     const onPointerLeave = (event: PointerEvent) => {
@@ -113,17 +198,17 @@ export function useArtworkTilt<T extends HTMLElement = HTMLDivElement>(allowed =
     window.addEventListener('blur', onWindowBlur);
 
     return () => {
-      cancelFrame();
+      stopFrame();
       el.removeEventListener('pointerenter', onPointerEnter);
       el.removeEventListener('pointermove', onPointerMove);
       el.removeEventListener('pointerleave', onPointerLeave);
       el.removeEventListener('pointercancel', onPointerLeave);
       window.removeEventListener('blur', onWindowBlur);
-      el.style.transform = '';
-      el.style.transition = '';
-      el.style.willChange = '';
+      target.style.transform = '';
+      target.style.transition = '';
+      target.style.willChange = '';
     };
   }, [active]);
 
-  return { ref, active };
+  return { ref, tiltRef, active };
 }

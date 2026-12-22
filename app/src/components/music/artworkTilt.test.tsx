@@ -14,22 +14,46 @@ import { artworkTiltAngles, useArtworkTilt } from './artworkTilt';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+let renderCount = 0;
+
 function Harness({ allowed = true }: { allowed?: boolean }) {
-  const { ref, active } = useArtworkTilt<HTMLDivElement>(allowed);
-  return <div ref={ref} data-testid="poster" data-tilt-active={active ? 'true' : 'false'} />;
+  renderCount++;
+  const { ref, tiltRef, active } = useArtworkTilt<HTMLDivElement>(allowed);
+  return (
+    <div ref={ref} data-testid="poster" data-tilt-active={active ? 'true' : 'false'}>
+      <div ref={tiltRef} data-testid="poster-tilt" />
+    </div>
+  );
 }
 
 let host: HTMLDivElement;
 let root: Root;
 let frames: Map<number, FrameRequestCallback>;
 let nextFrameId: number;
+let now: number;
 
-const flushFrames = () =>
+/** Runs one browser frame at the current simulated time. */
+const stepFrame = (dtMs = 1000 / 60) =>
   act(() => {
+    now += dtMs;
     const pending = [...frames.entries()];
     frames.clear();
-    for (const [, callback] of pending) callback(0);
+    for (const [, callback] of pending) callback(now);
   });
+
+const stepFrames = (count: number, dtMs = 1000 / 60) => {
+  for (let i = 0; i < count && frames.size > 0; i++) stepFrame(dtMs);
+};
+
+const runUntilSettled = (maxFrames = 180) => {
+  for (let i = 0; i < maxFrames && frames.size > 0; i++) stepFrame();
+};
+
+const anglesOf = (transform: string) => {
+  const match = /rotateX\((-?[0-9.]+)deg\) rotateY\((-?[0-9.]+)deg\)/.exec(transform);
+  if (!match) throw new Error(`No tilt angles in: ${transform}`);
+  return { x: Number(match[1]), y: Number(match[2]) };
+};
 
 const pointer = (type: string, init: PointerEventInit = {}) =>
   new PointerEvent(type, { pointerType: 'mouse', bubbles: true, ...init });
@@ -40,6 +64,8 @@ beforeEach(() => {
   useUi.setState({ artworkTilt: true });
   frames = new Map();
   nextFrameId = 1;
+  now = 0;
+  renderCount = 0;
   vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
     const id = nextFrameId++;
     frames.set(id, callback);
@@ -63,9 +89,10 @@ afterEach(() => {
 function renderPoster() {
   act(() => root.render(<Harness />));
   const poster = host.querySelector<HTMLDivElement>('[data-testid="poster"]')!;
+  const target = host.querySelector<HTMLDivElement>('[data-testid="poster-tilt"]')!;
   poster.getBoundingClientRect = () =>
     ({ left: 0, top: 0, right: 200, bottom: 200, width: 200, height: 200, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
-  return poster;
+  return { poster, target };
 }
 
 describe('artworkTiltAngles', () => {
@@ -80,105 +107,168 @@ describe('artworkTiltAngles', () => {
 });
 
 describe('useArtworkTilt', () => {
-  it('follows the cursor in every direction without re-rendering', () => {
-    const poster = renderPoster();
+  it('follows the cursor in every direction without re-rendering React', () => {
+    const { poster, target } = renderPoster();
     expect(poster.dataset.tiltActive).toBe('true');
+    const rendersBefore = renderCount;
 
     act(() => poster.dispatchEvent(pointer('pointerenter', { clientX: 100, clientY: 100 })));
     expect(frames.size).toBe(1);
-    flushFrames();
-    expect(poster.style.transform).toBe('perspective(900px) rotateX(0.00deg) rotateY(0.00deg)');
+    stepFrame();
+    expect(target.style.transform).toBe('perspective(900px) rotateX(0.00deg) rotateY(0.00deg)');
 
-    act(() => poster.dispatchEvent(pointer('pointermove', { clientX: 200, clientY: 0 })));
-    flushFrames();
-    expect(poster.style.transform).toBe('perspective(900px) rotateX(7.00deg) rotateY(7.00deg)');
-
-    act(() => poster.dispatchEvent(pointer('pointermove', { clientX: 0, clientY: 200 })));
-    flushFrames();
-    expect(poster.style.transform).toBe('perspective(900px) rotateX(-7.00deg) rotateY(-7.00deg)');
-
-    act(() => poster.dispatchEvent(pointer('pointermove', { clientX: 200, clientY: 200 })));
-    flushFrames();
-    expect(poster.style.transform).toBe('perspective(900px) rotateX(-7.00deg) rotateY(7.00deg)');
+    const directions: [number, number, number, number][] = [
+      [200, 100, 0, 7],
+      [0, 100, 0, -7],
+      [100, 0, 7, 0],
+      [100, 200, -7, 0],
+      [200, 0, 7, 7],
+      [0, 200, -7, -7],
+    ];
+    for (const [clientX, clientY, rotateX, rotateY] of directions) {
+      act(() => poster.dispatchEvent(pointer('pointermove', { clientX, clientY })));
+      expect(frames.size).toBe(1);
+      runUntilSettled();
+      expect(anglesOf(target.style.transform)).toEqual({ x: rotateX, y: rotateY });
+    }
+    expect(renderCount).toBe(rendersBefore);
   });
 
-  it('coalesces rapid movement into one frame and returns smoothly on leave', () => {
-    const poster = renderPoster();
+  it('interpolates toward the pointer over frames with subtle rotational inertia', () => {
+    const { poster, target } = renderPoster();
     act(() => poster.dispatchEvent(pointer('pointerenter', { clientX: 100, clientY: 100 })));
+    stepFrame();
+
+    act(() => poster.dispatchEvent(pointer('pointermove', { clientX: 200, clientY: 100 })));
+    stepFrame();
+    const first = anglesOf(target.style.transform).y;
+    expect(first).toBeGreaterThan(0);
+    expect(first).toBeLessThan(2); // eased, not snapped straight to 7
+
+    let max = first;
+    for (let i = 0; i < 120 && frames.size > 0; i++) {
+      stepFrame();
+      max = Math.max(max, anglesOf(target.style.transform).y);
+    }
+    // A light overshoot past the target is the spring's rotational inertia.
+    expect(max).toBeGreaterThan(7);
+    expect(max).toBeLessThan(7.5);
+    expect(anglesOf(target.style.transform).y).toBeCloseTo(7, 2);
+    expect(frames.size).toBe(0); // the loop rests once settled
+    expect(target.style.willChange).toBe('transform');
+  });
+
+  it('coalesces rapid movement and responds to the latest target', () => {
+    const { poster, target } = renderPoster();
+    act(() => poster.dispatchEvent(pointer('pointerenter', { clientX: 100, clientY: 100 })));
+    stepFrame();
+    expect(frames.size).toBe(0);
+
     act(() => poster.dispatchEvent(pointer('pointermove', { clientX: 150, clientY: 100 })));
     act(() => poster.dispatchEvent(pointer('pointermove', { clientX: 200, clientY: 100 })));
+    expect(frames.size).toBe(1); // one loop, not one frame per event
+    stepFrame();
+    expect(anglesOf(target.style.transform).y).toBeGreaterThan(0);
+    expect(anglesOf(target.style.transform).y).toBeLessThan(7);
+    runUntilSettled();
+    expect(anglesOf(target.style.transform).y).toBe(7);
+
+    // Moving again restarts the loop from rest.
+    act(() => poster.dispatchEvent(pointer('pointermove', { clientX: 0, clientY: 100 })));
     expect(frames.size).toBe(1);
-    flushFrames();
-    expect(poster.style.transform).toContain('rotateY(7.00deg)');
-
-    act(() => poster.dispatchEvent(pointer('pointerleave', { clientX: 200, clientY: 100 })));
-    expect(poster.style.transform).toBe('perspective(900px) rotateX(0deg) rotateY(0deg)');
-    expect(poster.style.transition).toContain('420ms');
-
-    act(() => poster.dispatchEvent(pointer('pointermove', { clientX: 0, clientY: 0 })));
-    expect(frames.size).toBe(0);
-    expect(poster.style.transform).toBe('perspective(900px) rotateX(0deg) rotateY(0deg)');
+    runUntilSettled();
+    expect(anglesOf(target.style.transform).y).toBe(-7);
   });
 
-  it('cancels a pending frame when the pointer leaves', () => {
-    const poster = renderPoster();
+  it('smoothly returns to neutral when the pointer leaves, then stops the loop', () => {
+    const { poster, target } = renderPoster();
+    act(() => poster.dispatchEvent(pointer('pointerenter', { clientX: 200, clientY: 100 })));
+    runUntilSettled();
+    expect(anglesOf(target.style.transform).y).toBe(7);
+
+    act(() => poster.dispatchEvent(pointer('pointerleave', { clientX: 200, clientY: 100 })));
+    expect(frames.size).toBe(1);
+    expect(anglesOf(target.style.transform).y).toBe(7); // no instant snap
+
+    stepFrame();
+    const mid = anglesOf(target.style.transform).y;
+    expect(mid).toBeGreaterThan(0);
+    expect(mid).toBeLessThan(7);
+
+    runUntilSettled();
+    expect(target.style.transform).toBe('perspective(900px) rotateX(0deg) rotateY(0deg)');
+    expect(frames.size).toBe(0);
+    expect(target.style.willChange).toBe('');
+
+    // Pointer movement after leaving is ignored.
+    act(() => poster.dispatchEvent(pointer('pointermove', { clientX: 0, clientY: 100 })));
+    expect(frames.size).toBe(0);
+    expect(target.style.transform).toBe('perspective(900px) rotateX(0deg) rotateY(0deg)');
+  });
+
+  it('cancels a pending first frame when the pointer leaves before moving', () => {
+    const { poster, target } = renderPoster();
     act(() => poster.dispatchEvent(pointer('pointerenter', { clientX: 200, clientY: 0 })));
     expect(frames.size).toBe(1);
     act(() => poster.dispatchEvent(pointer('pointerleave')));
     expect(frames.size).toBe(0);
+    expect(target.style.transform).toBe('perspective(900px) rotateX(0deg) rotateY(0deg)');
   });
 
   it('ignores touch pointers so taps and drags stay untouched', () => {
-    const poster = renderPoster();
+    const { poster, target } = renderPoster();
     act(() => poster.dispatchEvent(pointer('pointerenter', { pointerType: 'touch', clientX: 200, clientY: 0 })));
     act(() => poster.dispatchEvent(pointer('pointermove', { pointerType: 'touch', clientX: 200, clientY: 0 })));
     expect(frames.size).toBe(0);
-    expect(poster.style.transform).toBe('');
+    expect(target.style.transform).toBe('');
   });
 
-  it('removes the interaction and clears styles when the setting is turned off', () => {
-    const poster = renderPoster();
+  it('removes the interaction, stops the loop and clears styles when the setting is turned off', () => {
+    const { poster, target } = renderPoster();
     act(() => poster.dispatchEvent(pointer('pointerenter', { clientX: 200, clientY: 0 })));
-    flushFrames();
-    expect(poster.style.transform).toContain('rotateY(7.00deg)');
+    stepFrames(4);
+    expect(anglesOf(target.style.transform).y).toBeGreaterThan(0);
 
     act(() => useUi.setState({ artworkTilt: false }));
     expect(poster.dataset.tiltActive).toBe('false');
-    expect(poster.style.transform).toBe('');
-    expect(poster.style.transition).toBe('');
-    expect(poster.style.willChange).toBe('');
+    expect(frames.size).toBe(0);
+    expect(target.style.transform).toBe('');
+    expect(target.style.transition).toBe('');
+    expect(target.style.willChange).toBe('');
 
     act(() => poster.dispatchEvent(pointer('pointerenter', { clientX: 200, clientY: 0 })));
     act(() => poster.dispatchEvent(pointer('pointermove', { clientX: 200, clientY: 0 })));
     expect(frames.size).toBe(0);
-    expect(poster.style.transform).toBe('');
+    expect(target.style.transform).toBe('');
   });
 
   it('stays flat with prefers-reduced-motion', () => {
     mockReduced.value = true;
-    const poster = renderPoster();
+    const { poster, target } = renderPoster();
     expect(poster.dataset.tiltActive).toBe('false');
     act(() => poster.dispatchEvent(pointer('pointerenter', { clientX: 200, clientY: 0 })));
     expect(frames.size).toBe(0);
-    expect(poster.style.transform).toBe('');
+    expect(target.style.transform).toBe('');
   });
 
   it('can be turned off for non-artwork content such as a music video', () => {
     act(() => root.render(<Harness allowed={false} />));
     const poster = host.querySelector<HTMLDivElement>('[data-testid="poster"]')!;
+    const target = host.querySelector<HTMLDivElement>('[data-testid="poster-tilt"]')!;
     expect(poster.dataset.tiltActive).toBe('false');
     act(() => poster.dispatchEvent(pointer('pointerenter', { clientX: 200, clientY: 0 })));
     expect(frames.size).toBe(0);
-    expect(poster.style.transform).toBe('');
+    expect(target.style.transform).toBe('');
   });
 
-  it('cancels a pending frame and clears styles on unmount', () => {
-    const poster = renderPoster();
+  it('cancels the animation and clears styles on unmount', () => {
+    const { poster, target } = renderPoster();
     act(() => poster.dispatchEvent(pointer('pointerenter', { clientX: 200, clientY: 0 })));
+    stepFrames(3);
     expect(frames.size).toBe(1);
     act(() => root.unmount());
     expect(frames.size).toBe(0);
-    expect(poster.style.transform).toBe('');
+    expect(target.style.transform).toBe('');
     root = createRoot(host);
   });
 });

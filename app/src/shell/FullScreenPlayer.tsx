@@ -926,6 +926,7 @@ export function FullScreenPlayer() {
               <div ref={artworkTilt.ref} className="origin-center" data-artwork-tilt={artworkTilt.active ? '' : undefined}>
                 {/* Shrinks a touch while paused, as Apple's does. Beside a column, a music video plays here at 16:9. */}
                 <div
+                  ref={artworkTilt.tiltRef}
                   className={`relative w-(--art) rounded-[10px] shadow-[0_8px_32px_#00000040] transition-[scale] duration-450 ease-[cubic-bezier(0.34,1.3,0.64,1)] motion-reduce:transition-none${
                     video ? ' aspect-video overflow-hidden bg-black' : ' aspect-square'
                   }${playing ? '' : ' scale-92'}`}
