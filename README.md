@@ -90,6 +90,13 @@ We welcome contributions to BitChord! Please review the [Contributing Guide](htt
   <img src="https://contrib.rocks/image?repo=TeamBitChord/BitChord-PC" />
 </a>
 
+### With thanks
+
+The animated lyrics view is built on the renderer from
+[Beautiful Lyrics](https://github.com/sobrycen/beautiful-lyrics), made by
+[SoCalifornian](https://github.com/surfbryce).
+Thank you for building it and sharing it.
+
 </div>
 
 ---

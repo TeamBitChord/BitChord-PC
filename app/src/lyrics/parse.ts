@@ -38,7 +38,8 @@ export function decodeEntities(text: string): string {
 
 // ---- TTML (TtmlLyrics.kt) ---------------------------------------------------------------------
 
-const SKIPPED_ROLES = new Set(['x-translation', 'x-roman']);
+const SKIPPED_ROLES = new Set<string>(['x-roman']);
+const TRANSLATION_ROLE = 'x-translation';
 const BACKGROUND_ROLE = 'x-bg';
 
 /** TTML clock values: 27.395, 1:05.20, 1:02:03.4, or a number with s/ms. */
@@ -72,19 +73,24 @@ function hasTimedChild(element: Element): boolean {
   return Array.from(element.children).some((child) => child.getAttribute('begin') || hasTimedChild(child));
 }
 
-function collect(node: Node, out: Piece[], backing: Piece[]): void {
+function collect(node: Node, out: Piece[], backing: Piece[], translation: string[]): void {
   for (const child of Array.from(node.childNodes)) {
     if (child.nodeType === 1) {
       const element = child as Element;
       const role = qualified(element, 'ttm:role');
       if (SKIPPED_ROLES.has(role)) continue;
+      if (role === TRANSLATION_ROLE) {
+        const text = element.textContent?.trim();
+        if (text) translation.push(text);
+        continue;
+      }
       const sink = role === BACKGROUND_ROLE ? backing : out;
       const begin = ttmlTime(element.getAttribute('begin'));
       const end = ttmlTime(element.getAttribute('end'));
       if (begin !== null && end !== null && !hasTimedChild(element)) {
         sink.push({ kind: 'timed', text: element.textContent ?? '', start: begin, end });
       } else {
-        collect(element, sink, backing);
+        collect(element, sink, backing, translation);
       }
     } else if (child.nodeType === 3) {
       const text = child.textContent ?? '';
@@ -131,21 +137,25 @@ function mergeIntoWords(pieces: Piece[]): LyricWord[] {
 function lineFrom(paragraph: Element): LyricLine | null {
   const pieces: Piece[] = [];
   const backingPieces: Piece[] = [];
-  collect(paragraph, pieces, backingPieces);
+  const translation: string[] = [];
+  collect(paragraph, pieces, backingPieces, translation);
   const words = mergeIntoWords(pieces);
   const backingWords = mergeIntoWords(backingPieces);
   const backing = backingWords.length
     ? line(backingWords[0]!.startMs, backingWords.map((w) => w.text).join(' '), { words: backingWords })
     : null;
+  const extras = {
+    ...(translation.length && { translation: translation.join(' ') }),
+  };
   if (!words.length) {
     const text = paragraph.textContent?.trim() ?? '';
     const begin = ttmlTime(paragraph.getAttribute('begin'));
     if (begin === null || !text) return null;
     const end = ttmlTime(paragraph.getAttribute('end'));
-    return line(begin, text, { sungUntilMs: end !== null && end > begin ? end : null });
+    return line(begin, text, { sungUntilMs: end !== null && end > begin ? end : null, ...extras });
   }
   const begin = ttmlTime(paragraph.getAttribute('begin')) ?? words[0]!.startMs;
-  return line(Math.min(begin, words[0]!.startMs), words.map((w) => w.text).join(' '), { words, background: backing });
+  return line(Math.min(begin, words[0]!.startMs), words.map((w) => w.text).join(' '), { words, background: backing, ...extras });
 }
 
 export function parseTtml(ttml: string): LyricLine[] {

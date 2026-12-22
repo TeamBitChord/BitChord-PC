@@ -8,6 +8,7 @@ import { desktop } from '@/desktop';
 import { getBridge } from '@/extension/bridge';
 import { Menu, MenuHeader, MenuItem, MenuSeparator } from '@/components/Menu';
 import { LyricClock } from '@/lyrics/clock';
+import { LYRIC_FONT } from '@/lyrics/font';
 import { onUngrantedChange, ungrantedOrigins } from '@/lyrics/http';
 import type { LyricsResult, LyricsResultSource, SourceState } from '@/lyrics/repository';
 import {
@@ -25,6 +26,7 @@ import { setKaraokeSingable, useKaraoke } from '@/playback/karaoke/store';
 import { getAudio, getAudioOutputDelaySec, getPlayhead, isRemote, usePlayer } from '@/state/player';
 import { KaraokeControl, KaraokeNote } from './KaraokeControl';
 import { LyricsSettings } from './LyricsSettings';
+import { BeautifulLyrics } from './BeautifulLyrics';
 
 type AmLyricsElement = HTMLElement & {
   currentTime: number;
@@ -56,9 +58,6 @@ const HIDE_FOOTER = '.lyrics-footer { visibility: hidden !important; pointer-eve
  */
 const HIDE_HEADER =
   '.lyrics-header { visibility: hidden !important; pointer-events: none !important; }';
-
-/** The phone's lyric typeface (@font-face in styles/global.css), then the app's. */
-const LYRIC_FONT = "'BitChord SF Pro Display', 'DM Sans', system-ui, sans-serif";
 
 let lyricFont: Promise<void> | null = null;
 let lyricFontLoaded = false;
@@ -731,6 +730,7 @@ export function LyricsPanel({
   const ungranted = useUngranted();
   const canvas = useCanvas();
   const fontReady = useLyricFont();
+  const beautifulLyrics = useLyricsSettings((s) => s.beautifulLyrics);
   const [mountReady, setMountReady] = useState(deferMs === 0);
   useEffect(() => {
     if (mountReady) return;
@@ -821,15 +821,25 @@ export function LyricsPanel({
         </div>
       ) : displayResult ? (
         mountReady ? (
-          <LyricsView
-            ttml={displayResult.ttml}
-            full={full}
-            trackId={displayVideoId}
-            paused={paused || holdingPrevious}
-            noBlur={noBlur}
-            hasCanvas={Boolean(canvas)}
-            darkSurface={darkSurface}
-          />
+          beautifulLyrics ? (
+            <BeautifulLyrics
+              key={displayVideoId}
+              lines={displayResult.lines}
+              full={full}
+              paused={paused || holdingPrevious}
+              light={isLightPanel}
+            />
+          ) : (
+            <LyricsView
+              ttml={displayResult.ttml}
+              full={full}
+              trackId={displayVideoId}
+              paused={paused || holdingPrevious}
+              noBlur={noBlur}
+              hasCanvas={Boolean(canvas)}
+              darkSurface={darkSurface}
+            />
+          )
         ) : (
           <div className="min-h-0 flex-1" />
         )

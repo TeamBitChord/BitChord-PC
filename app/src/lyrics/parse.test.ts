@@ -33,6 +33,13 @@ describe('TTML (TtmlLyrics)', () => {
   it('marks a long intro as a gap', () => {
     expect(parseTtml(APPLE)[0]).toMatchObject({ timeMs: 0, text: '' });
   });
+  it('keeps the translated span the source carries, and skips the romanized one', () => {
+    const ttml = `<tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata"><body><div>
+      <p begin="1.0" end="3.0"><span begin="1.0" end="2.0">こんにちは</span><span ttm:role="x-roman">konnichiwa</span><span ttm:role="x-translation">hello</span></p>
+    </div></body></tt>`;
+    const [first] = parseTtml(ttml).filter((l) => l.text);
+    expect(first).toMatchObject({ translation: 'hello' });
+  });
 });
 
 describe('LRC', () => {
