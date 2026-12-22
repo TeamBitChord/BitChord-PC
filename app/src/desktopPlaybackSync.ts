@@ -241,6 +241,16 @@ export function useDesktopPlaybackSync(onNavigate?: (to: string) => void): void 
     }
   };
 
+  // Remember the in-app player independently of the native window mode.
+  useEffect(() => {
+    if (!desktop?.playback) return;
+    return useUi.subscribe((state, previous) => {
+      if (state.fullScreenPhase === previous.fullScreenPhase) return;
+      if (state.fullScreenPhase === 'opening') localStorage.setItem('bitchord:expanded-player', '1');
+      if (state.fullScreenPhase === 'closing') localStorage.removeItem('bitchord:expanded-player');
+    });
+  }, []);
+
   // Immediate local restore + playback persistence (runs at mount without waiting for auth/network).
   useEffect(() => {
     const playbackApi = desktop?.playback;
@@ -268,6 +278,7 @@ export function useDesktopPlaybackSync(onNavigate?: (to: string) => void): void 
             false,
           )
         ) {
+          if (localStorage.getItem('bitchord:expanded-player') === '1') useUi.getState().setFullScreen(true);
           void prefetchRestoredTrack();
         }
       })

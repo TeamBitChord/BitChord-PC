@@ -1,3 +1,4 @@
+import { desktop } from '@/desktop';
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router';
 import { usePlayer } from '@/state/player';
@@ -73,6 +74,12 @@ export function useKeyboardShortcuts() {
         if (closestMatch(event.target, '[role="menu"], [role="dialog"]:not([data-full-screen])')) return;
         if (ui.fullScreen) ui.setFullScreen(false);
         else if (ui.sidePanel) ui.closeSidePanel();
+        else if (desktop?.window) {
+          const win = desktop.window;
+          void win.state().then((state) => {
+            if (state.fullscreen) void win.setFullScreen(false);
+          });
+        }
         return;
       }
 
