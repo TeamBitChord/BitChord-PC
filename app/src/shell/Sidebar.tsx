@@ -347,10 +347,10 @@ export function Sidebar() {
             </button>
           )}
           {!config.desktop && <AccountButton />}
-          <div className="relative flex min-h-9 items-center">
+          <div className="relative flex min-h-10 items-center">
             {config.desktop ? (
               // Collapsed, it moves up to sit above Settings.
-              <div className="min-w-0 flex-1 pr-9 transition-[padding,margin] duration-(--duration-panel) ease-panel rail:mb-9 rail:pr-0">
+              <div className="min-w-0 flex-1 pr-9 transition-[padding,margin] duration-(--duration-panel) ease-panel rail:mb-10 rail:pr-0">
                 <AccountButton />
               </div>
             ) : (
@@ -361,7 +361,7 @@ export function Sidebar() {
             )}
             <PrefetchNavLink
               to="/settings"
-              className="absolute right-0 bottom-1 grid size-7 place-items-center rounded-nav text-secondary transition-[right] duration-(--duration-panel) ease-panel hover:bg-quinary hover:text-primary rail:right-3.5 aria-[current=page]:bg-quinary aria-[current=page]:text-primary"
+              className="absolute right-0 bottom-1.5 grid size-7 place-items-center rounded-nav text-secondary transition-[right] duration-(--duration-panel) ease-panel hover:bg-quinary hover:text-primary rail:right-3.5 aria-[current=page]:bg-quinary aria-[current=page]:text-primary"
               aria-label={inSettings ? 'Close Settings' : 'Settings'}
               title={inSettings ? 'Back to previous page' : 'Settings'}
               onClick={(e) => {
