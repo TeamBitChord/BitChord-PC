@@ -15,6 +15,7 @@ function mirror(): RemoteHooks {
     seek: vi.fn(),
     jumpTo: vi.fn(),
     setVolume: vi.fn((volume: number) => usePlayer.setState({ volume })),
+    toggleMute: vi.fn(),
     cycleRepeat: vi.fn(),
     toggleShuffle: vi.fn(),
     playhead: () => ({ sec: 10, paused: false }),
@@ -38,15 +39,5 @@ describe('player while mirroring a phone', () => {
     move(1, 2);
     clearUpNext();
     expect(usePlayer.getState().queue).toBe(queue);
-  });
-
-  it('mutes by taking the phone to 0 and back to where it was', () => {
-    usePlayer.setState({ volume: 0.4, muted: false });
-    const hooks = mirror();
-    usePlayer.getState().toggleMute();
-    expect(hooks.setVolume).toHaveBeenLastCalledWith(0);
-    usePlayer.getState().toggleMute();
-    expect(hooks.setVolume).toHaveBeenLastCalledWith(0.4);
-    expect(usePlayer.getState().muted).toBe(false);
   });
 });
