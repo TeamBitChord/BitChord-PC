@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Navigate, useParams } from 'react-router';
+import { ContinueShelf, useContinueListening } from '@/components/music/ContinueListening';
 import { PageHeader } from '@/components/PageHeader';
 import { CircleLockup, SquareLockup, VideoLockup } from '@/components/music/Lockups';
 import { EmptyState, LoadError, LoadMoreError, NeedsExtension } from '@/components/music/States';
@@ -32,6 +33,9 @@ export default function LibraryPage() {
   const auth = useYtAuth();
   const signedIn = useSignedIn();
   const library = useLibrary(isLibrarySection(section) ? section : 'playlists');
+  // On the library's front page, Playlists; it needs no account, so it shows signed out too.
+  const continuing = useContinueListening();
+  const continueShelf = section === 'playlists' && <ContinueShelf tracks={continuing} />;
   const loadMore = useLoadMore(
     library.hasNextPage && !library.isFetchingNextPage && !library.isFetchNextPageError
       ? () => void library.fetchNextPage()
@@ -45,6 +49,7 @@ export default function LibraryPage() {
     return (
       <>
         <PageHeader title={title} />
+        {continueShelf}
         <EmptyState
           title="Sign in to see your library"
           detail="BitChord uses the YouTube Music account this browser is signed in to. Sign in on music.youtube.com, then come back."
@@ -60,6 +65,7 @@ export default function LibraryPage() {
   return (
     <>
       <PageHeader title={title} />
+      {continueShelf}
       {!grid.length && !tracks.length && <EmptyState title="Nothing here yet" />}
       {grid.length > 0 && (
         <ul className={seeAllGrid} data-wide={grid.every((i) => i.wide) || undefined}>
