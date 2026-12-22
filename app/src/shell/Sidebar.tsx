@@ -76,6 +76,7 @@ const item =
 // Apple's glyphs, drawn at 24px (their 24-unit box), which the user preferred to Apple's own 28px.
 const icon =
   'inline-grid size-6 flex-none place-items-center transition-colors duration-200 [color:var(--artist-icon,var(--systemPrimary))] group-aria-[current=page]:[color:var(--artist-icon,var(--keyColor))]';
+const cover = 'size-6 flex-none overflow-hidden rounded-[6px] rail:size-8';
 const navLabel = 'min-w-0 truncate rail:sr-only';
 // "Library", "Playlists" (report §1: 12px/15px 600, secondary, padding 4px 8px).
 const sectionHeader = 'mt-4 px-2 py-1 type-callout-emphasized text-secondary rail:sr-only';
@@ -167,7 +168,7 @@ function LibraryNav({ onNavigate }: { onNavigate: () => void }) {
           return (
             <li key={playlist.id}>
               <SectionNavLink to={hrefFor(playlist) ?? '/library/playlists'} label={playlist.title} onNavigate={onNavigate}>
-                <span className={playlist.thumbnail ? 'size-6 flex-none overflow-hidden rounded-[6px] rail:size-8' : icon}>
+                <span className={playlist.thumbnail ? cover : icon}>
                   {playlist.thumbnail ? (
                     <Artwork src={playlist.thumbnail} displayWidth={64} radius="6px" />
                   ) : (
@@ -211,8 +212,12 @@ function SpotifyNav({ onNavigate }: { onNavigate: () => void }) {
           return (
             <li key={playlist.id}>
               <SectionNavLink to={`/spotify/playlist/${encodeURIComponent(playlist.id)}`} label={playlist.name} onNavigate={onNavigate}>
-                <span className={icon}>
-                  <ListMusic size={17} strokeWidth={1.8} />
+                <span className={playlist.imageUrl ? cover : icon}>
+                  {playlist.imageUrl ? (
+                    <Artwork src={playlist.imageUrl} displayWidth={64} radius="6px" />
+                  ) : (
+                    <ListMusic size={17} strokeWidth={1.8} />
+                  )}
                 </span>
                 <span className={navLabel}>{playlist.name}</span>
                 {isCurrent && (
