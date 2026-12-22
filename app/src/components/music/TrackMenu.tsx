@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { AlertCircle, ChevronLeft, ChevronRight, Minus, MoreHorizontal, Plus } from 'lucide-react';
+import { AlertCircle, Check, ChevronLeft, ChevronRight, Minus, MoreHorizontal, Plus, RotateCcw } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import {
@@ -91,6 +91,8 @@ import { ArtistChoices } from './ArtistChoices';
 import { describeStream } from '@/shell/NerdStats';
 import { albumPageFor, artistPageFor } from '@/shell/nowPlayingLinks';
 import { openSongInfo } from '@/shell/SongInfoDialog';
+import { clearEpisode, markEpisodePlayed } from '@/playback/podcast/progress';
+import { useEpisodeMark } from './EpisodeMark';
 import { convertVersion, revertToOriginal, upgradeQuality, usePlayer } from '@/state/player';
 import { copyText, toast } from '@/state/toast';
 import { useUi } from '@/state/ui';
@@ -744,6 +746,7 @@ function TrackMenuItems({
         Add to queue
       </MenuItem>
       <DownloadMenuRow track={track} onClose={onClose} />
+      {track.isPodcast && <EpisodePlayedRows track={track} onClose={onClose} />}
       {historyToken && (
         <MenuItem
           icon={<HistoryIcon size={17} />}
@@ -819,6 +822,29 @@ function TrackMenuItems({
         </>
       )}
     </>
+  );
+}
+
+/**
+ * "Mark as played" or "Mark as unplayed" for a podcast episode, from this
+ * device's own record. Not "played" for the episode in front: its next save
+ * recomputes played from where it is.
+ */
+function EpisodePlayedRows({ track, onClose }: { track: Track; onClose: () => void }) {
+  const mark = useEpisodeMark(track.videoId, true);
+  const inFront = usePlayer((s) => s.queue[s.index]?.track.videoId === track.videoId);
+  if (mark.kind === 'played') {
+    return (
+      <MenuItem icon={<RotateCcw size={17} />} onSelect={() => (onClose(), clearEpisode(track.videoId))}>
+        Mark as unplayed
+      </MenuItem>
+    );
+  }
+  if (inFront) return null;
+  return (
+    <MenuItem icon={<Check size={17} />} onSelect={() => (onClose(), markEpisodePlayed(track.videoId))}>
+      Mark as played
+    </MenuItem>
   );
 }
 
