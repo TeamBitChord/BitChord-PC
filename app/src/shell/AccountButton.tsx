@@ -92,6 +92,7 @@ export function AccountButton() {
     );
   }
   if (!auth.active) {
+    const hint = (label: string) => (collapsed ? [label, auth.problem].filter(Boolean).join(': ') : (auth.problem ?? undefined));
     // Signed in to the browser, but the account couldn't be read (the reason is on the Extension page).
     if (retryFailed) {
       return (
@@ -100,7 +101,7 @@ export function AccountButton() {
           href={SIGN_IN_URL}
           target="_blank"
           rel="noreferrer"
-          title={auth.problem ?? (collapsed ? 'Sign In Again' : undefined)}
+          title={hint('Sign In Again')}
           onClick={() => setRetryFailed(false)}
         >
           <GoogleIcon size={18} />
@@ -111,7 +112,7 @@ export function AccountButton() {
     return (
       <button
         className={pill}
-        title={auth.problem ?? (collapsed ? 'Retry YouTube Sign-In' : undefined)}
+        title={hint('Retry YouTube Sign-In')}
         onClick={() => refresh.mutate(undefined, { onSettled: (state) => setRetryFailed(!state?.active) })}
         disabled={refresh.isPending}
       >
