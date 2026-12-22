@@ -139,7 +139,7 @@ export function AppShell() {
       {/* Frameless window drag region for the desktop app. */}
       {config.desktop && (
         <div
-          className="fixed inset-x-0 top-0 z-(--z-web-chrome) h-8"
+          className="pointer-events-none fixed inset-x-0 top-0 z-(--z-web-chrome) h-8"
           style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
         />
       )}

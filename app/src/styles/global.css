@@ -15,6 +15,15 @@
 /* Tailwind's hover: is (hover: hover)-gated; the design's hovers aren't. */
 @custom-variant hover (&:hover);
 
+/* The sidebar collapsed to icons (state/ui.ts); never the phone's drawer. */
+@custom-variant rail {
+  @media (min-width: 484px) {
+    :root[data-sidebar='collapsed'] & {
+      @slot;
+    }
+  }
+}
+
 @theme {
   /* The design is measured in px (docs/apple-music-dom.md): p-4 is 16px at any root font size. */
   --spacing: 4px;
