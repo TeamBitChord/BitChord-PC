@@ -150,9 +150,6 @@ export async function transferTo(id: string) {
   const { queue, index, status, repeat } = usePlayer.getState();
   const device = deviceOf(id);
   if (!device?.connected) return;
-  // From one phone to another: the first stops, or both play.
-  const previous = useConnect.getState().remote;
-  if (previous && previous !== id) void send(previous, { t: 'release', stop: true });
   if (index < 0 || !queue[index]) {
     // Nothing here to send: stop any pending local load/prefetch and become its remote.
     connectPlayer.pause();
@@ -190,8 +187,11 @@ let localSettings: { volume: number; muted: boolean; repeat: Repeat; shuffle: bo
 let remoteUnmutedVolume: number | null = null;
 
 function enterRemote(id: string) {
+  // From one phone to another: the first stops, or both play. Only now that the new one has the music.
+  const previous = useConnect.getState().remote;
+  if (previous && previous !== id) void send(previous, { t: 'release', stop: true });
   remoteUnmutedVolume = null;
-  if (!useConnect.getState().remote) {
+  if (!previous) {
     const { volume, muted, repeat, shuffle } = usePlayer.getState();
     localSettings = { volume, muted, repeat, shuffle };
   }
@@ -531,8 +531,8 @@ function onEvent(event: ConnectEvent) {
       return;
     case 'error':
       if (message.code === 'unplayable' && useConnect.getState().remote === from) {
-  remoteUnmutedVolume = null;
-  exitRemote();
+        remoteUnmutedVolume = null;
+        exitRemote();
         toast(`That track can’t play on ${deviceOf(from)?.name ?? 'the phone'}`);
       }
       return;
