@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { withBackgroundVocals } from './model';
-import { decodeEntities, parseEnhancedLrc, parseKaraoke, parseLrc, parseProvider, parseTtml } from './parse';
+import { withBackgroundVocals, type LyricLine } from './model';
+import { decodeEntities, parseEnhancedLrc, parseKaraoke, parseLrc, parseProvider, parseSavedLyrics, parseTtml } from './parse';
 import { writeTtml } from './ttml';
 
 const APPLE = `<tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata">
@@ -114,6 +114,14 @@ describe('LRC duet voice tags (LrcVoiceTagTest)', () => {
 
   it('has the singers take turns across the panel', () => {
     expect(sung('[00:01.00]v1:One\n[00:02.00]v2:Two\n[00:03.00]v1:Three').map((l) => l.alignment)).toEqual(['start', 'end', 'start']);
+  });
+
+  it('reads a downloaded duet back the way it was shown', () => {
+    const lrc = '[00:01.00]v1: <00:01.00>Hello <00:01.50>there\n[00:03.00]v2: General Kenobi';
+    const shown = (lines: LyricLine[]) => lines.filter((l) => l.text).map((l) => [l.text, l.alignment]);
+    const saved = shown(parseSavedLyrics('lrc', lrc)!.lines);
+    expect(saved).toEqual([['Hello there', 'start'], ['General Kenobi', 'end']]);
+    expect(saved).toEqual(shown(parseLrc(lrc)));
   });
 
   it('leaves a line without a tag alone', () => {

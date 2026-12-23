@@ -183,6 +183,18 @@ const A2_LINE = /^\[(\d{1,3}):(\d{2})[.:](\d{2,3})\](.*)$/;
 const A2_WORD = /<(\d{1,3}):(\d{2})[.:](\d{2,3})>([^<]*)/g;
 const TAIL_MS = 800;
 
+/** An enhanced-LRC duet's singer after the stamp (`v1:`), as LrcLib.VOICE_TAG reads it. */
+const VOICE_TAG = /^\s*(v\d+):\s*/i;
+
+/** Sides from the singers, the rule TTML duets are laid out by (LrcLib.parseLrc). */
+function placeSingers(lines: LyricLine[], singers: Map<LyricLine, string>): void {
+  if (!singers.size) return;
+  const sides = lineAlignments(lines.map((l) => singers.get(l)), {});
+  lines.forEach((l, i) => {
+    if (singers.has(l)) l.alignment = sides[i]!;
+  });
+}
+
 function stamp(minutes: string, seconds: string, fraction: string): number {
   const fractionMs = fraction.length === 3 ? Number(fraction) : Number(fraction) * 10;
   return Number(minutes) * 60_000 + Number(seconds) * 1000 + fractionMs;
@@ -194,14 +206,23 @@ export function parseEnhancedLrc(lrc: string): LyricLine[] {
     .split(/\r?\n/)
     .map((l) => A2_LINE.exec(l.trim()))
     .filter((m): m is RegExpExecArray => !!m)
-    .map((m) => ({ timeMs: stamp(m[1]!, m[2]!, m[3]!), words: [...m[4]!.matchAll(A2_WORD)], plain: m[4]!.trim() }))
+    .map((m) => {
+      const voice = VOICE_TAG.exec(m[4]!);
+      const body = voice ? m[4]!.slice(voice[0].length) : m[4]!;
+      return { timeMs: stamp(m[1]!, m[2]!, m[3]!), words: [...body.matchAll(A2_WORD)], plain: body.trim(), singer: voice?.[1]!.toLowerCase() };
+    })
     .sort((a, b) => a.timeMs - b.timeMs);
   if (!rows.some((r) => r.words.length)) return [];
   const lines: LyricLine[] = [];
+  const singers = new Map<LyricLine, string>();
+  const add = (sung: LyricLine, singer: string | undefined) => {
+    if (singer) singers.set(sung, singer);
+    lines.push(sung);
+  };
   rows.forEach((row, index) => {
     if (!row.words.length) {
       const text = decodeEntities(row.plain);
-      if (text) lines.push(line(row.timeMs, text));
+      if (text) add(line(row.timeMs, text), row.singer);
       return;
     }
     const last = row.words.at(-1)!;
@@ -216,8 +237,9 @@ export function parseEnhancedLrc(lrc: string): LyricLine[] {
     });
     const words = wordsFromRuns(runs);
     if (!words.length) return;
-    lines.push(line(Math.min(row.timeMs, words[0]!.startMs), words.map((w) => w.text).join(' '), { words }));
+    add(line(Math.min(row.timeMs, words[0]!.startMs), words.map((w) => w.text).join(' '), { words }), row.singer);
   });
+  placeSingers(lines, singers);
   return withInstrumentalGaps(lines);
 }
 
@@ -226,8 +248,6 @@ export function parseEnhancedLrc(lrc: string): LyricLine[] {
 const LRC_STAMP = /\[(\d{1,2}):(\d{2})[.:](\d{2,3})\]/;
 const WORD_STAMP = /<(\d{1,3}):(\d{2})[.:](\d{2,3})>/g;
 const ALIGNMENT_MARKER = '<R>';
-/** An enhanced-LRC duet's singer after the stamp (`v1:`), as LrcLib.VOICE_TAG reads it. */
-const VOICE_TAG = /^\s*(v\d+):\s*/i;
 
 export function parseLrc(lrc: string): LyricLine[] {
   const all: LyricLine[] = [];
@@ -271,13 +291,7 @@ export function parseLrc(lrc: string): LyricLine[] {
     }
   }
   all.sort((a, b) => a.timeMs - b.timeMs);
-  if (singers.size) {
-    // Sides from the singers, the rule TTML duets are laid out by (LrcLib.parseLrc).
-    const sides = lineAlignments(all.map((l) => singers.get(l)), {});
-    all.forEach((l, i) => {
-      if (singers.has(l)) l.alignment = sides[i]!;
-    });
-  }
+  placeSingers(all, singers);
   const kept = all.filter((l, index) => {
     if (l.text) return true;
     const next = all[index + 1];
