@@ -51,6 +51,7 @@ import {
   type ResolvedPlayer,
 } from './resolver';
 import { ShakaPlayerAdapter } from './ShakaPlayerAdapter';
+import { startAudio } from './startAudio';
 
 /** What the engine knows about the track it loaded. */
 export interface LoadedTrack {
@@ -212,6 +213,8 @@ export class YouTubeEngine {
   private generation = 0;
   private loading = false;
   private reverting = false;
+  /** Fails the load's wait for its first audio, while one is waiting (firstAudio). */
+  private refuseFirstAudio: ((error: Error) => void) | null = null;
   private current: { videoId: string; client: PlayerClientName; signed: boolean } | null = null;
   /** The response the playing track streams from, when it has direct URLs; the video picture comes from it too. */
   private direct: ResolvedPlayer | null = null;
@@ -1194,15 +1197,10 @@ export class YouTubeEngine {
     if (best && !best.active) player.selectVariantTrack(best, true);
     const variant = best ?? variants.find((t) => t.active) ?? null;
 
-    if (autoplay) {
-      this.audio.muted = false;
-      await this.audio.play().catch((error: unknown) => {
-        if (error instanceof DOMException && error.name === 'NotAllowedError') {
-          trackLog.w('autoplay was blocked by the browser; waiting for a tap', key);
-        } else throw error;
-      });
-    }
-    await this.firstAudio(generation);
+    if (autoplay) this.audio.muted = false;
+    await startAudio(this.audio, autoplay, this.firstAudio(generation), () =>
+      trackLog.w('autoplay was blocked by the browser; waiting for a tap', key),
+    );
 
     const { format } = resolved;
     return {
@@ -1363,17 +1361,10 @@ export class YouTubeEngine {
     const format = `${selected.label} ${mode}`;
     if (direct) this.direct = resolved;
 
-    if (autoplay) {
-      this.audio.muted = false;
-      await this.audio.play().catch((error: unknown) => {
-        // Autoplay without a gesture is refused; the track is loaded and the
-        // play button will start it.
-        if (error instanceof DOMException && error.name === 'NotAllowedError') {
-          trackLog.w('autoplay was blocked by the browser; waiting for a tap', videoId);
-        } else throw error;
-      });
-    }
-    await this.firstAudio(generation);
+    if (autoplay) this.audio.muted = false;
+    await startAudio(this.audio, autoplay, this.firstAudio(generation), () =>
+      trackLog.w('autoplay was blocked by the browser; waiting for a tap', videoId),
+    );
 
     const basic = info.basic_info;
     return {
@@ -1548,17 +1539,23 @@ export class YouTubeEngine {
     const audio = this.audio;
     if (audio.readyState >= (HTMLMediaElement.HAVE_FUTURE_DATA ?? 3)) return Promise.resolve();
     return new Promise((resolve, reject) => {
-      const done = () => {
+      const cleanup = () => {
         clearTimeout(timer);
         audio.removeEventListener('canplay', done);
+        if (this.refuseFirstAudio === refuse) this.refuseFirstAudio = null;
+      };
+      const done = () => {
+        cleanup();
         if (generation !== this.generation) reject(new SupersededError('Replaced by a newer load'));
         else resolve();
       };
-      const timer = setTimeout(() => {
-        audio.removeEventListener('canplay', done);
-        reject(new Error(`no audio within ${FIRST_AUDIO_TIMEOUT_MS / 1000}s`));
-      }, FIRST_AUDIO_TIMEOUT_MS);
+      const refuse = (error: Error) => {
+        cleanup();
+        reject(error);
+      };
+      const timer = setTimeout(() => refuse(new Error(`no audio within ${FIRST_AUDIO_TIMEOUT_MS / 1000}s`)), FIRST_AUDIO_TIMEOUT_MS);
       audio.addEventListener('canplay', done);
+      this.refuseFirstAudio = refuse;
     });
   }
 
@@ -1569,9 +1566,14 @@ export class YouTubeEngine {
    * server's pacing or a transient failure, which the failure callback retries.
    */
   private onShakaError(error: shaka.util.Error) {
-    if (this.addonPlaying) return this.recoverAddon(error);
     const current = this.current;
     const line = `Shaka error ${error.code} (severity ${error.severity}): ${describe(error)}`;
+    // Refused before the first audio: fail the load waiting for it, which moves on to the next client (or, from an addon, to YouTube).
+    if (this.loading && isRefusal(error) && error.severity === shaka.util.Error.Severity.CRITICAL) {
+      trackLog.w(line, current?.videoId ?? null);
+      return this.refuseFirstAudio?.(new Error(line));
+    }
+    if (this.addonPlaying) return this.recoverAddon(error);
     if (!isRefusal(error)) {
       trackLog.d(line, current?.videoId ?? null);
       return;
