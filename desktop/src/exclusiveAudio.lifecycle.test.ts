@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   EMPTY_EXCLUSIVE_STATE,
   startExclusivePlayback,
@@ -7,6 +7,15 @@ import {
   type ExclusiveOutputDevice,
   type NativeWasapiModule,
 } from './exclusiveAudio';
+
+// A music server that takes the connection and never answers.
+vi.mock('electron', () => ({
+  app: { getVersion: () => '0.0.0' },
+  net: {
+    fetch: (_url: string, { signal }: { signal: AbortSignal }) =>
+      new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('aborted')))),
+  },
+}));
 
 /**
  * Start and stop against a stand-in native module whose calls take time, the
@@ -78,6 +87,27 @@ describe('Bit-Perfect start and stop', () => {
 
     await stopExclusivePlayback(resB.session);
     expect(native.playing()).toBe(null);
+    await stopExclusivePlayback();
+  });
+
+  it.each(['start', 'stop'])('a %s gets past a stream whose server never answers', async (next) => {
+    const native = fakeNative();
+    let reading = () => {};
+    const opened = new Promise<void>((r) => (reading = r));
+    const startAsync = native.mod.startAsync;
+    native.mod.startAsync = async (o) => {
+      if (!o.path) return startAsync(o);
+      reading();
+      const ok = await fetch(o.path).then((r) => r.ok, () => false);
+      return { ok, error: '', state: { ...EMPTY_EXCLUSIVE_STATE } };
+    };
+    useNativeAddonForTests(native.mod);
+
+    const stuck = startExclusivePlayback({ url: 'https://example.com/a.flac' });
+    await opened;
+    if (next === 'start') expect((await startExclusivePlayback({ bytes: new Uint8Array(8), startSec: 2 })).ok).toBe(true);
+    else await stopExclusivePlayback();
+    expect((await stuck).ok).toBe(false);
     await stopExclusivePlayback();
   });
 });

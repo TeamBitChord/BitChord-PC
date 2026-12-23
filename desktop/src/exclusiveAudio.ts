@@ -387,6 +387,8 @@ const cancelled = (): ExclusiveStartResult => ({ ok: false, error: 'Cancelled by
 export function startExclusivePlayback(options: ExclusiveStartOptions): Promise<ExclusiveStartResult> {
   const mySeq = ++opSeq;
   stopPolling();
+  // Ends a start still waiting on a server that never answers, which would hold the queue.
+  closeStreamProxy();
   return serial(() => (mySeq === opSeq ? startNow(options, mySeq) : Promise.resolve(cancelled())));
 }
 
@@ -486,6 +488,7 @@ export function stopExclusivePlayback(session?: number): Promise<void> {
   if (session !== undefined && session !== opSeq) return Promise.resolve();
   opSeq++;
   stopPolling();
+  closeStreamProxy();
   return serial(async () => {
     const mod = loadNativeAddon();
     if (mod) await mod.stopAsync().catch(() => mod.stop());
