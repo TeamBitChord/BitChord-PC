@@ -58,6 +58,7 @@ const HOST_CSS = `
    a layer (lyrics.scss already promotes the rows and interlude dots), so a
    long song never grows a layer per syllable. */
 .sl-beautiful-host .Vocals.Active .Syllable,
+.sl-beautiful-host .Vocals.Active .SyllableRomanization,
 .sl-beautiful-host .Vocals.Active .Static,
 .sl-beautiful-host .Vocals.Active .Line {
   will-change: transform;
