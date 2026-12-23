@@ -49,6 +49,7 @@ export function toTrack(item: Track | MusicItem, fallbackArtwork?: string | null
     index: null,
     plays: null,
     video: item.kind === 'video' || item.wide,
+    ...(item.kind === 'episode' && { isPodcast: true }),
   };
 }
 

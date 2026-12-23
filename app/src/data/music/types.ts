@@ -84,6 +84,8 @@ export interface Track {
    * catalogue song. Absent when the response did not say.
    */
   video?: boolean;
+  /** A podcast episode rather than music: it resumes where it was left (playback/podcast). */
+  isPodcast?: boolean;
 }
 
 export interface HeaderInfo {
@@ -155,6 +157,8 @@ export interface SearchResults {
   albums: MusicItem[];
   playlists: MusicItem[];
   videos: MusicItem[];
+  podcasts: MusicItem[];
+  episodes: MusicItem[];
 }
 
 export interface Suggestions {

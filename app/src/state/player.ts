@@ -31,6 +31,7 @@ import { equalPowerCrossfade } from '@/playback/equalPowerFade';
 import { hasLocalDownload } from '@/playback/downloadedStore';
 import { useKaraoke } from '@/playback/karaoke/store';
 import { AUTOMIX_MODELS, ensureModels } from '@/playback/models';
+import { getEpisode, recordEpisode, resumeAtMs } from '@/playback/podcast/progress';
 import { trackLog } from '@/playback/trackLog';
 import type { LoadedTrack, SourceMergeResult, StreamStats, TrackMeta, YouTubeEngine } from '@/playback/youtube/engine';
 import type { AutomixGraph, AutoDJSnapshot } from '@/playback/automix';
@@ -495,6 +496,8 @@ function ensureAutomix(): Promise<AutomixGraph | null> {
           if (useKaraoke.getState().on) return null;
           const { queue, index, status } = usePlayer.getState();
           const entry = queue[index];
+          // Nor an episode, on either side (see next): the back deck loads from the top, so one would lose where it was left.
+          if (entry?.track.isPodcast) return null;
           return entry && status === 'playing' ? queued(entry) : null;
         },
         next: () => {
@@ -504,6 +507,7 @@ function ensureAutomix(): Promise<AutomixGraph | null> {
           const plan = planNext(true);
           if (plan?.kind !== 'index') return null;
           const entry = plan.queue[plan.index]!;
+          if (entry.track.isPodcast) return null;
           // Prefer Music Only: a blend plans against the song, never the video.
           if (musicOnlyActive() && !musicOnlyAnswered.has(entry.track.videoId)) {
             void convertMusicOnly(plan.index);
@@ -1365,6 +1369,39 @@ function insertUser(tracks: Track[], source: QueueSource | null, isNext: boolean
   usePlayer.setState({ queue: [...queue.slice(0, at), ...entries, ...queue.slice(at)] });
 }
 
+// ---- Podcast progress -------------------------------------------------------------
+
+/** How often a playing episode's position is saved: the most a closed tab can lose. */
+const EPISODE_SAVE_INTERVAL_MS = 10_000;
+let episodeSavedAt = 0;
+/**
+ * The episode loaded on the deck in front (set by applyTrack), not queue[index]: callers
+ * replace the queue before startAt, so queue[index] can already name the next track.
+ */
+let frontEpisode: Track | null = null;
+
+/** Where the episode in front got to, so it can resume. Never music, never in a party (the host owns the position). */
+function saveEpisode(force = false) {
+  const audio = decks?.[active]?.audio;
+  if (!frontEpisode || !audio || inParty()) return;
+  const now = Date.now();
+  if (!force && now - episodeSavedAt < EPISODE_SAVE_INTERVAL_MS) return;
+  episodeSavedAt = now;
+  recordEpisode(frontEpisode.videoId, audio.currentTime * 1000, audio.duration * 1000, now);
+}
+
+/** Where an episode starting from the top should start instead, in seconds. */
+function episodeStartSec(track: Track): number {
+  if (!track.isPodcast || inParty()) return 0;
+  try {
+    return resumeAtMs(getEpisode(track.videoId)) / 1000;
+  } catch {
+    return 0; // Storage blocked: play from the top.
+  }
+}
+
+if (typeof window !== 'undefined') window.addEventListener('pagehide', () => saveEpisode(true));
+
 // ---- Loading and moving through the queue -------------------------------------------
 
 /** Loads queue[at] into the deck in front and plays it. `auto` marks a move the player made on its own. */
@@ -1376,6 +1413,8 @@ async function startAt(
   const state = usePlayer.getState();
   let entry = state.queue[at];
   if (!entry) return;
+  saveEpisode(true); // The one being left, while it is still in front.
+  frontEpisode = null; // Until the next one loads.
   restoredTrackActive = false;
   prefetching = null;
   prefetchedVideoId = null;
@@ -1426,6 +1465,7 @@ async function startAt(
     all[1 - active]!.engine.stop().catch(() => {});
     deck.gain = 1;
     applyVolumes();
+    if (startSec === 0) startSec = episodeStartSec(entry.track);
     const track = await deck.engine.load(entry.track.videoId, { startSec, autoplay, meta: metaOf(entry.track), inParty: inParty() });
     if (token !== loadToken || remote()) {
       if (remote()) void deck.engine.stop().catch(() => {});
@@ -1877,6 +1917,9 @@ function maybeCrossfade() {
   if (!plan || plan.kind !== 'index') return;
 
   const entry = plan.queue[plan.index]!;
+  // An episode is never faded into or out of, as on the phone (CrossfadeController.episodeTransition):
+  // the next deck loads from the top, so an episode would start at 0:00 and save over where it was left.
+  if (entry.track.isPodcast || state.queue[state.index]?.track.isPodcast) return;
   // Prefer Music Only: downloaded tracks play directly from disk without remote swaps.
   if (
     musicOnlyActive() &&
@@ -2286,6 +2329,7 @@ async function swapRevertToYouTube(
 }
 
 function applyTrack(track: LoadedTrack, from?: Track, aliasVideoIds?: string[]) {
+  frontEpisode = from?.isPodcast ? from : null;
   const activeEntry = usePlayer.getState().queue[usePlayer.getState().index];
   const resolvedAliases = aliasVideoIds ?? (activeEntry?.track.videoId === track.videoId ? activeEntry.aliasVideoIds : undefined);
   const nowPlaying: NowPlaying = {
@@ -2340,6 +2384,7 @@ export function onUserSeek(listener: () => void): () => void {
 }
 
 function handleFrontEnded() {
+  saveEpisode(true);
   restoredTrackActive = false;
   endedListeners.forEach((listener) => listener());
   // The sleep timer's "After this song": the next one is loaded, paused.
@@ -2465,6 +2510,7 @@ function bindElement(deck: Deck, n: number) {
   });
   element.addEventListener('pause', () => {
     if (!element.ended) set('paused');
+    if (inFront()) saveEpisode(true);
   });
   element.addEventListener('waiting', () => set('buffering'));
   element.addEventListener('ended', () => {
@@ -2475,6 +2521,7 @@ function bindElement(deck: Deck, n: number) {
     if (!inFront()) return;
     maybeCrossfade();
     ensureAutoplay();
+    saveEpisode();
   });
   for (const event of ['durationchange', 'ratechange', 'seeked'] as const) {
     element.addEventListener(event, () => {
