@@ -311,7 +311,7 @@ function LatestAndTopSongs({
             to={topSongsSeeAll ? browseHref(topSongsSeeAll) : null}
             className="mb-3.5 flex min-h-[22px] items-center type-title-2-emphasized max-md:mx-(--body-gutter)"
           />
-          <div className="group/shelf relative">
+          <div className="relative">
             <ul
               ref={songs.ref}
               onScroll={songs.onScroll}

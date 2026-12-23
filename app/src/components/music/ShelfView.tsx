@@ -1,7 +1,7 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { PrefetchLink } from '@/components/PrefetchLink';
-import { shelfHeader, shelfKinds, shelfList, shelfSection, type ShelfKind } from '@/components/shelf';
+import { pageOffset, shelfHeader, shelfKinds, shelfList, shelfSection, type ShelfKind } from '@/components/shelf';
 import type { MusicItem, Shelf, Track } from '@/data/music/types';
 import type { QueueSource } from '@/playback/queue/timeline';
 import { browseHref } from './links';
@@ -65,12 +65,18 @@ export function useShelfScroll<T extends HTMLElement>() {
     };
   }, [measure]);
 
-  /** Pages by one viewport of columns, as Apple's arrows do. */
+  /** Pages by the items in view, as Apple's arrows do. */
   const page = useCallback((direction: 1 | -1) => {
     const el = ref.current;
     if (!el) return;
     const gutter = Number.parseFloat(getComputedStyle(el).paddingInlineStart) || 0;
-    el.scrollBy({ left: direction * (el.clientWidth - gutter * 2), behavior: 'smooth' });
+    const start = el.getBoundingClientRect().left + gutter;
+    // The first child is the artist page's release card; elsewhere it's an li too.
+    const items = Array.from(el.querySelectorAll(':scope > :first-child, li'), (item) => {
+      const { left, right } = item.getBoundingClientRect();
+      return { left: left - start, right: right - start };
+    });
+    el.scrollBy({ left: pageOffset(items, el.clientWidth - gutter * 2, direction), behavior: 'smooth' });
   }, []);
 
   return { ref, edges, onScroll, page };
