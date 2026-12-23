@@ -129,7 +129,7 @@ const HOST_CSS = `
 .sl-beautiful-host .SyllableRomanization {
   --gradient-color: 255;
   font-size: calc(var(--lyrics-size) * .5);
-  font-weight: 500;
+  font-weight: 700;
   line-height: 1.2;
   letter-spacing: 0;
   white-space: pre-wrap;
