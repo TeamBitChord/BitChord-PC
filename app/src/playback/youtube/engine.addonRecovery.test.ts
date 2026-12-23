@@ -121,6 +121,16 @@ describe('YouTubeEngine addon recovery', () => {
     refuseUpgradesMock.mockReset();
   });
 
+  it('fails a load at once when its stream is refused before the first audio, from YouTube or an addon', () => {
+    for (const addonPlaying of [null, { key: 'vid-1', meta: null, retried: false }]) {
+      const engine = new YouTubeEngine(makeAudio());
+      const refuseFirstAudio = vi.fn();
+      Object.assign(engine as unknown as Record<string, unknown>, { loading: true, refuseFirstAudio, addonPlaying });
+      (engine as unknown as { onShakaError: (e: unknown) => void }).onShakaError({ severity: 2, code: 1001, data: ['https://cdn.example.com/a', 403] });
+      expect(refuseFirstAudio).toHaveBeenCalledOnce();
+    }
+  });
+
   it('refreshes the addon stream URL once at currentTime before falling back to YouTube on a second failure', async () => {
     const engine = new YouTubeEngine(makeAudio());
     const recovered: LoadedTrack[] = [];
