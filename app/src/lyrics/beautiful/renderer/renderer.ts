@@ -153,7 +153,7 @@ export default class LyricsRenderer implements Giveable {
 							this.Maid.Give(
 								new SyllableVocals(
 									vocalGroupContainer, vocalGroup.Lead.Syllables, false,
-									false
+									showRomanization
 								)
 							)
 						)
@@ -164,7 +164,7 @@ export default class LyricsRenderer implements Giveable {
 									this.Maid.Give(
 										new SyllableVocals(
 											vocalGroupContainer, backgroundVocal.Syllables, true,
-											false
+											showRomanization
 										)
 									)
 								)
@@ -177,7 +177,9 @@ export default class LyricsRenderer implements Giveable {
 							}
 						)
 						vocalGroupStartTimes.push(startTime)
-						LyricsRenderer.AppendExtras(vocalGroupContainer, vocalGroup as LineExtras & { RomanizedText?: string }, showRomanization)
+						// Syllable groups draw their readings under each syllable,
+						// so the line only carries the translation row.
+						LyricsRenderer.AppendExtras(vocalGroupContainer, vocalGroup as LineExtras, false)
 					} else {
 						vocalGroups.push(
 							{

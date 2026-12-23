@@ -55,18 +55,6 @@ describe('Beautiful Lyrics romanization', () => {
     expect(group.Background?.[0]?.Syllables.map((s) => s.RomanizedText)).toEqual(['salang']);
   });
 
-  it('keeps the original syllables and adds a whole-line reading for the subtext row', async () => {
-    const sung: LyricLine = line(1_000, '안녕 세상', {
-      words: [word('안녕', 1_000, 1_500), word('세상', 1_600, 2_000)],
-    });
-    const result = await romanizeLyrics(toBeautifulLyrics([sung]));
-    if (result.Type !== 'Syllable') throw new Error('expected syllables');
-    const group = result.Content[0];
-    if (!group || group.Type !== 'Vocal') throw new Error('expected a vocal');
-    expect(group.RomanizedText).toBe('annyeong sesang');
-    expect(group.Lead.Syllables.map((s) => s.Text)).toEqual(['안녕', '세상']);
-  });
-
   it('romanizes static lyrics too', async () => {
     const result = await romanizeLyrics(toBeautifulLyrics([line(0, '你好'), line(0, '世界')]));
     if (result.Type !== 'Static') throw new Error('expected static');

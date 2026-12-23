@@ -34,6 +34,7 @@ type AnimatedSyllable = ( // Time is relative to the entire vocal-set
 		DurationScale: number;
 
 		LiveText: LiveText;
+		Romanization?: HTMLSpanElement;
 	}
 	& (
 		{
@@ -115,10 +116,12 @@ const CreateSprings = () => {
 // Emphasis Evaluation Constants
 const MinimumEmphasizedDuration = 1
 const MaximumEmphasizedCharacters = 12
-const IsEmphasized = (metadata: SyllableMetadata, isRomanized: boolean) => {
+// BitChord: the original text is always what is emphasised; the reading is a
+// smaller subtext row beneath it.
+const IsEmphasized = (metadata: SyllableMetadata) => {
 	return (
 		((metadata.EndTime - metadata.StartTime) >= MinimumEmphasizedDuration)
-		&& ((isRomanized && metadata.RomanizedText || metadata.Text).length <= MaximumEmphasizedCharacters)
+		&& (metadata.Text.length <= MaximumEmphasizedCharacters)
 	)
 }
 
@@ -208,7 +211,7 @@ export default class SyllableVocals implements SyncedVocals, Giveable {
 			// Now handle all our syllables
 			for (const [index, syllableMetadata] of syllableGroup.entries()) {
 				// Determine if we are emphasised
-				const isEmphasized = IsEmphasized(syllableMetadata, isRomanized)
+				const isEmphasized = IsEmphasized(syllableMetadata)
 
 				// Create our main span element
 				const syllableSpan = this.Maid.Give(document.createElement('span'))
@@ -241,7 +244,7 @@ export default class SyllableVocals implements SyncedVocals, Giveable {
 				if (isEmphasized) {
 					// Store all our "letters"
 					const letterTexts: string[] = []
-					for (const letter of (isRomanized && syllableMetadata.RomanizedText || syllableMetadata.Text)) {
+					for (const letter of syllableMetadata.Text) {
 						letterTexts.push(letter)
 					}
 
@@ -278,7 +281,29 @@ export default class SyllableVocals implements SyncedVocals, Giveable {
 					}
 				} else {
 					// Update our text
-					syllableSpan.innerText = (isRomanized && syllableMetadata.RomanizedText || syllableMetadata.Text)
+					syllableSpan.innerText = syllableMetadata.Text
+				}
+
+				// BitChord: am-lyrics-style reading just below the syllable. The
+				// wrapper stacks the original character and its reading, and the
+				// reading is animated from the syllable's own time further down.
+				let romanizationSpan: HTMLSpanElement | undefined
+				const romanized = isRomanized ? syllableMetadata.RomanizedText?.trim() : undefined
+				if (romanized && romanized !== syllableMetadata.Text.trim()) {
+					const unit = this.Maid.Give(document.createElement('span'))
+					unit.classList.add('SyllableUnit')
+					unit.appendChild(syllableSpan)
+
+					romanizationSpan = this.Maid.Give(document.createElement('span'))
+					romanizationSpan.classList.add('SyllableRomanization')
+					romanizationSpan.textContent = romanized
+					romanizationSpan.setAttribute('aria-hidden', 'true')
+					unit.appendChild(romanizationSpan)
+
+					parentElement.appendChild(unit)
+				} else {
+					// Now parent our syllable-span
+					parentElement.appendChild(syllableSpan)
 				}
 
 				// Determine our time information
@@ -308,6 +333,7 @@ export default class SyllableVocals implements SyncedVocals, Giveable {
 							DurationScale: durationScale,
 
 							LiveText: syllableLiveText,
+							...(romanizationSpan && { Romanization: romanizationSpan }),
 
 							Letters: letters!
 						}
@@ -323,13 +349,12 @@ export default class SyllableVocals implements SyncedVocals, Giveable {
 							StartScale: relativeStartScale,
 							DurationScale: durationScale,
 
-							LiveText: syllableLiveText
+							LiveText: syllableLiveText,
+							...(romanizationSpan && { Romanization: romanizationSpan })
 						}
 					)
 				}
 
-				// Now parent our syllable-span
-				parentElement.appendChild(syllableSpan)
 			}
 		}
 
@@ -400,6 +425,26 @@ export default class SyllableVocals implements SyncedVocals, Giveable {
 		)
 	}
 
+	// BitChord: the reading under a syllable follows the same time as the
+	// syllable above it - its karaoke sweep (and a damped version of the
+	// syllable's bounce) lights it up exactly as the character is sung.
+	private UpdateRomanization(
+		romanization: HTMLSpanElement | undefined,
+		timeScale: number
+	) {
+		if (!romanization) return
+
+		setStyle(
+			romanization, "--gradient-progress",
+			`${quantize(-20 + (120 * timeScale), 0.5)}%`
+		)
+		setStyle(
+			romanization, "transform",
+			`translateY(calc(var(--lyrics-size) * ${quantize(YOffsetSpline.at(timeScale) * 0.35, 0.001)}))`
+		)
+		setStyle(romanization, "opacity", quantize(0.6 + (0.4 * timeScale), 0.01).toString())
+	}
+
 	private EvaluateClassState() {
 		const removeClasses = ["Active", "Sung"]
 		let classToAdd: (string | undefined)
@@ -430,6 +475,7 @@ export default class SyllableVocals implements SyncedVocals, Giveable {
 			// Set our state and visuals
 			this.UpdateLiveTextState(syllable.LiveText, timeScale, timeScale, true)
 			this.UpdateLiveTextVisuals(syllable.LiveText, false, timeScale, 0)
+			this.UpdateRomanization(syllable.Romanization, timeScale)
 
 			// Now if we have letters update them as well
 			if (syllable.Type === "Letters") {
@@ -556,6 +602,9 @@ export default class SyllableVocals implements SyncedVocals, Giveable {
 						}
 					}
 				}
+
+				// BitChord: the reading follows the syllable's progress
+				this.UpdateRomanization(syllable.Romanization, syllableTimeScale)
 			}
 
 			if (isSleeping) {

@@ -63,9 +63,6 @@ export type SyllableVocalSet = {
 
 	Lead: SyllableVocal;
 	Background?: SyllableVocal[];
-
-	/** Whole-line reading for display under the line (BitChord). */
-	RomanizedText?: string;
 }
 export type SyllableSyncedLyrics = (
 	TimeMetadata

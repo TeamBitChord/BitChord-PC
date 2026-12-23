@@ -115,6 +115,33 @@ const HOST_CSS = `
 .sl-beautiful-host .VocalRomanization { opacity: .78; }
 .sl-beautiful-host:not([data-light]) .VocalTranslation { color: rgb(255 255 255 / .55); }
 .sl-beautiful-host[data-light] .VocalTranslation { color: rgb(34 34 37 / .6); }
+
+/* A syllable with a reading: the character stays put and its reading is
+   stacked underneath as smaller subtext. SyllableVocals.ts drives the same
+   --gradient-progress and a damped bounce on both, so the reading karaokes in
+   step with the character it belongs to. */
+.sl-beautiful-host .SyllableUnit {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.sl-beautiful-host .SyllableRomanization {
+  --gradient-color: 255;
+  font-size: calc(var(--lyrics-size) * .5);
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: 0;
+  white-space: pre-wrap;
+  pointer-events: none;
+  user-select: none;
+  background-image: linear-gradient(90deg,
+    rgba(var(--gradient-color), var(--gradient-color), var(--gradient-color), .9) var(--gradient-progress, 0%),
+    rgba(var(--gradient-color), var(--gradient-color), var(--gradient-color), .45) calc(var(--gradient-progress, 0%) + 15%));
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+.sl-beautiful-host[data-light] .SyllableRomanization { --gradient-color: 20; }
 `;
 
 export function BeautifulLyrics({
@@ -180,8 +207,10 @@ export function BeautifulLyrics({
   const romanizedLanguage = baseLyrics.RomanizedLanguage;
   const romanizedEnabled = romanizedLanguage ? romanizedLanguages[romanizedLanguage] : false;
 
-  // Upstream swaps every text unit for its romanization; we load that code (and
-  // Kuromoji's dictionary, for Japanese) only once a language is switched on.
+  // Upstream swaps every text unit for its romanization; we keep the original
+  // text and draw the reading as subtext under each syllable instead. The
+  // romanization code (and Kuromoji's dictionary, for Japanese) loads only
+  // once a language is switched on.
   const [romanized, setRomanized] = useState<{
     source: TransformedLyrics;
     lyrics: TransformedLyrics;
