@@ -101,7 +101,7 @@ Every shelf is `section.shelf-grid` with **inline custom properties** that set i
 
 Breakpoints for these columns (`--viewport-default`): xsmall < 1000px (the xs pixel width; the shelf scrolls), small 1000–1259px, medium 1260–1579px, large 1580–1939px, xlarge ≥ 1940px.
 
-**Arrow buttons** (`.shelf-grid-nav__arrow`): only at ≥1000px. 28×52, `border-radius: 1000px`, glass (`--systemStandardThinMaterialSover`, `#28282880` dark) with `backdrop-filter: saturate(180%) blur(60px)`. Glyph 8.5×30.5, fill `--systemSecondary`. Vertically centred on the artwork; transitions `background-color/color/opacity .25s linear`. When disabled the button is `opacity 0`. They show on shelf hover (`.shelf-grid--onhover`).
+**Arrow buttons** (`.shelf-grid-nav__arrow`): only at ≥1000px. 28×52, `border-radius: 1000px`, glass (`--systemStandardThinMaterialSover`, `#28282880` dark) with `backdrop-filter: saturate(180%) blur(60px)`. Glyph 8.5×30.5, fill `--systemSecondary`. Vertically centred on the artwork; transitions `background-color/color/opacity .25s linear`. When disabled the button is `opacity 0`. They show on shelf hover (`.shelf-grid--onhover`). BitChord also shows them from 484px with a mouse, since its desktop window goes down to 760px, and on keyboard focus.
 
 ### Square lockup
 

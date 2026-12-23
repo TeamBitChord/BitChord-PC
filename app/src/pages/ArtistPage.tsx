@@ -293,6 +293,8 @@ function LatestAndTopSongs({
   source: QueueSource;
 }) {
   const { ref, edges, onScroll, page } = useShelfScroll<HTMLDivElement>();
+  // Below md the songs scroll on their own, under the release.
+  const songs = useShelfScroll<HTMLUListElement>();
   return (
     <div className="group/shelf relative pt-9">
       <div
@@ -309,13 +311,22 @@ function LatestAndTopSongs({
             to={topSongsSeeAll ? browseHref(topSongsSeeAll) : null}
             className="mb-3.5 flex min-h-[22px] items-center type-title-2-emphasized max-md:mx-(--body-gutter)"
           />
-          <ul className="grid grid-flow-col grid-rows-[repeat(4,max-content)] auto-cols-[270px] gap-x-2.5 gap-y-0 *:min-w-0 *:snap-start max-md:-my-[15px] max-md:px-(--body-gutter) max-md:py-[15px] max-md:scroll-px-(--body-gutter) max-md:overflow-x-auto max-md:overflow-y-hidden max-md:overscroll-x-none max-md:snap-x max-md:snap-mandatory max-md:scroll-smooth max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden md:auto-cols-[295px] lg:auto-cols-[310px] lg:gap-x-5 xl:auto-cols-[330px]">
-            {tracks.map((track, i) => (
-              <li key={track.videoId}>
-                <TrackLockup item={trackItem(track)} onPlay={() => playList(tracks, i, { source })} />
-              </li>
-            ))}
-          </ul>
+          <div className="group/shelf relative">
+            <ul
+              ref={songs.ref}
+              onScroll={songs.onScroll}
+              className="grid grid-flow-col grid-rows-[repeat(4,max-content)] auto-cols-[270px] gap-x-2.5 gap-y-0 *:min-w-0 *:snap-start max-md:-my-[15px] max-md:px-(--body-gutter) max-md:py-[15px] max-md:scroll-px-(--body-gutter) max-md:overflow-x-auto max-md:overflow-y-hidden max-md:overscroll-x-none max-md:snap-x max-md:snap-mandatory max-md:scroll-smooth max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden md:auto-cols-[295px] lg:auto-cols-[310px] lg:gap-x-5 xl:auto-cols-[330px]"
+            >
+              {tracks.map((track, i) => (
+                <li key={track.videoId}>
+                  <TrackLockup item={trackItem(track)} onPlay={() => playList(tracks, i, { source })} />
+                </li>
+              ))}
+            </ul>
+            <div className="md:hidden">
+              <ShelfArrows edges={songs.edges} page={songs.page} />
+            </div>
+          </div>
         </section>
       </div>
       <ShelfArrows edges={edges} page={page} />
