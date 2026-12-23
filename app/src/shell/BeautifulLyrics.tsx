@@ -36,7 +36,11 @@ const HOST_CSS = `
   margin-top: 25cqh;
   margin-bottom: 75cqh;
 }
-.sl-beautiful-host .VocalsGroup { contain: layout style; }
+.sl-beautiful-host .VocalsGroup {
+  contain: layout style;
+  /* The same lyric size .Vocals computes, inherited by the translation row. */
+  --lyrics-size: clamp(var(--minimum-lyrics-size), calc(1cqw * var(--vocal-lyrics-scale)), var(--maximum-lyrics-size));
+}
 
 /* Letters are painted with background-clip: text, which only covers the
    span's own box, and the vocals' paint containment clips whatever passes it:
@@ -94,11 +98,12 @@ const HOST_CSS = `
 .sl-beautiful-host .Lyrics .Vocals { width: 100cqw; }
 .sl-beautiful-host .Syllable { white-space: pre-wrap !important; }
 
-/* The translated row under a vocal (renderer.ts AppendExtras). */
+/* The translated row under a vocal (renderer.ts AppendExtras), sized against
+   the lyric like am-lyrics' 0.6em subtext rather than the host font. */
 .sl-beautiful-host .VocalTranslation {
   display: block;
   max-width: 100%;
-  font-size: .56em;
+  font-size: calc(var(--lyrics-size) * .6);
   font-weight: 500;
   line-height: 1.35;
   letter-spacing: 0;
