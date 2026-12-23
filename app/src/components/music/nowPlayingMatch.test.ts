@@ -30,6 +30,7 @@ describe('isMusicItemCurrent', () => {
   it('matches playing songs, videos, playlists, and albums when a track is loaded', () => {
     const playlistSource = { title: 'Chill', type: 'playlist' as const, id: 'VLPL99' };
     expect(isMusicItemCurrent('vid1', playlistSource, { kind: 'song', id: 'vid1' })).toBe(true);
+    expect(isMusicItemCurrent('vid1', playlistSource, { kind: 'episode', id: 'vid1' })).toBe(true);
     expect(isMusicItemCurrent('vid1', playlistSource, { kind: 'playlist', id: 'PL99' })).toBe(true);
     expect(isMusicItemCurrent(null, playlistSource, { kind: 'playlist', id: 'PL99' })).toBe(false);
     expect(isMusicItemCurrent('vid1', playlistSource, { kind: 'artist', id: 'UC1' })).toBe(false);

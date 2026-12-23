@@ -17,7 +17,7 @@ import { TrackMenu } from '@/components/music/TrackMenu';
 import { EmptyState, LoadError, NeedsExtension } from '@/components/music/States';
 import { useCategories, useSearch, useYouTubeReady } from '@/data/music/queries';
 import type { MusicItem, SearchResults, Shelf } from '@/data/music/types';
-import { isMusicItemCurrent, isTrackRowCurrent } from '@/components/music/nowPlayingMatch';
+import { isMusicItemCurrent, isPlayable, isTrackRowCurrent } from '@/components/music/nowPlayingMatch';
 import { PlayingIndicator } from '@/components/music/PlayingIndicator';
 import { SkeletonBlock, SkeletonLine } from '@/components/Skeleton';
 import { ShelfSkeleton } from '@/skeletons/ShelfSkeleton';
@@ -66,7 +66,7 @@ const topText = 'flex min-w-0 flex-col gap-0.5';
 
 function TopResult({ item }: { item: MusicItem }) {
   const href = hrefFor(item);
-  const playable = item.kind === 'song' || item.kind === 'video';
+  const playable = isPlayable(item);
   const current = usePlayer((s) => {
     const activeSource = s.nowPlaying ? (s.queue[s.index]?.source ?? null) : null;
     if (isMusicItemCurrent(s.nowPlaying?.videoId, activeSource, item, s.nowPlaying?.aliasVideoIds)) return true;
