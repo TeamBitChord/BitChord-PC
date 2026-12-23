@@ -18,6 +18,7 @@ import { FavoriteButton } from '@/components/music/FavoriteButton';
 import { TrackMenu } from '@/components/music/TrackMenu';
 import { albumHref } from '@/components/music/links';
 import { MotionArtwork } from '@/components/music/MotionArtwork';
+import { ARTWORK_HIGHLIGHT_GRADIENT, useArtworkTilt } from '@/components/music/artworkTilt';
 import { VideoSurface } from '@/components/music/VideoSurface';
 import { useTrackMotion } from '@/data/apple/motionArt';
 import { highestArtwork, sizedArtwork } from '@/lib/artwork';
@@ -382,6 +383,7 @@ export function FullScreenPlayer() {
   const settledPlayerLeftRef = useRef<number | null>(null);
   const artSlotRef = useRef<HTMLDivElement>(null);
   const artFlyRef = useRef<HTMLDivElement>(null);
+  const artworkTilt = useArtworkTilt<HTMLDivElement>(!video);
   const animsRef = useRef<Animation[]>([]);
   const hasOpenedRef = useRef(false);
   const playingRef = useRef(playing);
@@ -893,56 +895,73 @@ export function FullScreenPlayer() {
         >
           <div ref={artSlotRef} className={`w-(--art)${column ? ' max-md:hidden' : ''}${theater ? ' hidden' : ''}`}>
             <div ref={artFlyRef} className="origin-center">
-              {/* Shrinks a touch while paused, as Apple's does. Beside a column, a music video plays here at 16:9. */}
-              <div
-                className={`relative w-(--art) rounded-[10px] shadow-[0_8px_32px_#00000040] transition-[scale] duration-450 ease-[cubic-bezier(0.34,1.3,0.64,1)] motion-reduce:transition-none${
-                  video ? ' aspect-video overflow-hidden bg-black' : ' aspect-square'
-                }${playing ? '' : ' scale-92'}`}
-              >
-                {nowPlaying.artworkUrl && (
-                  <>
-                    {blurReady && !isClosing && !video && (
+              {/* The tilt wrapper leaves the poster's own scale transition and FLIP animation untouched. */}
+              <div ref={artworkTilt.ref} className="origin-center" data-artwork-tilt={artworkTilt.active ? '' : undefined}>
+                {/* Shrinks a touch while paused, as Apple's does. Beside a column, a music video plays here at 16:9. */}
+                <div
+                  ref={artworkTilt.tiltRef}
+                  className={`relative w-(--art) rounded-[10px] shadow-[0_8px_32px_#00000040] transition-[scale] duration-450 ease-[cubic-bezier(0.34,1.3,0.64,1)] motion-reduce:transition-none${
+                    video ? ' aspect-video overflow-hidden bg-black' : ' aspect-square'
+                  }${playing ? '' : ' scale-92'}`}
+                >
+                  {nowPlaying.artworkUrl && (
+                    <>
+                      {blurReady && !isClosing && !video && (
+                        <img
+                          key={`glow-${nowPlaying.artworkUrl}`}
+                          className={`${artworkLayer} -z-1 translate-y-2 scale-96 blur-[20px] saturate-200 data-loaded:opacity-40`}
+                          src={sizedArtwork(nowPlaying.artworkUrl, 60)}
+                          alt=""
+                          referrerPolicy="no-referrer"
+                          decoding="async"
+                          onLoad={(e) => e.currentTarget.setAttribute('data-loaded', '')}
+                        />
+                      )}
+                      {/* Cached 34px thumbnail as base layer until the 600px cover decodes. */}
                       <img
-                        key={`glow-${nowPlaying.artworkUrl}`}
-                        className={`${artworkLayer} -z-1 translate-y-2 scale-96 blur-[20px] saturate-200 data-loaded:opacity-40`}
-                        src={sizedArtwork(nowPlaying.artworkUrl, 60)}
+                        src={sizedArtwork(nowPlaying.artworkUrl, 34)}
+                        alt=""
+                        referrerPolicy="no-referrer"
+                        className="absolute inset-0 size-full rounded-[inherit] object-cover"
+                      />
+                      <img
+                        key={nowPlaying.artworkUrl}
+                        ref={(img) => {
+                          if (img && img.complete && img.naturalWidth > 0) img.setAttribute('data-loaded', '');
+                        }}
+                        className={`${artworkLayer} data-loaded:opacity-100`}
+                        src={highestArtwork(nowPlaying.artworkUrl)}
                         alt=""
                         referrerPolicy="no-referrer"
                         decoding="async"
                         onLoad={(e) => e.currentTarget.setAttribute('data-loaded', '')}
                       />
-                    )}
-                    {/* Cached 34px thumbnail as base layer until the 600px cover decodes. */}
-                    <img
-                      src={sizedArtwork(nowPlaying.artworkUrl, 34)}
-                      alt=""
-                      referrerPolicy="no-referrer"
-                      className="absolute inset-0 size-full rounded-[inherit] object-cover"
+                    </>
+                  )}
+                  {blurReady && !isClosing && !video && (
+                    <DeferredMotionArtwork
+                      videoId={nowPlaying.videoId}
+                      title={nowPlaying.title}
+                      artist={nowPlaying.artist}
+                      album={track?.album?.name ?? downloadedAlbum}
+                      playing={playing}
                     />
-                    <img
-                      key={nowPlaying.artworkUrl}
-                      ref={(img) => {
-                        if (img && img.complete && img.naturalWidth > 0) img.setAttribute('data-loaded', '');
-                      }}
-                      className={`${artworkLayer} data-loaded:opacity-100`}
-                      src={highestArtwork(nowPlaying.artworkUrl)}
-                      alt=""
-                      referrerPolicy="no-referrer"
-                      decoding="async"
-                      onLoad={(e) => e.currentTarget.setAttribute('data-loaded', '')}
-                    />
-                  </>
-                )}
-                {blurReady && !isClosing && !video && (
-                  <DeferredMotionArtwork
-                    videoId={nowPlaying.videoId}
-                    title={nowPlaying.title}
-                    artist={nowPlaying.artist}
-                    album={track?.album?.name ?? downloadedAlbum}
-                    playing={playing}
-                  />
-                )}
-                {video && !theater && <VideoSurface className="absolute inset-0" />}
+                  )}
+                  {video && !theater && <VideoSurface className="absolute inset-0" />}
+                  {artworkTilt.active && (
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]"
+                    >
+                      <div
+                        ref={artworkTilt.highlightRef}
+                        data-artwork-tilt-highlight=""
+                        className="pointer-events-none absolute inset-0 rounded-[inherit] opacity-0"
+                        style={{ backgroundImage: ARTWORK_HIGHLIGHT_GRADIENT }}
+                      />
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           </div>

@@ -32,6 +32,9 @@ interface UiState {
   /** Appearance: follows the OS ('system'), or forced 'light' / 'dark'. */
   theme: ThemePreference;
   setTheme: (theme: ThemePreference) => void;
+  /** Appearance: tilt the full-screen album artwork toward the pointer. */
+  artworkTilt: boolean;
+  setArtworkTilt: (on: boolean) => void;
   /** Open modals that push the underlying surface back. */
   modalDepth: number;
   pushModalDepth: () => void;
@@ -51,6 +54,7 @@ const BANNER_KEY = 'bitchord:install-banner-dismissed';
 const THEME_KEY = 'bitchord:theme';
 const FS_PANEL_KEY = 'bitchord:fs-panel';
 const FS_THEME_KEY = 'bitchord:fs-theme';
+const ARTWORK_TILT_KEY = 'bitchord:artwork-tilt';
 
 function readInitialFsPanel(): FullScreenPanel {
   const saved = localStorage.getItem(FS_PANEL_KEY);
@@ -60,6 +64,11 @@ function readInitialFsPanel(): FullScreenPanel {
 function readInitialFsTheme(): FullScreenTheme {
   const saved = localStorage.getItem(FS_THEME_KEY);
   return saved === 'glassy' ? 'glassy' : 'simple';
+}
+
+function readInitialArtworkTilt(): boolean {
+  const saved = localStorage.getItem(ARTWORK_TILT_KEY);
+  return saved !== 'false' && saved !== '0';
 }
 const darkMedia = window.matchMedia('(prefers-color-scheme: dark)');
 
@@ -129,6 +138,11 @@ export const useUi = create<UiState>()((set) => ({
     localStorage.setItem(THEME_KEY, theme);
     applyTheme(theme, true);
     set({ theme });
+  },
+  artworkTilt: readInitialArtworkTilt(),
+  setArtworkTilt: (artworkTilt) => {
+    localStorage.setItem(ARTWORK_TILT_KEY, String(artworkTilt));
+    set({ artworkTilt });
   },
   modalDepth: 0,
   pushModalDepth: () => set((s) => ({ modalDepth: s.modalDepth + 1 })),
