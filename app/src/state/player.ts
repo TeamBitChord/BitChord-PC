@@ -134,8 +134,9 @@ interface PlayerState extends Settings {
   stopRadio: () => void;
   /** Plays a bare video id (the Debug page). */
   playVideo: (videoId: string, hint?: Partial<Omit<NowPlaying, 'videoId'>>) => Promise<void>;
-  playNext: (tracks: Track[], source?: QueueSource | null) => void;
-  addToQueue: (tracks: Track[], source?: QueueSource | null) => void;
+  /** False when refused (a mirrored phone owns the queue), which has already been said. */
+  playNext: (tracks: Track[], source?: QueueSource | null) => boolean;
+  addToQueue: (tracks: Track[], source?: QueueSource | null) => boolean;
   /** Tapping a row in Up Next (QueueTimeline.computeJumpOrder). */
   jumpTo: (index: number) => void;
   removeAt: (index: number) => void;
@@ -1068,15 +1069,17 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
   },
 
   playNext(tracks, source = null) {
-    if (remoteQueueLocked()) return;
+    if (remoteQueueLocked()) return false;
     insertUser(tracks, source, true);
     intent();
+    return true;
   },
 
   addToQueue(tracks, source = null) {
-    if (remoteQueueLocked()) return;
+    if (remoteQueueLocked()) return false;
     insertUser(tracks, source, false);
     intent();
+    return true;
   },
 
   jumpTo(target) {

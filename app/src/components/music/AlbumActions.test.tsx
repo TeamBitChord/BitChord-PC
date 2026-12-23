@@ -11,8 +11,8 @@ import type { ArtworkColor } from '@/lib/artworkColor';
 
 const mockCopyText = vi.fn().mockResolvedValue(true);
 const mockToast = vi.fn();
-const mockPlayNext = vi.fn();
-const mockAddToQueue = vi.fn();
+const mockPlayNext = vi.fn((_tracks: unknown[], _source?: unknown) => true);
+const mockAddToQueue = vi.fn((_tracks: unknown[], _source?: unknown) => true);
 const mockDownloadTrack = vi.fn().mockResolvedValue(undefined);
 const mockAddMutate = vi.fn();
 let mockSignedIn = true;
@@ -367,6 +367,13 @@ describe('AlbumActions', () => {
     act(() => (document.body.querySelectorAll('[role="menuitem"]')[2] as HTMLButtonElement).click());
     expect(mockAddToQueue).toHaveBeenCalledTimes(1);
     expect(mockToast).toHaveBeenCalledWith('Added to queue');
+
+    // Refused while mirroring a phone: the store has said why, and "Added" must not replace it.
+    mockToast.mockClear();
+    mockAddToQueue.mockReturnValueOnce(false);
+    openMenu();
+    act(() => (document.body.querySelectorAll('[role="menuitem"]')[2] as HTMLButtonElement).click());
+    expect(mockToast).not.toHaveBeenCalled();
 
     openMenu();
     act(() => (document.body.querySelectorAll('[role="menuitem"]')[0] as HTMLButtonElement).click());
