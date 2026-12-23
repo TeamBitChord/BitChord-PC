@@ -423,6 +423,17 @@
   backdrop-filter: var(--glassMaterialBackdropFilter);
 }
 
+/*
+ * The full-screen backdrop swelling with the music. --mesh-energy (0..1) is
+ * written every frame by playback/audioEnergy. Both only ever grow, so the
+ * backdrop can't pull away from the edges it covers.
+ */
+@utility mesh-reactive {
+  transform: scale(calc(1 + var(--mesh-energy, 0) * 0.03));
+  filter: brightness(calc(1 + var(--mesh-energy, 0) * 0.16)) saturate(calc(1 + var(--mesh-energy, 0) * 0.3));
+  will-change: transform, filter;
+}
+
 /* The player pill and floating sidebar glass with 0.5px inner stroke. */
 @utility glass-pill {
   background-color: var(--glassMaterialBackground);

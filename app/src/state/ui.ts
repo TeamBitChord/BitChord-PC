@@ -17,6 +17,9 @@ interface UiState {
   /** Full-screen backdrop style: 'simple' (colored mesh) or 'glassy' (frosted refractive glass). */
   fullScreenTheme: FullScreenTheme;
   setFullScreenTheme: (theme: FullScreenTheme) => void;
+  /** Glassy keeps its frosted chrome but takes the mesh backdrop. */
+  fullScreenMeshBackdrop: boolean;
+  setFullScreenMeshBackdrop: (on: boolean) => void;
   /** Remembered right-hand column in the full-screen player; closed by default. */
   fullScreenPanel: FullScreenPanel;
   setFullScreenPanel: (panel: FullScreenPanel) => void;
@@ -51,6 +54,7 @@ const BANNER_KEY = 'bitchord:install-banner-dismissed';
 const THEME_KEY = 'bitchord:theme';
 const FS_PANEL_KEY = 'bitchord:fs-panel';
 const FS_THEME_KEY = 'bitchord:fs-theme';
+const FS_MESH_BG_KEY = 'bitchord:fs-mesh-backdrop';
 
 function readInitialFsPanel(): FullScreenPanel {
   const saved = localStorage.getItem(FS_PANEL_KEY);
@@ -60,6 +64,10 @@ function readInitialFsPanel(): FullScreenPanel {
 function readInitialFsTheme(): FullScreenTheme {
   const saved = localStorage.getItem(FS_THEME_KEY);
   return saved === 'glassy' ? 'glassy' : 'simple';
+}
+
+function readInitialFsMeshBackdrop(): boolean {
+  return localStorage.getItem(FS_MESH_BG_KEY) === '1';
 }
 const darkMedia = window.matchMedia('(prefers-color-scheme: dark)');
 
@@ -98,6 +106,11 @@ export const useUi = create<UiState>()((set) => ({
   setFullScreenTheme: (fullScreenTheme) => {
     localStorage.setItem(FS_THEME_KEY, fullScreenTheme);
     set({ fullScreenTheme });
+  },
+  fullScreenMeshBackdrop: readInitialFsMeshBackdrop(),
+  setFullScreenMeshBackdrop: (fullScreenMeshBackdrop) => {
+    localStorage.setItem(FS_MESH_BG_KEY, fullScreenMeshBackdrop ? '1' : '0');
+    set({ fullScreenMeshBackdrop });
   },
   fullScreenPanel: readInitialFsPanel(),
   setFullScreenPanel: (fullScreenPanel) => {

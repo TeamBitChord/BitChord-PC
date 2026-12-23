@@ -1,7 +1,7 @@
 // Registers <am-lyrics>.
 import '@uimaxbai/am-lyrics/am-lyrics.js';
 import { Check, ChevronDown, Languages, Minus, Settings2, Speech } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { PillLoader } from '@/components/PillLoader';
 import { useCanvas } from '@/data/spotify/canvas';
 import { desktop } from '@/desktop';
@@ -80,7 +80,8 @@ function getLyricSheet(): CSSStyleSheet {
   if (!sharedLyricSheet) {
     sharedLyricSheet = new CSSStyleSheet();
     sharedLyricSheet.replaceSync(
-      HIDE_FOOTER + HIDE_HEADER + FAR_LINES + DARK_CONTRAST + LIGHT_THEME + FULL_SIZE + GLYPH_BLEED + NO_BLUR,
+      HIDE_FOOTER + HIDE_HEADER + FAR_LINES + DARK_CONTRAST + LIGHT_THEME + FULL_SIZE + GAP_SLOT + MACOS_ANCHOR +
+        GLYPH_BLEED + NO_BLUR,
     );
   }
   return sharedLyricSheet;
@@ -184,14 +185,49 @@ const LIGHT_THEME = `
 
 /**
  * The full-screen player's sizing (report §7): its line size, set on the host
- * by breakpoint, replaces all three of am-lyrics' container tiers, and the
- * current line sits a third of the way down. Scoped to `data-full`, so the
- * side panel keeps the library's own sizes.
+ * by breakpoint and the user's scale, replaces all three of am-lyrics'
+ * container tiers, and the current line sits where `--bitchord-lyric-anchor`
+ * puts it (a third of the way down).
+ * Scoped to `data-full`, so the side panel keeps the library's own sizes.
  */
 const FULL_SIZE =
-  ':host([data-full]) .lyrics-container { --lyplus-font-size-base: var(--bitchord-lyric-size, 34px);' +
-  ' --am-lyrics-line-height: 1.28; --am-lyrics-line-spacing: calc(var(--bitchord-lyric-size, 34px) * 0.7);' +
-  ' --lyrics-scroll-padding-top: 30%; --am-lyrics-inline-padding: 0px; }';
+  ':host([data-full]) .lyrics-container { --lyplus-font-size-base: calc(var(--bitchord-lyric-size, 34px) * var(--bitchord-lyric-scale, 1));' +
+  ' --am-lyrics-line-height: 1.28;' +
+  ' --am-lyrics-line-spacing: calc(var(--bitchord-lyric-size, 34px) * var(--bitchord-lyric-scale, 1) * 0.7);' +
+  ' --lyrics-scroll-padding-top: var(--bitchord-lyric-anchor, 30%); --am-lyrics-inline-padding: 0px; }';
+
+/**
+ * am-lyrics paints the instrumental dots in a box absolutely anchored one line-spacing
+ * above a row that is normally zero-height, and that box is a fixed 40px tall. At the
+ * full-screen sizes the dots ended up on the line before them. The row keeps its own slot
+ * while the break is on screen, and the dots ride half a line-spacing above its middle:
+ * the line before them carries its own bottom margin, which the row has none of, so the
+ * middle of the row is not the middle of the space between those two lines. Dots smaller
+ * and dimmer than a word, the way Apple's ellipsis is.
+ */
+const GAP_SLOT =
+  ':host([data-full]) .lyrics-line.lyrics-gap.active { height: calc(var(--lyplus-font-size-base) * 1.4); }' +
+  ':host([data-full]) .lyrics-gap .main-vocal-container { height: calc(var(--lyplus-font-size-base) * 1.4);' +
+  ' inset-block-start: calc(var(--am-lyrics-line-spacing) * -0.5); }' +
+  ':host([data-full]) .lyrics-gap { --lyplus-gap-dot-size: 0.3em; }' +
+  ':host([data-full]) .lyrics-gap .lyrics-syllable { background-color: var(--lyplus-text-secondary); }';
+
+/**
+ * macOS lyrics: Apple Music on the Mac keeps the sung line above the middle and
+ * drops the line it has just sung out entirely, instead of carrying four dim
+ * lines up to the top of the screen. The anchor comes from
+ * `--bitchord-lyric-anchor`, which the spacer also reserves at the top of the
+ * scroll, so the first lines sit at it instead of under the toolbar. Scrolling
+ * by hand is am-lyrics' `user-scrolling` state, and it lifts the drop-out: the
+ * whole song is readable while the reader is in charge. The last sung line is
+ * exempt, so the song ends on its words instead of an empty screen.
+ */
+const MACOS_ANCHOR = `
+  :host([data-full][data-macos]) .lyrics-container { padding-top: 0px; }
+  :host([data-full][data-macos]) .lyrics-container::before { content: ''; display: block; height: var(--bitchord-lyric-anchor, 36%); }
+  :host([data-full][data-macos]) .lyrics-container:not(.user-scrolling) .lyrics-line:not(.active):not(.pre-active):not(.lyrics-activest)` +
+  ':not(.next-active-line):not(.next-2):not(.next-3):not(.next-4):not(.lyrics-gap)' +
+  ':not(:nth-last-child(1 of .lyrics-line:not(.lyrics-gap))) { opacity: 0 !important; }';
 
 /**
  * am-lyrics, exactly as it is, fed our TTML and a steered clock (prompt §10.2).
@@ -226,6 +262,7 @@ function LyricsView({
   const liveVideoId = usePlayer((s) => s.nowPlaying?.videoId);
   const videoId = trackId ?? liveVideoId;
   const offsetMs = useLyricsSettings((s) => s.offsetMs);
+  const macOsLyrics = useLyricsSettings((s) => s.macOsLyrics);
   const offsetRef = useRef(offsetMs);
   const offsetEpochRef = useRef(0);
   const [elReady, setElReady] = useState(false);
@@ -254,6 +291,7 @@ function LyricsView({
     el.fontFamily = LYRIC_FONT;
     el.className = 'block min-h-0 flex-1 overflow-hidden';
     el.toggleAttribute('data-full', full);
+    el.toggleAttribute('data-macos', full && macOsLyrics);
     el.toggleAttribute('data-light', isLightPanel);
     // Reveal after Lit's first render and sheet injection so the font size doesn't jump.
     if (full) {
@@ -360,6 +398,21 @@ function LyricsView({
     el.toggleAttribute('data-light', isLightPanel);
     el.highlightColor = isLightPanel ? '#222225' : '#ffffff';
   }, [isLightPanel]);
+
+  useEffect(() => {
+    const el = element.current;
+    if (!el) return;
+    el.toggleAttribute('data-macos', full && macOsLyrics);
+    if (!full) return;
+    // am-lyrics re-reads where the sung line sits when its time moves, and
+    // nothing moves while the song is paused: nudge it so the flip shows at once.
+    const held = el.currentTime;
+    el.currentTime = Math.max(0, held - 1);
+    const raf = requestAnimationFrame(() => {
+      if (element.current === el) el.currentTime = held;
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [full, macOsLyrics]);
 
   useEffect(() => {
     if (offsetRef.current !== offsetMs) {
@@ -483,16 +536,13 @@ function LyricsView({
   };
 
   // am-lyrics renders and scrolls itself; it only needs the space. Full screen fades it out at the top and bottom.
+  const hostClass = !full
+    ? 'flex min-h-0 flex-1'
+    : 'flex min-h-0 flex-1 [mask-image:linear-gradient(180deg,transparent,#000_var(--lyrics-top-fade,0px),#000_50%,transparent)]';
+
   return (
     <div className="relative flex min-h-0 flex-1">
-      <div
-        ref={host}
-        className={
-          full
-            ? 'flex min-h-0 flex-1 [mask-image:linear-gradient(180deg,transparent,#000_var(--lyrics-top-fade,0px),#000_50%,transparent)]'
-            : 'flex min-h-0 flex-1'
-        }
-      />
+      <div ref={host} className={hostClass} />
       {/* A floating glass capsule over the lines, revealed with the provider
           picker on hover; the same control in the side panel and full screen. */}
       <div className="liquid-glass pointer-events-none absolute bottom-4 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-pill p-1 opacity-0 scale-[0.98] transition-[opacity,scale] duration-200 ease-out group-hover/panel:pointer-events-auto group-hover/panel:opacity-100 group-hover/panel:scale-100 focus-within:pointer-events-auto focus-within:opacity-100 focus-within:scale-100">
@@ -765,6 +815,8 @@ export function LyricsPanel({
       (lyrics.isFetching && !displayResult) ||
       (Boolean(displayResult) && !fontReady));
   const full = variant === 'full';
+  const lyricScale = useLyricsSettings((s) => s.lyricScale);
+  const macOsLyrics = useLyricsSettings((s) => s.macOsLyrics);
   const isDarkTheme = useIsDarkTheme();
   const isLightPanel = !full && !canvas && !darkSurface && !isDarkTheme;
   const panelThemeClass = full
@@ -782,7 +834,15 @@ export function LyricsPanel({
   return (
     <div
       className={full ? `${panel} ${fullSizes}` : `${panel} ${panelThemeClass}`}
-      style={full ? { contain: 'layout style' } : undefined}
+      style={
+        full
+          ? ({
+              contain: 'layout style',
+              '--bitchord-lyric-scale': String(lyricScale / 100),
+              ...(macOsLyrics && { '--bitchord-lyric-anchor': '36%' }),
+            } as CSSProperties)
+          : undefined
+      }
       data-light-lyrics={isLightPanel ? '' : undefined}
     >
       {canvas && variant === 'panel' && !darkSurface && <CanvasBackdrop url={canvas} />}

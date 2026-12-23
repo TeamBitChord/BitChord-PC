@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { artworkAtPixels } from '@/lib/artwork';
+import { subscribeEnergy } from '@/playback/audioEnergy';
 import {
   cachedBackdropTrio,
   cachedMeshPalette,
@@ -55,9 +56,32 @@ uniform vec3 uPrim;
 uniform vec3 uAcc;
 uniform vec4 uOrbit;
 uniform vec2 uRot;
+uniform float uEnergy;
 
 vec2 rotVec(vec2 cs, vec2 v) {
   return vec2(cs.x * v.x - cs.y * v.y, cs.y * v.x + cs.x * v.y);
+}
+
+// Value noise on a unit lattice: cheap enough to run four times per pixel at 30 fps.
+float lattice(vec2 q) {
+  return fract(sin(dot(q, vec2(127.1, 311.7))) * 43758.5453) * 2.0 - 1.0;
+}
+
+float softNoise(vec2 q) {
+  vec2 i = floor(q);
+  vec2 f = fract(q);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(lattice(i), lattice(i + vec2(1.0, 0.0)), u.x),
+             mix(lattice(i + vec2(0.0, 1.0)), lattice(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+
+// Two octaves, each sampled with its own time direction, so the field never repeats.
+vec2 flowAt(vec2 q, float t) {
+  float x = softNoise(q * 0.85 + vec2(t * 0.21, -t * 0.14));
+  float y = softNoise(q * 0.85 + vec2(-t * 0.16, t * 0.18) + vec2(17.3, 9.1));
+  float fx = softNoise(q * 1.9 + vec2(-t * 0.23, t * 0.11) + vec2(31.7, 5.3));
+  float fy = softNoise(q * 1.9 + vec2(t * 0.13, -t * 0.21) + vec2(7.9, 23.1));
+  return vec2(x * 0.7 + fx * 0.3, y * 0.7 + fy * 0.3);
 }
 
 void main() {
@@ -66,7 +90,15 @@ void main() {
   float aspect = clamp(uRes.x / max(uRes.y, 1.0), 0.7, 2.0);
   vec2 p = (uv - 0.5) * vec2(aspect, 1.0);
 
+  // Loud passages lean the masses in, which reads as the backdrop swelling.
+  p *= 1.0 - uEnergy * 0.05;
+
   float t = uTime;
+
+  // Domain warp: the sample position itself is pushed around by the slow flow, pinned at
+  // the frame's edges, so the pools stretch, pinch and merge instead of sliding as discs.
+  vec2 flow = flowAt(p, t);
+  p += flow * 0.28 * (0.25 + 0.75 * (1.0 - smoothstep(0.12, 0.7, length(p))));
 
   // Massive, heavily blurred Apple TV-style ambient colour pools drifting slowly.
   vec2 d1 = p - uOrbit.xy;
@@ -109,7 +141,7 @@ void main() {
 }`;
 
 interface ShaderRenderer {
-  draw: (seconds: number, trioA: BackdropTrio, trioB: BackdropTrio, mixK: number) => void;
+  draw: (seconds: number, trioA: BackdropTrio, trioB: BackdropTrio, mixK: number, energy: number) => void;
   resize: (width: number, height: number) => void;
   dispose: () => void;
 }
@@ -156,6 +188,7 @@ function webglRenderer(canvas: HTMLCanvasElement): ShaderRenderer | null {
   const uAcc = gl.getUniformLocation(program, 'uAcc');
   const uOrbit = gl.getUniformLocation(program, 'uOrbit');
   const uRot = gl.getUniformLocation(program, 'uRot');
+  const uEnergy = gl.getUniformLocation(program, 'uEnergy');
 
   let width = 1280;
   let height = 720;
@@ -174,7 +207,7 @@ function webglRenderer(canvas: HTMLCanvasElement): ShaderRenderer | null {
   resize(canvas.clientWidth || window.innerWidth, canvas.clientHeight || window.innerHeight);
 
   return {
-    draw(seconds, trioA, trioB, mixK) {
+    draw(seconds, trioA, trioB, mixK, energy) {
       const deep = mixK > 0.001 ? mixVec3(trioA.deep, trioB.deep, mixK) : trioA.deep;
       const prim = mixK > 0.001 ? mixVec3(trioA.prim, trioB.prim, mixK) : trioA.prim;
       const acc = mixK > 0.001 ? mixVec3(trioA.acc, trioB.acc, mixK) : trioA.acc;
@@ -195,6 +228,7 @@ function webglRenderer(canvas: HTMLCanvasElement): ShaderRenderer | null {
         0.16 + 0.15 * Math.sin(seconds * 0.017),
       );
       gl.uniform2f(uRot, Math.cos(angle), Math.sin(angle));
+      gl.uniform1f(uEnergy, Math.min(1, Math.max(0, energy)));
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     },
     resize,
@@ -215,7 +249,7 @@ function canvasRenderer(canvas: HTMLCanvasElement): ShaderRenderer | null {
   canvas.width = sw;
   canvas.height = sh;
   return {
-    draw(seconds, trioA, trioB, mixK) {
+    draw(seconds, trioA, trioB, mixK, energy) {
       const deep = mixK > 0.001 ? mixVec3(trioA.deep, trioB.deep, mixK) : trioA.deep;
       const prim = mixK > 0.001 ? mixVec3(trioA.prim, trioB.prim, mixK) : trioA.prim;
       const acc = mixK > 0.001 ? mixVec3(trioA.acc, trioB.acc, mixK) : trioA.acc;
@@ -223,13 +257,16 @@ function canvasRenderer(canvas: HTMLCanvasElement): ShaderRenderer | null {
       context.fillRect(0, 0, sw, sh);
       const count = GRID * GRID;
       const side = Math.max(sw, sh);
+      const radius = 0.7 * side * (1 + Math.min(1, Math.max(0, energy)) * 0.06);
       for (let i = 0; i < count; i++) {
         const col = i % GRID;
         const row = Math.floor(i / GRID);
-        const cx = ((col + 0.5) / GRID + 0.12 * Math.sin(seconds * 0.024 + i)) * sw;
-        const cy = ((row + 0.5) / GRID + 0.12 * Math.cos(seconds * 0.019 + i)) * sh;
+        // Each cell on its own phase so the grid never breathes as one.
+        const phase = ((i * 2654435761) % 1000) / 1000 * Math.PI * 2;
+        const cx = ((col + 0.5) / GRID + 0.12 * Math.sin(seconds * 0.024 + phase)) * sw;
+        const cy = ((row + 0.5) / GRID + 0.12 * Math.cos(seconds * 0.019 + phase)) * sh;
         const tint = (col + row) % 2 === 0 ? prim : acc;
-        const gradient = context.createRadialGradient(cx, cy, 0, cx, cy, 0.7 * side);
+        const gradient = context.createRadialGradient(cx, cy, 0, cx, cy, radius);
         gradient.addColorStop(0, cssRgb(tint, 0.85));
         gradient.addColorStop(1, cssRgb(tint, 0));
         context.fillStyle = gradient;
@@ -294,6 +331,8 @@ export function MeshBackdrop({
   active = true,
   paused = false,
   variant = 'simple',
+  reactive = false,
+  blobs = true,
 }: {
   artworkUrl: string | null;
   playing: boolean;
@@ -302,13 +341,37 @@ export function MeshBackdrop({
   paused?: boolean;
   /** 'simple' (default animated WebGL colour mesh) or 'glassy' (full-bleed blurred album cover + frosted scrim). */
   variant?: 'simple' | 'glassy';
+  /** Swells with the music. See `playback/audioEnergy`. Needs `blobs`. */
+  reactive?: boolean;
+  /** Apple Music's moving blobs: the colour masses flow. Off leaves the backdrop still. */
+  blobs?: boolean;
 }) {
   const glassy = variant === 'glassy';
+  const rootRef = useRef<HTMLDivElement>(null);
   const shaderHostRef = useRef<HTMLDivElement>(null);
   const still = useReducedMotion();
-  const animate = !glassy && active && playing && !still && !paused;
+  const animate = !glassy && blobs && active && playing && !still && !paused;
   const animateRef = useRef(animate);
   animateRef.current = animate;
+
+  // Paused reads as silence, so the swell sinks on its own instead of snapping.
+  const reactiveOn = !glassy && reactive && blobs && active && !still;
+  const energyRef = useRef(0);
+  useEffect(() => {
+    const host = rootRef.current;
+    if (!host) return;
+    if (!reactiveOn) {
+      energyRef.current = 0;
+      host.style.removeProperty('--mesh-energy');
+      return;
+    }
+    return subscribeEnergy((energy) => {
+      // Louder music moves the backdrop on faster, the way the reference does it, and the
+      // shader swells with the same measure.
+      energyRef.current = energy;
+      host.style.setProperty('--mesh-energy', energy.toFixed(3));
+    });
+  }, [reactiveOn]);
 
   const [trio, setTrio] = useState<BackdropTrio>(() => initialTrioFor(artworkUrl));
   const [generation, setGeneration] = useState(0);
@@ -390,7 +453,7 @@ export function MeshBackdrop({
 
     const s = state.current;
     const initialMix = s.fadeStart === -Infinity ? 0 : Math.min(1, (performance.now() - s.fadeStart) / FADE_MS);
-    gpu.renderer.draw(gpu.seconds, s.trioA, s.trioB, initialMix);
+    gpu.renderer.draw(gpu.seconds, s.trioA, s.trioB, initialMix, energyRef.current);
 
     let revealRaf = requestAnimationFrame(() => setShaderVisible(true));
     let frame = 0;
@@ -400,7 +463,12 @@ export function MeshBackdrop({
       frame = 0;
       if (document.hidden) return;
       const running = animateRef.current;
-      if (running) gpu.seconds += Math.min(now - last, 100) / 1000;
+      if (running) {
+        // Loud passages push the background's clock forward a little, so the blobs churn
+        // with the song without racing it.
+        const rate = 1 + energyRef.current * 0.6;
+        gpu.seconds += (Math.min(now - last, 100) / 1000) * rate;
+      }
       last = now;
       const rawFade = s.fadeStart === -Infinity ? 1 : Math.min(1, (now - s.fadeStart) / FADE_MS);
       const finishedFade = rawFade >= 1 && s.fadeStart !== -Infinity;
@@ -409,7 +477,7 @@ export function MeshBackdrop({
         s.trioA = s.trioB;
         s.fadeStart = -Infinity;
       }
-      gpu.renderer.draw(gpu.seconds, s.trioA, s.trioB, mixK);
+      gpu.renderer.draw(gpu.seconds, s.trioA, s.trioB, mixK, energyRef.current);
       // Pace redraws at ~30 fps via setTimeout + rAF so high-refresh panels skip idle GPU draws.
       if (running || rawFade < 1) {
         timer = window.setTimeout(
@@ -443,7 +511,7 @@ export function MeshBackdrop({
       gpu.renderer.resize(rw, rh);
       gpu.lastWidth = rw;
       gpu.lastHeight = rh;
-      gpu.renderer.draw(gpu.seconds, s.trioA, s.trioB, 0);
+      gpu.renderer.draw(gpu.seconds, s.trioA, s.trioB, 0, energyRef.current);
     });
     resized.observe(host);
 
@@ -471,8 +539,10 @@ export function MeshBackdrop({
   }, [active, generation]);
 
   if (glassy) {
+    // No `mesh-reactive` here: the CSS filter on this layer drops the blurred cover's own
+    // filtered surface, and the backdrop disappears with it. The swell lives on the mesh.
     return (
-      <div className="absolute inset-0 -z-1 overflow-hidden bg-[#121212]" aria-hidden="true">
+      <div ref={rootRef} className="absolute inset-0 -z-1 overflow-hidden bg-[#121212]" aria-hidden="true">
         <GlassyArtworkBackdrop artworkUrl={artworkUrl} />
       </div>
     );
@@ -480,7 +550,8 @@ export function MeshBackdrop({
 
   return (
     <div
-      className="absolute inset-0 -z-1 overflow-hidden bg-[#121212]"
+      ref={rootRef}
+      className={`absolute inset-0 -z-1 overflow-hidden bg-[#121212]${reactiveOn ? ' mesh-reactive' : ''}`}
       style={{ background: cssBaseGradient(trio) }}
       aria-hidden="true"
     >

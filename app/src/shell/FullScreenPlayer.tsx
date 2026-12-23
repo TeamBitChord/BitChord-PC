@@ -26,6 +26,7 @@ import { usePlayer } from '@/state/player';
 import { useUi } from '@/state/ui';
 import { desktop } from '@/desktop';
 import { useHasVideo } from '@/state/video';
+import { useLyricsSettings } from '@/lyrics/settings';
 import { useLyrics } from '@/lyrics/useLyrics';
 import { Credits, PageLink, pageLink } from './Lcd';
 import { LyricsPanel, preloadLyricFont } from './LyricsPanel';
@@ -357,6 +358,9 @@ export function FullScreenPlayer() {
   const playing = usePlayer((s) => s.status === 'playing' || s.status === 'buffering');
   const fullScreenPhase = useUi((s) => s.fullScreenPhase);
   const fullScreenTheme = useUi((s) => s.fullScreenTheme);
+  const fullScreenMeshBackdrop = useUi((s) => s.fullScreenMeshBackdrop);
+  const reactiveBackdrop = useLyricsSettings((s) => s.reactiveBackdrop);
+  const movingBlobs = useLyricsSettings((s) => s.movingBlobs);
   const modalOpen = useUi((s) => s.modalDepth > 0);
   const panel = useUi((s) => s.fullScreenPanel);
   const setPanel = useUi((s) => s.setFullScreenPanel);
@@ -813,7 +817,9 @@ export function FullScreenPlayer() {
         playing={playing && !theater}
         active={settled && !theater}
         paused={isClosing}
-        variant={fullScreenTheme}
+        variant={fullScreenTheme === 'glassy' && fullScreenMeshBackdrop ? 'simple' : fullScreenTheme}
+        reactive={reactiveBackdrop}
+        blobs={movingBlobs}
       />
       {theater && (
         <div className="pointer-events-none absolute inset-0 animate-fade-in bg-black">
