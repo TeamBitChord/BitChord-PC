@@ -261,18 +261,27 @@ export function TrackList({ tracks, variant, fallbackArtwork, fallbackArtists, o
   // Multi-select: Ctrl/⌘-click toggles a row, Shift-click adds a run, Esc clears.
   const [selection, setSelection] = useState<TrackSelection | null>(null);
   const clear = useCallback(() => setSelection(null), []);
-  useEscapeClears(!!selection, clear);
+  // A page is reused from one playlist to the next: the selection belongs to the list it was made in.
+  const listId = source?.id ?? source?.title;
+  const [selectedIn, setSelectedIn] = useState(listId);
+  if (selectedIn !== listId) {
+    setSelectedIn(listId);
+    setSelection(null);
+  }
   const selectable = (t: Track) => !t.unavailable;
   // In the list's order.
   const selected = selection
     ? prepareTracks(tracks.filter((t) => selectable(t) && selection.ids.has(t.videoId)), { fallbackArtwork, fallbackArtists, source })
     : [];
+  // Not `!!selection`: a search can hide every selected row, and the bar with them.
+  const selecting = selected.length > 0;
+  useEscapeClears(selecting, clear);
   const select = (track: Track, event: MouseEvent) => {
     const next = nextSelection(selection, tracks.filter(selectable).map((t) => t.videoId), track.videoId, event.shiftKey);
     setSelection(next.ids.size ? next : null);
   };
   const rowSelection = (track: Track) => ({
-    selecting: !!selection,
+    selecting,
     selected: !!selection?.ids.has(track.videoId) && selectable(track),
     onSelect: (event: MouseEvent) => select(track, event),
   });
@@ -353,7 +362,7 @@ export function TrackList({ tracks, variant, fallbackArtwork, fallbackArtists, o
           ))
         )}
       </div>
-      {selected.length > 0 && <SelectionBar tracks={selected} source={source ?? null} onClear={clear} />}
+      {selecting && <SelectionBar tracks={selected} source={source ?? null} onClear={clear} />}
     </div>
   );
 }
