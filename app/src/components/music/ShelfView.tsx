@@ -8,9 +8,10 @@ import { browseHref } from './links';
 import { CircleLockup, SquareLockup, TrackLockup, VideoLockup } from './Lockups';
 import { playList } from './play';
 
-// Arrow buttons (report §2): 28×52 glass pills, only ≥1000px, shown on shelf hover.
+// Arrow buttons (report §2): 28×52 glass pills, shown on shelf hover or keyboard focus.
+// Apple's are only ≥1000px; a narrower window gets them too when it has a mouse.
 const arrow =
-  'absolute top-1/2 z-3 hidden h-13 w-7 -translate-y-1/2 place-items-center rounded-pill bg-thin-material text-secondary opacity-0 transition-[opacity,background-color,color] duration-(--duration-arrow) ease-linear hover:text-primary disabled:pointer-events-none lg:grid lg:enabled:group-hover/shelf:opacity-100 lg:enabled:group-hover/shelf:[backdrop-filter:saturate(180%)_blur(16px)]';
+  'absolute top-1/2 z-3 hidden h-13 w-7 -translate-y-1/2 place-items-center rounded-pill bg-thin-material text-secondary opacity-0 transition-[opacity,background-color,color] duration-(--duration-arrow) ease-linear hover:text-primary disabled:pointer-events-none focus-visible:text-primary focus-visible:opacity-100 focus-visible:[backdrop-filter:saturate(180%)_blur(16px)] enabled:group-hover/shelf:opacity-100 enabled:group-hover/shelf:[backdrop-filter:saturate(180%)_blur(16px)] sm:pointer-fine:grid lg:grid';
 
 function renderItem(shelf: Shelf, item: MusicItem): ReactNode {
   switch (shelf.layout) {
@@ -85,7 +86,7 @@ export function ShelfArrows({
   return (
     <>
       <button
-        className={`${arrow} left-1.5`}
+        className={`${arrow} left-0 lg:left-1.5`}
         aria-label="Previous Page"
         disabled={edges.start}
         onClick={() => page(-1)}
@@ -93,7 +94,7 @@ export function ShelfArrows({
         <ChevronLeft size={20} strokeWidth={2.4} />
       </button>
       <button
-        className={`${arrow} right-1.5`}
+        className={`${arrow} right-0 lg:right-1.5`}
         aria-label="Next Page"
         disabled={edges.end}
         onClick={() => page(1)}
