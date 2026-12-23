@@ -55,8 +55,6 @@ interface ConnectState {
 
 export const useConnect = create<ConnectState>()(() => ({ snapshot: null, remote: null }));
 
-export const connectAvailable = () => !!desktop?.connect;
-
 const PHONE_SOURCE = (name: string): QueueSource => ({ title: `From ${name}`, type: 'other' });
 
 /** The phone this computer plays for, when one sent its music here. */
@@ -176,14 +174,24 @@ export async function transferTo(id: string) {
   enterRemote(id);
 }
 
+/** No longer a phone's remote: this computer's own volume, repeat and shuffle come back. */
+function exitRemote() {
+  useConnect.setState({ remote: null });
+  if (localSettings) connectPlayer.restoreSettings(localSettings);
+  localSettings = null;
+}
+
 /** This computer's own settings while it mirrors a phone, to put back after. */
 let localSettings: { volume: number; muted: boolean; repeat: Repeat; shuffle: boolean } | null = null;
 /** Last non-zero phone volume remembered while desktop has muted the remote phone via volume=0. */
 let remoteUnmutedVolume: number | null = null;
 
 function enterRemote(id: string) {
+  // From one phone to another: the first stops, or both play. Only now that the new one has the music.
+  const previous = useConnect.getState().remote;
+  if (previous && previous !== id) void send(previous, { t: 'release', stop: true });
   remoteUnmutedVolume = null;
-  if (!useConnect.getState().remote) {
+  if (!previous) {
     const { volume, muted, repeat, shuffle } = usePlayer.getState();
     localSettings = { volume, muted, repeat, shuffle };
   }
@@ -201,9 +209,7 @@ function leaveRemote(play: boolean) {
   if (!id) return;
   const device = deviceOf(id);
   remoteUnmutedVolume = null;
-  useConnect.setState({ remote: null });
-  if (localSettings) connectPlayer.restoreSettings(localSettings);
-  localSettings = null;
+  exitRemote();
   const queue = device?.queue;
   if (!device || !queue || !queue.tracks[queue.index]) return;
   const { tracks, index } = portable(queue.tracks, queue.index);
@@ -278,11 +284,7 @@ function onLoad(from: string, load: Load) {
     void send(from, { t: 'error', code: 'unplayable' });
     return;
   }
-  if (useConnect.getState().remote) {
-    useConnect.setState({ remote: null });
-    if (localSettings) connectPlayer.restoreSettings(localSettings);
-    localSettings = null;
-  }
+  if (useConnect.getState().remote) exitRemote();
   servingFor = from;
   lastLoadFrom = { id: from, at: Date.now(), phoneYielded: false };
   if (load.repeat) usePlayer.setState({ repeat: load.repeat });
@@ -457,7 +459,10 @@ function onEvent(event: ConnectEvent) {
     // stays where it was, and this computer stops pretending to drive it.
     const stillThere = !remote || event.snapshot.devices.some((d) => d.id === remote && d.connected);
     if (!stillThere) leaveRemote(false);
+    const before = new Set(connected().map((d) => d.id));
     useConnect.setState({ snapshot: event.snapshot });
+    // A phone that just connected hears what plays here now, not at the next track change.
+    if (connected().some((d) => !before.has(d.id))) publish(true);
     if (servingFor && !event.snapshot.devices.some((d) => d.id === servingFor && d.connected)) {
       servingFor = null;
       lastLoadFrom = null;
@@ -527,9 +532,7 @@ function onEvent(event: ConnectEvent) {
     case 'error':
       if (message.code === 'unplayable' && useConnect.getState().remote === from) {
         remoteUnmutedVolume = null;
-        useConnect.setState({ remote: null });
-        if (localSettings) connectPlayer.restoreSettings(localSettings);
-        localSettings = null;
+        exitRemote();
         toast(`That track can’t play on ${deviceOf(from)?.name ?? 'the phone'}`);
       }
       return;
