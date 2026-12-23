@@ -1,0 +1,64 @@
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { line, type LyricLine } from '@/lyrics/model';
+import { toBeautifulLyrics } from './convert';
+import { romanizationTarget } from './languages';
+import { romanizeLyrics } from './romanize';
+
+const word = (text: string, startMs: number, endMs: number) => ({ text, startMs, endMs, syllables: [] });
+const dictionaryPath = fileURLToPath(new URL('../../../public/kuromoji/', import.meta.url));
+
+describe('Beautiful Lyrics romanization', () => {
+  it('picks Japanese, then Korean, then Chinese, by language or script', () => {
+    expect(romanizationTarget('こんにちは', 'und')).toBe('Japanese');
+    expect(romanizationTarget('東京', 'jpn')).toBe('Japanese');
+    expect(romanizationTarget('안녕하세요', 'und')).toBe('Korean');
+    expect(romanizationTarget('你好', 'und')).toBe('Chinese');
+    expect(romanizationTarget('hello', 'und')).toBeUndefined();
+  });
+
+  it('romanizes Chinese lines with tone-marked, hyphen-joined pinyin', async () => {
+    const base = toBeautifulLyrics([line(1_000, '你好世界')]);
+    if (base.Type !== 'Line') throw new Error('expected lines');
+    const result = await romanizeLyrics(base);
+    if (result.Type !== 'Line') throw new Error('expected lines');
+    expect(result.RomanizedLanguage).toBe('Chinese');
+    expect(result.Content[0]).toMatchObject({ Text: '你好世界', RomanizedText: 'nǐ-hǎo-shì-jiè' });
+    // The input is left untouched for the unromanized render.
+    expect(base.Content[0]).not.toHaveProperty('RomanizedText');
+  });
+
+  it('romanizes Korean lines with Revised Romanization', async () => {
+    const result = await romanizeLyrics(toBeautifulLyrics([line(1_000, '사랑해')]));
+    if (result.Type !== 'Line') throw new Error('expected lines');
+    expect(result.RomanizedLanguage).toBe('Korean');
+    expect(result.Content[0]).toMatchObject({ Text: '사랑해', RomanizedText: 'salanghae' });
+  });
+
+  it('romanizes Japanese lines through Kuroshiro and Kuromoji', async () => {
+    const result = await romanizeLyrics(toBeautifulLyrics([line(1_000, 'こんにちは世界')]), { dictionaryPath });
+    if (result.Type !== 'Line') throw new Error('expected lines');
+    expect(result.RomanizedLanguage).toBe('Japanese');
+    expect(result.Content[0]).toMatchObject({ Text: 'こんにちは世界', RomanizedText: 'konnichiwa sekai' });
+  });
+
+  it('romanizes every syllable and background vocal', async () => {
+    const sung: LyricLine = line(1_000, '안녕 세상', {
+      words: [word('안녕', 1_000, 1_500), word('세상', 1_600, 2_000)],
+      background: line(1_200, '사랑', { words: [word('사랑', 1_200, 1_600)] }),
+    });
+    const result = await romanizeLyrics(toBeautifulLyrics([sung]));
+    if (result.Type !== 'Syllable') throw new Error('expected syllables');
+    const group = result.Content[0];
+    if (!group || group.Type !== 'Vocal') throw new Error('expected a vocal');
+    expect(group.Lead.Syllables.map((s) => s.RomanizedText)).toEqual(['annyeong', 'sesang']);
+    expect(group.Background?.[0]?.Syllables.map((s) => s.RomanizedText)).toEqual(['salang']);
+  });
+
+  it('romanizes static lyrics too', async () => {
+    const result = await romanizeLyrics(toBeautifulLyrics([line(0, '你好'), line(0, '世界')]));
+    if (result.Type !== 'Static') throw new Error('expected static');
+    expect(result.RomanizedLanguage).toBe('Chinese');
+    expect(result.Lines.map((l) => l.RomanizedText)).toEqual(['nǐ-hǎo', 'shì-jiè']);
+  });
+});

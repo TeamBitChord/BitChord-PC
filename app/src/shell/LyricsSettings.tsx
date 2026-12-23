@@ -148,7 +148,9 @@ export function LyricsSettings({ onClose }: { onClose: () => void }) {
               <label className={row}>
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <span className="type-body-emphasized">Show translations</span>
-                  <span className="type-callout text-secondary">The source’s translated row, when it has one.</span>
+                  <span className="type-callout text-secondary">
+                    The source’s translated row, or English from Google when it has none.
+                  </span>
                 </span>
                 <LiquidSwitch checked={showTranslations} onChange={setShowTranslations} />
               </label>

@@ -92,4 +92,36 @@ describe('toBeautifulLyrics', () => {
     if (result.Type !== 'Line') throw new Error('expected lines');
     expect(result.Content[0]).not.toHaveProperty('Translation');
   });
+
+  it('drops a translation identical to the line', () => {
+    const result = toBeautifulLyrics([line(1_000, 'hello', { translation: ' hello ' })]);
+    if (result.Type !== 'Line') throw new Error('expected lines');
+    expect(result.Content[0]).not.toHaveProperty('Translation');
+  });
+
+  it('detects the language and the script Beautiful Lyrics can romanize', () => {
+    const japanese = toBeautifulLyrics([line(1_000, 'こんにちは世界'), line(2_000, '君の名は')]);
+    expect(japanese.Language).toBe('jpn');
+    expect(japanese.RomanizedLanguage).toBe('Japanese');
+
+    const korean = toBeautifulLyrics([line(1_000, '사랑해')]);
+    expect(korean.RomanizedLanguage).toBe('Korean');
+
+    const chinese = toBeautifulLyrics([line(1_000, '你好世界')]);
+    expect(chinese.RomanizedLanguage).toBe('Chinese');
+
+    expect(toBeautifulLyrics([line(1_000, 'hello world, this is a song')]).RomanizedLanguage).toBeUndefined();
+  });
+
+  it('aligns right-to-left languages to the right regardless of the duet side', () => {
+    const result = toBeautifulLyrics([line(1_000, 'سلام دنیا'), line(2_000, 'چطوری')]);
+    expect(result.Language).toBe('urd');
+    expect(result.NaturalAlignment).toBe('Right');
+  });
+
+  it('finds romanizable static lines too', () => {
+    const result = toBeautifulLyrics([line(0, 'こんにちは'), line(0, '世界')]);
+    if (result.Type !== 'Static') throw new Error('expected static');
+    expect(result.RomanizedLanguage).toBe('Japanese');
+  });
 });

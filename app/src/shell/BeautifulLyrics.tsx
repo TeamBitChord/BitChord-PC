@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { Languages, Speech } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { LyricClock } from '@/lyrics/clock';
 import { LYRIC_FONT } from '@/lyrics/font';
 import type { LyricLine } from '@/lyrics/model';
 import { adjustedLyricsPositionMs, useLyricsSettings } from '@/lyrics/settings';
-import { toBeautifulLyrics } from '@/lyrics/beautiful/convert';
+import { toBeautifulLyrics, type TransformedLyrics } from '@/lyrics/beautiful/convert';
 import type { RendererClock } from '@/lyrics/beautiful/renderer/clock';
 import LyricsRenderer from '@/lyrics/beautiful/renderer/renderer';
+import { translateMissingLines } from '@/lyrics/beautiful/translate';
 import { getAudio, getAudioOutputDelaySec, getPlayhead, usePlayer } from '@/state/player';
 
 /**
@@ -121,14 +123,84 @@ export function BeautifulLyrics({
   const offsetRef = useRef(offsetMs);
   offsetRef.current = offsetMs;
   const showTranslations = useLyricsSettings((s) => s.showTranslations);
+  const setShowTranslations = useLyricsSettings((s) => s.setShowTranslations);
+  const romanizedLanguages = useLyricsSettings((s) => s.romanizedLanguages);
+  const setRomanizedLanguage = useLyricsSettings((s) => s.setRomanizedLanguage);
   const pausedRef = useRef(paused);
   pausedRef.current = paused;
   const host = useRef<HTMLDivElement>(null);
 
-  const lyrics = useMemo(
-    () => toBeautifulLyrics(lines, { translations: showTranslations }),
-    [lines, showTranslations],
+  // The source's translations where it has them, Google's for the remaining
+  // lines while the Translate button is on. Keyed by the source lines and row
+  // index so a track change never shows the previous song's translations.
+  const [extraTranslations, setExtraTranslations] = useState<{
+    lines: LyricLine[];
+    rows: Record<number, string>;
+  } | null>(null);
+  useEffect(() => {
+    if (!showTranslations) return;
+    const controller = new AbortController();
+    let active = true;
+    void translateMissingLines(lines, { signal: controller.signal })
+      .then((rows) => {
+        if (active && Object.keys(rows).length) setExtraTranslations({ lines, rows });
+      })
+      .catch((error: unknown) => {
+        if (active && !controller.signal.aborted) {
+          console.warn('Beautiful Lyrics: translation failed', error);
+        }
+      });
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [lines, showTranslations]);
+
+  const translatedLines = useMemo(() => {
+    if (!showTranslations || extraTranslations?.lines !== lines) return lines;
+    const rows = extraTranslations.rows;
+    return lines.map((line, index) => {
+      const translation = rows[index];
+      return translation && !line.translation?.trim() ? { ...line, translation } : line;
+    });
+  }, [lines, showTranslations, extraTranslations]);
+
+  const baseLyrics = useMemo(
+    () => toBeautifulLyrics(translatedLines, { translations: showTranslations }),
+    [translatedLines, showTranslations],
   );
+  const romanizedLanguage = baseLyrics.RomanizedLanguage;
+  const romanizedEnabled = romanizedLanguage ? romanizedLanguages[romanizedLanguage] : false;
+
+  // Upstream swaps every text unit for its romanization; we load that code (and
+  // Kuromoji's dictionary, for Japanese) only once a language is switched on.
+  const [romanized, setRomanized] = useState<{
+    source: TransformedLyrics;
+    lyrics: TransformedLyrics;
+  } | null>(null);
+  useEffect(() => {
+    if (!romanizedEnabled || !romanizedLanguage) {
+      setRomanized(null);
+      return;
+    }
+    let active = true;
+    void import('@/lyrics/beautiful/romanize')
+      .then(({ romanizeLyrics }) => romanizeLyrics(baseLyrics))
+      .then((result) => {
+        if (active) setRomanized({ source: baseLyrics, lyrics: result });
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        console.warn('Beautiful Lyrics: romanization failed', error);
+        setRomanized(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [baseLyrics, romanizedEnabled, romanizedLanguage]);
+
+  const usingRomanized = romanizedEnabled && romanized?.source === baseLyrics;
+  const lyrics = usingRomanized ? romanized.lyrics : baseLyrics;
 
   useEffect(() => {
     const element = host.current;
@@ -173,22 +245,59 @@ export function BeautifulLyrics({
       },
     };
 
-    const renderer = new LyricsRenderer(element, lyrics, false, rendererClock);
+    const renderer = new LyricsRenderer(element, lyrics, usingRomanized, rendererClock);
     return () => {
       renderer.Destroy();
       element.innerHTML = '';
     };
-  }, [lyrics]);
+  }, [lyrics, usingRomanized]);
+
+  const toggleRomanization = () => {
+    if (!romanizedLanguage) return;
+    setRomanizedLanguage(romanizedLanguage, !romanizedEnabled);
+  };
 
   return (
     <>
       <style>{HOST_CSS}</style>
-      <div
-        ref={host}
-        data-light={light || undefined}
-        className="sl-beautiful-host relative min-h-0 flex-1 overflow-hidden"
-        style={{ '--sl-lyric-font': LYRIC_FONT } as React.CSSProperties}
-      />
+      <div className="relative flex min-h-0 flex-1">
+        <div
+          ref={host}
+          data-light={light || undefined}
+          className="sl-beautiful-host relative min-h-0 flex-1 overflow-hidden"
+          style={{ '--sl-lyric-font': LYRIC_FONT } as React.CSSProperties}
+        />
+        {/* The same floating glass capsule as the standard view; Pronounce only
+            appears when the lyrics are in a language Beautiful Lyrics romanizes. */}
+        <div className="liquid-glass pointer-events-none absolute bottom-4 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-pill p-1 opacity-0 scale-[0.98] transition-[opacity,scale] duration-200 ease-out group-hover/panel:pointer-events-auto group-hover/panel:opacity-100 group-hover/panel:scale-100 focus-within:pointer-events-auto focus-within:opacity-100 focus-within:scale-100">
+          {romanizedLanguage && (
+            <button
+              type="button"
+              className={`grid size-9 place-items-center rounded-pill transition-[background-color,color,scale] active:scale-95 ${
+                romanizedEnabled ? 'bg-quinary text-primary' : 'text-secondary hover:bg-quinary hover:text-primary'
+              }`}
+              title="Pronounce"
+              aria-label="Pronounce"
+              aria-pressed={romanizedEnabled}
+              onClick={toggleRomanization}
+            >
+              <Speech size={17} />
+            </button>
+          )}
+          <button
+            type="button"
+            className={`grid size-9 place-items-center rounded-pill transition-[background-color,color,scale] active:scale-95 ${
+              showTranslations ? 'bg-quinary text-primary' : 'text-secondary hover:bg-quinary hover:text-primary'
+            }`}
+            title="Translate"
+            aria-label="Translate"
+            aria-pressed={showTranslations}
+            onClick={() => setShowTranslations(!showTranslations)}
+          >
+            <Languages size={17} />
+          </button>
+        </div>
+      </div>
     </>
   );
 }

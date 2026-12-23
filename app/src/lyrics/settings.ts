@@ -1,4 +1,9 @@
 import { create } from 'zustand';
+import {
+  normalizeRomanizedLanguages,
+  type RomanizedLanguage,
+  type RomanizedLanguages,
+} from './beautiful/languages';
 import { LYRICS_SOURCES, orderedSources, type LyricsSourceId } from './sources';
 
 export const MIN_LYRICS_OFFSET_MS = -5_000;
@@ -38,16 +43,30 @@ interface LyricsSettings {
   offsetMs: number;
   /** Replace the whole lyrics block with the Apple Music-style view (shell/BeautifulLyrics.tsx) instead of am-lyrics. */
   beautifulLyrics: boolean;
-  /** Show the source's translated row under each line in the Beautiful Lyrics view. */
+  /** Show the translated row under each line in the Beautiful Lyrics view. */
   showTranslations: boolean;
+  /** Per-language Beautiful Lyrics romanization, as upstream remembers it. */
+  romanizedLanguages: RomanizedLanguages;
   setEnabled: (id: LyricsSourceId, on: boolean) => void;
   move: (id: LyricsSourceId, by: -1 | 1) => void;
   setPreferSyllables: (on: boolean) => void;
   setOffsetMs: (ms: number) => void;
   setBeautifulLyrics: (on: boolean) => void;
   setShowTranslations: (on: boolean) => void;
+  setRomanizedLanguage: (language: RomanizedLanguage, on: boolean) => void;
   hydrate: (
-    saved: Partial<Pick<LyricsSettings, 'order' | 'disabled' | 'preferSyllables' | 'offsetMs' | 'beautifulLyrics' | 'showTranslations'>>,
+    saved: Partial<
+      Pick<
+        LyricsSettings,
+        | 'order'
+        | 'disabled'
+        | 'preferSyllables'
+        | 'offsetMs'
+        | 'beautifulLyrics'
+        | 'showTranslations'
+        | 'romanizedLanguages'
+      >
+    >,
   ) => void;
   reset: () => void;
 }
@@ -55,7 +74,13 @@ interface LyricsSettings {
 const KEY = 'bitchord:lyrics';
 type Saved = Pick<
   LyricsSettings,
-  'order' | 'disabled' | 'preferSyllables' | 'offsetMs' | 'beautifulLyrics' | 'showTranslations'
+  | 'order'
+  | 'disabled'
+  | 'preferSyllables'
+  | 'offsetMs'
+  | 'beautifulLyrics'
+  | 'showTranslations'
+  | 'romanizedLanguages'
 >;
 const OFFERED = new Set<string>(LYRICS_SOURCES.map((s) => s.id));
 
@@ -66,6 +91,7 @@ const DEFAULTS: Saved = {
   offsetMs: 0,
   beautifulLyrics: false,
   showTranslations: true,
+  romanizedLanguages: { Chinese: false, Japanese: false, Korean: false },
 };
 
 function sanitize(saved: Partial<Saved>): Saved {
@@ -75,7 +101,9 @@ function sanitize(saved: Partial<Saved>): Saved {
     preferSyllables: typeof saved.preferSyllables === 'boolean' ? saved.preferSyllables : DEFAULTS.preferSyllables,
     offsetMs: typeof saved.offsetMs === 'number' ? normalizeLyricsOffsetMs(saved.offsetMs) : DEFAULTS.offsetMs,
     beautifulLyrics: typeof saved.beautifulLyrics === 'boolean' ? saved.beautifulLyrics : DEFAULTS.beautifulLyrics,
-    showTranslations: typeof saved.showTranslations === 'boolean' ? saved.showTranslations : DEFAULTS.showTranslations,
+    showTranslations:
+      typeof saved.showTranslations === 'boolean' ? saved.showTranslations : DEFAULTS.showTranslations,
+    romanizedLanguages: normalizeRomanizedLanguages(saved.romanizedLanguages),
   };
 }
 
@@ -90,8 +118,11 @@ function load(): Saved {
 export const useLyricsSettings = create<LyricsSettings>()((set, get) => {
   const save = (change: Partial<Saved>) => {
     set(change);
-    const { order, disabled, preferSyllables, offsetMs, beautifulLyrics, showTranslations } = get();
-    localStorage.setItem(KEY, JSON.stringify({ order, disabled, preferSyllables, offsetMs, beautifulLyrics, showTranslations }));
+    const { order, disabled, preferSyllables, offsetMs, beautifulLyrics, showTranslations, romanizedLanguages } = get();
+    localStorage.setItem(
+      KEY,
+      JSON.stringify({ order, disabled, preferSyllables, offsetMs, beautifulLyrics, showTranslations, romanizedLanguages }),
+    );
   };
   return {
     ...load(),
@@ -111,6 +142,7 @@ export const useLyricsSettings = create<LyricsSettings>()((set, get) => {
     },
     setBeautifulLyrics: (beautifulLyrics) => save({ beautifulLyrics }),
     setShowTranslations: (showTranslations) => save({ showTranslations }),
+    setRomanizedLanguage: (language, on) => save({ romanizedLanguages: { ...get().romanizedLanguages, [language]: on } }),
     hydrate: (saved) => {
       const current = get();
       save(
@@ -121,6 +153,7 @@ export const useLyricsSettings = create<LyricsSettings>()((set, get) => {
           offsetMs: current.offsetMs,
           beautifulLyrics: current.beautifulLyrics,
           showTranslations: current.showTranslations,
+          romanizedLanguages: current.romanizedLanguages,
           ...saved,
         }),
       );

@@ -1,4 +1,11 @@
+import { franc } from 'franc';
 import { endMs, isGap, type LyricLine } from '@/lyrics/model';
+import {
+  detectRomanizedLanguage,
+  isRightToLeftLanguage,
+  textUnits,
+  type RomanizedLanguage,
+} from './languages';
 import type { Interlude, LineVocal, Lyrics, SyllableMetadata, SyllableVocal, SyllableVocalSet } from './types';
 
 /**
@@ -11,7 +18,10 @@ import type { Interlude, LineVocal, Lyrics, SyllableMetadata, SyllableVocal, Syl
 
 export type TransformedLyrics = Lyrics & {
   NaturalAlignment: 'Right' | 'Left';
+  /** Franc's language code for the lyrics (upstream stores franc's answer). */
   Language: string;
+  /** Which language the renderer can swap for romanized text, when it has one. */
+  RomanizedLanguage?: RomanizedLanguage;
 };
 
 /** Extra rows our host draws under a vocal: its translated text. */
@@ -21,8 +31,10 @@ export interface LineExtras {
 
 function extrasFor(line: LyricLine, translations = true): LineExtras {
   const translation = translations ? line.translation?.trim() : undefined;
+  // A row identical to the line itself adds nothing (am-lyrics hides these too).
+  const original = line.text.trim();
   return {
-    ...(translation && { Translation: translation }),
+    ...(translation && translation !== original && { Translation: translation }),
   };
 }
 
@@ -89,6 +101,36 @@ function naturalAlignment(lines: LyricLine[]): 'Right' | 'Left' {
   return right > left ? 'Right' : 'Left';
 }
 
+/** The text upstream feeds franc: the sung lines, with word spacing restored for syllables. */
+function languageSample(lyrics: Lyrics): string {
+  if (lyrics.Type === 'Static') return lyrics.Lines.map((line) => line.Text).join('\n');
+  if (lyrics.Type === 'Line') {
+    return lyrics.Content.flatMap((entry) => (entry.Type === 'Vocal' ? [entry.Text] : [])).join('\n');
+  }
+  return lyrics.Content
+    .flatMap((entry) => {
+      if (entry.Type !== 'Vocal') return [];
+      let text = entry.Lead.Syllables[0]?.Text ?? '';
+      for (const syllable of entry.Lead.Syllables.slice(1)) {
+        text += `${syllable.IsPartOfWord ? '' : ' '}${syllable.Text}`;
+      }
+      return [text];
+    })
+    .join('\n');
+}
+
+/** Adds the language metadata upstream computes while transforming provider lyrics. */
+function finalize(lyrics: Lyrics, naturalAlignment: 'Right' | 'Left'): TransformedLyrics {
+  const language = franc(languageSample(lyrics));
+  const romanizedLanguage = detectRomanizedLanguage(language, textUnits(lyrics));
+  return {
+    ...lyrics,
+    Language: language,
+    NaturalAlignment: isRightToLeftLanguage(language) ? 'Right' : naturalAlignment,
+    ...(romanizedLanguage && { RomanizedLanguage: romanizedLanguage }),
+  } as TransformedLyrics;
+}
+
 export function toBeautifulLyrics(
   lines: LyricLine[],
   options: { translations?: boolean } = {},
@@ -98,16 +140,17 @@ export function toBeautifulLyrics(
   const timed = sung.some((line) => line.timeMs > 0 || line.words.length);
   const wordSynced = sung.some((line) => line.words.length);
   const alignment = naturalAlignment(lines);
-  const base = { NaturalAlignment: alignment, Language: 'en' } as const;
 
   if (!timed) {
-    return {
-      ...base,
-      Type: 'Static',
-      Lines: lines.flatMap((line, index) =>
-        line.text.trim() ? [{ Text: line.text, ...extrasFor(line, translations) }] : [],
-      ),
-    };
+    return finalize(
+      {
+        Type: 'Static',
+        Lines: lines.flatMap((line) =>
+          line.text.trim() ? [{ Text: line.text, ...extrasFor(line, translations) }] : [],
+        ),
+      },
+      alignment,
+    );
   }
 
   if (!wordSynced) {
@@ -131,13 +174,15 @@ export function toBeautifulLyrics(
         ...extrasFor(line, translations),
       });
     });
-    return {
-      ...base,
-      Type: 'Line',
-      StartTime: seconds(lines[0]?.timeMs ?? 0),
-      EndTime: seconds(Math.max(...lines.map((line, index) => lineEnd(line, lines[index + 1]?.timeMs ?? null)), 0)),
-      Content: content,
-    };
+    return finalize(
+      {
+        Type: 'Line',
+        StartTime: seconds(lines[0]?.timeMs ?? 0),
+        EndTime: seconds(Math.max(...lines.map((line, index) => lineEnd(line, lines[index + 1]?.timeMs ?? null)), 0)),
+        Content: content,
+      },
+      alignment,
+    );
   }
 
   const content: (SyllableVocalSet | Interlude)[] = [];
@@ -167,11 +212,13 @@ export function toBeautifulLyrics(
     });
   });
   const end = Math.max(...lines.map((line, index) => lineEnd(line, lines[index + 1]?.timeMs ?? null)), 0);
-  return {
-    ...base,
-    Type: 'Syllable',
-    StartTime: seconds(lines[0]?.timeMs ?? 0),
-    EndTime: seconds(end),
-    Content: content,
-  };
+  return finalize(
+    {
+      Type: 'Syllable',
+      StartTime: seconds(lines[0]?.timeMs ?? 0),
+      EndTime: seconds(end),
+      Content: content,
+    },
+    alignment,
+  );
 }

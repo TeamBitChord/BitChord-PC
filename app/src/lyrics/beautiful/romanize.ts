@@ -1,0 +1,299 @@
+// Beautiful Lyrics romanization, as upstream's LyricUtilities does it:
+// Japanese through Kuroshiro + Kuromoji (spaced romaji), Korean through
+// Aromanize's Revised Romanization transliteration, and Chinese through
+// tone-marked, hyphen-joined pinyin. Every syllable/line gets a RomanizedText
+// and the root records which language the renderer can toggle.
+import { pinyin } from 'pinyin-pro';
+import Aromanize from './aromanize';
+import type { TransformedLyrics } from './convert';
+import {
+  romanizationTarget,
+  textUnits,
+  type RomanizedLanguage,
+} from './languages';
+import type { TextMetadata } from './types';
+
+export interface RomanizeOptions {
+  /** Where the Kuromoji dictionary lives. Defaults to public/kuromoji/ in the browser. */
+  dictionaryPath?: string;
+}
+
+interface JapaneseConverter {
+  convert(text: string, options: { to: 'romaji'; mode: 'spaced' }): Promise<string>;
+}
+
+interface KuromojiToken {
+  word_id?: unknown;
+  word_type?: unknown;
+  word_position?: unknown;
+  verbose?: { word_id: unknown; word_type: unknown; word_position: unknown };
+  [key: string]: unknown;
+}
+
+export interface KuromojiTokenizer {
+  tokenize(text: string): KuromojiToken[];
+}
+
+interface KuromojiAnalyzer {
+  tokenizer: KuromojiTokenizer | null;
+  init(): Promise<void>;
+  parse(text?: string): Promise<KuromojiToken[]>;
+}
+
+const converters = new Map<string, Promise<JapaneseConverter>>();
+const cache = new Map<string, string>();
+const MAX_CACHE_ENTRIES = 5_000;
+
+const DICTIONARY_FILES = [
+  'base.dat.gz',
+  'check.dat.gz',
+  'tid.dat.gz',
+  'tid_pos.dat.gz',
+  'tid_map.dat.gz',
+  'cc.dat.gz',
+  'unk.dat.gz',
+  'unk_pos.dat.gz',
+  'unk_map.dat.gz',
+  'unk_char.dat.gz',
+  'unk_compat.dat.gz',
+  'unk_invoke.dat.gz',
+] as const;
+
+function dictionaryUrl(override?: string): string {
+  if (override) return override;
+  if (typeof document !== 'undefined') {
+    // Root-relative so it works both in Vite and under the packaged app:// origin.
+    return new URL('kuromoji/', document.baseURI).pathname;
+  }
+  throw new Error('Kuromoji dictionary path is unavailable outside a browser');
+}
+
+function moduleDefault<T>(module: unknown): T {
+  return ((module as { default?: unknown }).default ?? module) as T;
+}
+
+/**
+ * Vite's static server and Chromium's file fetch can transparently decode a
+ * `.gz` body via Content-Encoding, while a plain server leaves it compressed.
+ * Accept either: only gunzip when the gzip magic bytes are actually present.
+ */
+async function decodeDictionary(bytes: Uint8Array): Promise<ArrayBuffer> {
+  if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
+    const stream = new Blob([bytes as unknown as BlobPart]).stream().pipeThrough(new DecompressionStream('gzip'));
+    return new Response(stream).arrayBuffer();
+  }
+  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+}
+
+async function fetchDictionaryFile(dicPath: string, name: string): Promise<ArrayBuffer> {
+  const url = `${dicPath.replace(/\/+$/, '')}/${name}`;
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`Kuromoji dictionary ${name} failed (${response.status})`);
+  return decodeDictionary(new Uint8Array(await response.arrayBuffer()));
+}
+
+async function createBrowserTokenizer(dicPath: string): Promise<KuromojiTokenizer> {
+  const [tokenizerModule, dictionariesModule] = await Promise.all([
+    import('@sglkc/kuromoji/src/Tokenizer.js'),
+    import('@sglkc/kuromoji/src/dict/DynamicDictionaries.js'),
+  ]);
+  const Tokenizer = moduleDefault<new (dictionaries: unknown) => KuromojiTokenizer>(tokenizerModule);
+  const DynamicDictionaries = moduleDefault<
+    new () => {
+      loadTrie(base: Int32Array, check: Int32Array): unknown;
+      loadTokenInfoDictionaries(tokenInfo: Uint8Array, pos: Uint8Array, tokenMap: Uint8Array): unknown;
+      loadConnectionCosts(costs: Int16Array): unknown;
+      loadUnknownDictionaries(
+        unknown: Uint8Array,
+        pos: Uint8Array,
+        map: Uint8Array,
+        char: Uint8Array,
+        compat: Uint32Array,
+        invoke: Uint8Array,
+      ): unknown;
+    }
+  >(dictionariesModule);
+
+  const [base, check, tid, tidPos, tidMap, cc, unk, unkPos, unkMap, unkChar, unkCompat, unkInvoke] =
+    await Promise.all(DICTIONARY_FILES.map((name) => fetchDictionaryFile(dicPath, name)));
+
+  const dictionaries = new DynamicDictionaries();
+  dictionaries.loadTrie(new Int32Array(base!), new Int32Array(check!));
+  dictionaries.loadTokenInfoDictionaries(new Uint8Array(tid!), new Uint8Array(tidPos!), new Uint8Array(tidMap!));
+  dictionaries.loadConnectionCosts(new Int16Array(cc!));
+  dictionaries.loadUnknownDictionaries(
+    new Uint8Array(unk!),
+    new Uint8Array(unkPos!),
+    new Uint8Array(unkMap!),
+    new Uint8Array(unkChar!),
+    new Uint32Array(unkCompat!),
+    new Uint8Array(unkInvoke!),
+  );
+  return new Tokenizer(dictionaries);
+}
+
+async function createNodeTokenizer(dicPath: string): Promise<KuromojiTokenizer> {
+  // Node has no document and tests load the dictionary from disk with Kuromoji's
+  // own NodeDictionaryLoader; the browser never takes this branch.
+  const kuromoji = moduleDefault<{
+    builder(options: { dicPath: string }): {
+      build(callback: (error: unknown, tokenizer: KuromojiTokenizer) => void): void;
+    };
+  }>(await import('@sglkc/kuromoji'));
+  return new Promise<KuromojiTokenizer>((resolve, reject) => {
+    kuromoji.builder({ dicPath }).build((error, tokenizer) => {
+      if (error) reject(error);
+      else resolve(tokenizer);
+    });
+  });
+}
+
+async function createJapaneseConverter(dictionaryPath: string): Promise<JapaneseConverter> {
+  const kuroshiroModule = await import('@sglkc/kuroshiro');
+  const Kuroshiro = moduleDefault<
+    new () => JapaneseConverter & { init(analyzer: KuromojiAnalyzer): Promise<void> }
+  >(kuroshiroModule);
+  const tokenizer = await (typeof document !== 'undefined'
+    ? createBrowserTokenizer(dictionaryPath)
+    : createNodeTokenizer(dictionaryPath));
+
+  const analyzer: KuromojiAnalyzer = {
+    tokenizer: null,
+    async init() {
+      this.tokenizer = tokenizer;
+    },
+    async parse(text = '') {
+      if (!this.tokenizer || !text.trim()) return [];
+      const tokens = this.tokenizer.tokenize(text);
+      // Kuroshiro reads word metadata from `verbose` (upstream's KuromojiAnalyzer).
+      for (const token of tokens) {
+        token.verbose = {
+          word_id: token.word_id,
+          word_type: token.word_type,
+          word_position: token.word_position,
+        };
+        delete token.word_id;
+        delete token.word_type;
+        delete token.word_position;
+      }
+      return tokens;
+    },
+  };
+
+  const converter = new Kuroshiro();
+  await converter.init(analyzer);
+  return converter;
+}
+
+function getJapaneseConverter(dictionaryPath: string): Promise<JapaneseConverter> {
+  let converter = converters.get(dictionaryPath);
+  if (!converter) {
+    converter = createJapaneseConverter(dictionaryPath).catch((error) => {
+      // A failed load (offline, missing files) can be retried on the next toggle.
+      converters.delete(dictionaryPath);
+      throw error;
+    });
+    converters.set(dictionaryPath, converter);
+  }
+  return converter;
+}
+
+async function romanizeText(
+  text: string,
+  target: RomanizedLanguage,
+  japanese: JapaneseConverter | null,
+): Promise<string> {
+  const key = `${target}\0${text}`;
+  const cached = cache.get(key);
+  if (cached !== undefined) return cached;
+
+  let result: string;
+  if (target === 'Japanese') {
+    result = await japanese!.convert(text, { to: 'romaji', mode: 'spaced' });
+  } else if (target === 'Korean') {
+    result = Aromanize(text, 'RevisedRomanizationTransliteration');
+  } else {
+    // Matches upstream's pinyin with segment:false, group:true: each Chinese
+    // character in tone-marked pinyin, non-Chinese runs kept, joined by "-".
+    const parts = pinyin(text, {
+      toneType: 'symbol',
+      type: 'array',
+      nonZh: 'consecutive',
+      toneSandhi: false,
+    });
+    result = parts.join('-');
+  }
+
+  if (cache.size >= MAX_CACHE_ENTRIES) cache.clear();
+  cache.set(key, result);
+  return result;
+}
+
+function pickRomanizedLanguage(targets: readonly RomanizedLanguage[]): RomanizedLanguage | undefined {
+  if (targets.includes('Japanese')) return 'Japanese';
+  if (targets.includes('Korean')) return 'Korean';
+  if (targets.includes('Chinese')) return 'Chinese';
+  return undefined;
+}
+
+function cloneLyrics(lyrics: TransformedLyrics): TransformedLyrics {
+  if (lyrics.Type === 'Static') {
+    return { ...lyrics, Lines: lyrics.Lines.map((line) => ({ ...line })) };
+  }
+  if (lyrics.Type === 'Line') {
+    return { ...lyrics, Content: lyrics.Content.map((entry) => ({ ...entry })) };
+  }
+  return {
+    ...lyrics,
+    Content: lyrics.Content.map((entry) => {
+      if (entry.Type === 'Interlude') return { ...entry };
+      return {
+        ...entry,
+        Lead: {
+          ...entry.Lead,
+          Syllables: entry.Lead.Syllables.map((syllable) => ({ ...syllable })),
+        },
+        ...(entry.Background && {
+          Background: entry.Background.map((background) => ({
+            ...background,
+            Syllables: background.Syllables.map((syllable) => ({ ...syllable })),
+          })),
+        }),
+      };
+    }),
+  };
+}
+
+/**
+ * Populates RomanizedText on every line/syllable Beautiful Lyrics can romanize
+ * and records the language on the root, without mutating the input.
+ */
+export async function romanizeLyrics(
+  lyrics: TransformedLyrics,
+  options: RomanizeOptions = {},
+): Promise<TransformedLyrics> {
+  const units = textUnits(lyrics);
+  const targets: { unit: TextMetadata; index: number; target: RomanizedLanguage }[] = [];
+  units.forEach((unit, index) => {
+    const target = romanizationTarget(unit.Text, lyrics.Language);
+    if (target) targets.push({ unit, index, target });
+  });
+  if (!targets.length) return lyrics;
+
+  const needsJapanese = targets.some((entry) => entry.target === 'Japanese');
+  const japanese = needsJapanese ? await getJapaneseConverter(dictionaryUrl(options.dictionaryPath)) : null;
+
+  const texts = await Promise.all(
+    targets.map((entry) => romanizeText(entry.unit.Text, entry.target, japanese)),
+  );
+
+  const output = cloneLyrics(lyrics);
+  const outputUnits = textUnits(output);
+  targets.forEach((entry, resultIndex) => {
+    const unit = outputUnits[entry.index];
+    if (unit) unit.RomanizedText = texts[resultIndex]!;
+  });
+  const romanizedLanguage = pickRomanizedLanguage(targets.map((entry) => entry.target));
+  if (romanizedLanguage) output.RomanizedLanguage = romanizedLanguage;
+  return output;
+}

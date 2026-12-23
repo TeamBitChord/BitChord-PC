@@ -4,6 +4,7 @@ import { useHistorySettings } from './playback/historyReporting';
 import { useSpotifySettings } from './data/spotify/canvas';
 import { isMotionQuality, useAppleSettings } from './data/apple/motionArt';
 import { useArtistSignatureSettings } from './data/artistSignature';
+import { normalizeRomanizedLanguages } from './lyrics/beautiful/languages';
 import { orderedSources, type LyricsSourceId } from './lyrics/sources';
 import { useLyricsSettings } from './lyrics/settings';
 
@@ -65,6 +66,7 @@ export function startConfigSync(): (() => void) | undefined {
         offsetMs: s.offsetMs,
         beautifulLyrics: s.beautifulLyrics,
         showTranslations: s.showTranslations,
+        romanizedLanguages: s.romanizedLanguages,
       },
     });
   };
@@ -103,6 +105,7 @@ export function startConfigSync(): (() => void) | undefined {
           offsetMs?: unknown;
           beautifulLyrics?: unknown;
           showTranslations?: unknown;
+          romanizedLanguages?: unknown;
         };
         useLyricsSettings.getState().hydrate({
           ...(Array.isArray(entry.order) && {
@@ -115,6 +118,9 @@ export function startConfigSync(): (() => void) | undefined {
           ...(typeof entry.offsetMs === 'number' && Number.isFinite(entry.offsetMs) && { offsetMs: entry.offsetMs }),
           ...(typeof entry.beautifulLyrics === 'boolean' && { beautifulLyrics: entry.beautifulLyrics }),
           ...(typeof entry.showTranslations === 'boolean' && { showTranslations: entry.showTranslations }),
+          ...(typeof entry.romanizedLanguages === 'object' && entry.romanizedLanguages !== null
+            ? { romanizedLanguages: normalizeRomanizedLanguages(entry.romanizedLanguages) }
+            : {}),
         });
       } else {
         pushLyrics();
