@@ -11,6 +11,7 @@ import Spring from '../../modules/LegacySpring'
 
 // Modules
 import { GetSpline, Clamp } from '../sharedMethods';
+import { quantize, setStyle } from '../styleCache'
 
 // Imported Types
 import type { LiveText, LyricState, SyncedVocals } from '../types'
@@ -371,20 +372,24 @@ export default class SyllableVocals implements SyncedVocals, Giveable {
 		const yOffset = liveText.Springs.YOffset.Update(deltaTime)
 		const glowAlpha = liveText.Springs.Glow.Update(deltaTime)
 
-		// Now update our objects
-		liveText.Object.style.setProperty(
-			"--gradient-progress",
-			`${-20 + (120 * timeScale)}%`
+		// Now update our objects (BitChord: cached and quantized writes, so a
+		// frame only touches the styles that visibly changed)
+		setStyle(
+			liveText.Object, "--gradient-progress",
+			`${quantize(-20 + (120 * timeScale), 0.5)}%`
 		)
-		liveText.Object.style.transform = `translateY(calc(var(--lyrics-size) * ${yOffset * (isEmphasized ? 2 : 1)}))`
-		liveText.Object.style.scale = scale.toString()
-		liveText.Object.style.setProperty(
-			"--text-shadow-blur-radius",
-			`${4 + (2 * glowAlpha * (isEmphasized ? 3 : 1))}px`
+		setStyle(
+			liveText.Object, "transform",
+			`translateY(calc(var(--lyrics-size) * ${quantize(yOffset * (isEmphasized ? 2 : 1), 0.001)}))`
 		)
-		liveText.Object.style.setProperty(
-			"--text-shadow-opacity",
-			`${glowAlpha * (isEmphasized ? 100 : 35)}%`
+		setStyle(liveText.Object, "scale", quantize(scale, 0.001).toString())
+		setStyle(
+			liveText.Object, "--text-shadow-blur-radius",
+			`${quantize(4 + (2 * glowAlpha * (isEmphasized ? 3 : 1)), 0.25)}px`
+		)
+		setStyle(
+			liveText.Object, "--text-shadow-opacity",
+			`${quantize(glowAlpha * (isEmphasized ? 100 : 35), 1)}%`
 		)
 
 		// Determine if we are finally asleep or not
@@ -572,7 +577,7 @@ export default class SyllableVocals implements SyncedVocals, Giveable {
 	}
 
 	public SetBlur(blurDistance: number) {
-		this.Container.style.setProperty('--text-blur', `${blurDistance}px`)
+		setStyle(this.Container, '--text-blur', `${blurDistance}px`)
 	}
 
 	// Deconstructor

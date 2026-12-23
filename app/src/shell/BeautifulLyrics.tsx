@@ -35,6 +35,47 @@ const HOST_CSS = `
   margin-bottom: 75cqh;
 }
 .sl-beautiful-host .VocalsGroup { contain: layout style; }
+
+/* Letters are painted with background-clip: text, which only covers the
+   span's own box, and the vocals' paint containment clips whatever passes it:
+   at 1.1818 leading, descenders, accents and tall Indic marks lose their
+   tails. A little more leading, vertical bleed (padding matched by a negative
+   margin, so layout and the scroller's measurements are unchanged) and no
+   paint clipping keep the letters whole. */
+.sl-beautiful-host .VocalsGroup { line-height: 1.28; }
+.sl-beautiful-host .Vocals { contain: layout; }
+.sl-beautiful-host .Static,
+.sl-beautiful-host .Synced { padding-block: 0.18em; margin-block: -0.18em; }
+
+/* Hardware-accelerated motion: the spring translate and scale run on the
+   compositor. Only the one or two vocal lines that are actually being sung get
+   a layer (lyrics.scss already promotes the rows and interlude dots), so a
+   long song never grows a layer per syllable. */
+.sl-beautiful-host .Vocals.Active .Syllable,
+.sl-beautiful-host .Vocals.Active .Static,
+.sl-beautiful-host .Vocals.Active .Line {
+  will-change: transform;
+  backface-visibility: hidden;
+}
+.sl-beautiful-host .Vocals.Active .Letter {
+  backface-visibility: hidden;
+}
+
+/* The active line's glow, drawn with drop-shadow instead of text-shadow: a
+   changing text-shadow forced a layout on every frame, while a filter stays
+   on the compositor with the layer above. Typed properties keep the writes to
+   one element instead of re-inheriting through its subtree. */
+@property --gradient-progress { syntax: "<percentage>"; inherits: false; initial-value: 0%; }
+@property --text-shadow-blur-radius { syntax: "<length>"; inherits: false; initial-value: 4px; }
+@property --text-shadow-opacity { syntax: "<percentage>"; inherits: false; initial-value: 0%; }
+.sl-beautiful-host .Vocals.Active .Synced {
+  text-shadow: none;
+  filter: drop-shadow(
+    0 0 var(--text-shadow-blur-radius, 4px)
+    rgba(var(--gradient-color), var(--gradient-color), var(--gradient-color), var(--text-shadow-opacity))
+  );
+  will-change: transform, filter;
+}
 .sl-beautiful-host .LyricsScrollContainer {
   scrollbar-width: none;
   -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 7%, #000 93%, transparent 100%);

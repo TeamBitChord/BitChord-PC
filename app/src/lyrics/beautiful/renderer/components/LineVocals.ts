@@ -8,6 +8,7 @@ import Spring from "../../modules/LegacySpring"
 
 // Modules
 import { GetSpline, Clamp } from "../sharedMethods"
+import { quantize, setStyle } from '../styleCache'
 
 // Imported Types
 import type { SyncedVocals, LyricState } from "../types"
@@ -117,18 +118,18 @@ export default class LineVocals implements SyncedVocals, Giveable {
 		// Update our springs
 		const glowAlpha = this.GlowSpring.Update(deltaTime)
 
-		// Now update our objects
-		this.Span.style.setProperty(
-			"--text-shadow-blur-radius",
-			`${4 + (8 * glowAlpha)}px`
+		// Now update our objects (BitChord: cached and quantized writes)
+		setStyle(
+			this.Span, "--text-shadow-blur-radius",
+			`${quantize(4 + (8 * glowAlpha), 0.25)}px`
 		)
-		this.Span.style.setProperty(
-			"--text-shadow-opacity",
-			`${glowAlpha * 50}%`
+		setStyle(
+			this.Span, "--text-shadow-opacity",
+			`${quantize(glowAlpha * 50, 1)}%`
 		)
-		this.Span.style.setProperty(
-			"--gradient-progress",
-			`${0 + (120 * timeScale)}%`
+		setStyle(
+			this.Span, "--gradient-progress",
+			`${quantize(120 * timeScale, 0.5)}%`
 		)
 
 		// Determine if we are finally asleep or not
@@ -233,7 +234,7 @@ export default class LineVocals implements SyncedVocals, Giveable {
 	}
 
 	public SetBlur(blurDistance: number) {
-		this.Container.style.setProperty('--text-blur', `${blurDistance}px`)
+		setStyle(this.Container, '--text-blur', `${blurDistance}px`)
 	}
 
 	// Deconstructor

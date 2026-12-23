@@ -12,6 +12,7 @@ import Spring from "../../modules/LegacySpring"
 
 // Modules
 import { GetSpline, Clamp } from "../sharedMethods"
+import { quantize, setStyle } from '../styleCache'
 
 // Imported Types
 import type { SyncedVocals, LyricState } from "../types"
@@ -383,18 +384,21 @@ export default class InterludeVisual implements SyncedVocals, Giveable {
 		const glowAlpha = liveText.Springs.Glow.Update(deltaTime)
 		const opacity = liveText.Springs.Opacity.Update(deltaTime)
 
-		// Now update our objects
-		liveText.Object.style.transform = `translateY(calc(var(--dot-size) * ${yOffset}))`
-		liveText.Object.style.scale = scale.toString()
-		liveText.Object.style.setProperty(
-			"--text-shadow-blur-radius",
-			`${4 + (6 * glowAlpha)}px`
+		// Now update our objects (BitChord: cached and quantized writes)
+		setStyle(
+			liveText.Object, "transform",
+			`translateY(calc(var(--dot-size) * ${quantize(yOffset, 0.001)}))`
 		)
-		liveText.Object.style.setProperty(
-			"--text-shadow-opacity",
-			`${glowAlpha * 90}%`
+		setStyle(liveText.Object, "scale", quantize(scale, 0.001).toString())
+		setStyle(
+			liveText.Object, "--text-shadow-blur-radius",
+			`${quantize(4 + (6 * glowAlpha), 0.25)}px`
 		)
-		liveText.Object.style.opacity = opacity.toString()
+		setStyle(
+			liveText.Object, "--text-shadow-opacity",
+			`${quantize(glowAlpha * 90, 1)}%`
+		)
+		setStyle(liveText.Object, "opacity", quantize(opacity, 0.01).toString())
 
 		// Determine if we are finally asleep or not
 		return (
@@ -446,10 +450,13 @@ export default class InterludeVisual implements SyncedVocals, Giveable {
 		const yOffset = liveText.Springs.YOffset.Update(deltaTime)
 		const opacity = liveText.Springs.Opacity.Update(deltaTime)
 
-		// Now update our objects
-		liveText.Object.style.transform = `translateY(calc(var(--dot-size) * ${yOffset}))`
-		liveText.Object.style.scale = scale.toString()
-		liveText.Object.style.opacity = easeSinOut(opacity).toString()
+		// Now update our objects (BitChord: cached and quantized writes)
+		setStyle(
+			liveText.Object, "transform",
+			`translateY(calc(var(--dot-size) * ${quantize(yOffset, 0.001)}))`
+		)
+		setStyle(liveText.Object, "scale", quantize(scale, 0.001).toString())
+		setStyle(liveText.Object, "opacity", quantize(easeSinOut(opacity), 0.01).toString())
 
 		// Determine if we are finally asleep or not
 		return (
