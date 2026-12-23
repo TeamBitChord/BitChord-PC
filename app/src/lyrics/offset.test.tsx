@@ -60,6 +60,7 @@ beforeEach(() => {
   useLyricsSettings.setState({
     offsetMs: 0,
     showTranslations: true,
+    revealTranslations: true,
     romanizedLanguages: { Chinese: false, Japanese: false, Korean: false },
   });
   host = document.createElement('div');
@@ -139,6 +140,25 @@ describe('lyrics offset', () => {
     });
     expect(JSON.parse(localStorage.getItem('bitchord:lyrics') ?? '{}')).toMatchObject({
       romanizedLanguages: { Chinese: true, Japanese: true, Korean: false },
+    });
+    stop?.();
+  });
+
+  it('hydrates and persists the Beautiful Lyrics translation reveal setting', async () => {
+    mockConfigGet.mockResolvedValue({ lyrics: { revealTranslations: false } });
+    const stop = startConfigSync();
+
+    await vi.waitFor(() => {
+      expect(useLyricsSettings.getState().revealTranslations).toBe(false);
+    });
+
+    mockConfigSet.mockClear();
+    useLyricsSettings.getState().setRevealTranslations(true);
+    expect(mockConfigSet).toHaveBeenCalledWith({
+      lyrics: expect.objectContaining({ revealTranslations: true }),
+    });
+    expect(JSON.parse(localStorage.getItem('bitchord:lyrics') ?? '{}')).toMatchObject({
+      revealTranslations: true,
     });
     stop?.();
   });

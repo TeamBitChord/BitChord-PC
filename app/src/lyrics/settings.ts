@@ -45,6 +45,8 @@ interface LyricsSettings {
   beautifulLyrics: boolean;
   /** Show the translated row under each line in the Beautiful Lyrics view. */
   showTranslations: boolean;
+  /** Reveal each translated row only when its line is sung, instead of ahead of time. */
+  revealTranslations: boolean;
   /** Per-language Beautiful Lyrics romanization, as upstream remembers it. */
   romanizedLanguages: RomanizedLanguages;
   setEnabled: (id: LyricsSourceId, on: boolean) => void;
@@ -53,6 +55,7 @@ interface LyricsSettings {
   setOffsetMs: (ms: number) => void;
   setBeautifulLyrics: (on: boolean) => void;
   setShowTranslations: (on: boolean) => void;
+  setRevealTranslations: (on: boolean) => void;
   setRomanizedLanguage: (language: RomanizedLanguage, on: boolean) => void;
   hydrate: (
     saved: Partial<
@@ -64,6 +67,7 @@ interface LyricsSettings {
         | 'offsetMs'
         | 'beautifulLyrics'
         | 'showTranslations'
+        | 'revealTranslations'
         | 'romanizedLanguages'
       >
     >,
@@ -80,6 +84,7 @@ type Saved = Pick<
   | 'offsetMs'
   | 'beautifulLyrics'
   | 'showTranslations'
+  | 'revealTranslations'
   | 'romanizedLanguages'
 >;
 const OFFERED = new Set<string>(LYRICS_SOURCES.map((s) => s.id));
@@ -91,6 +96,7 @@ const DEFAULTS: Saved = {
   offsetMs: 0,
   beautifulLyrics: false,
   showTranslations: true,
+  revealTranslations: true,
   romanizedLanguages: { Chinese: false, Japanese: false, Korean: false },
 };
 
@@ -103,6 +109,8 @@ function sanitize(saved: Partial<Saved>): Saved {
     beautifulLyrics: typeof saved.beautifulLyrics === 'boolean' ? saved.beautifulLyrics : DEFAULTS.beautifulLyrics,
     showTranslations:
       typeof saved.showTranslations === 'boolean' ? saved.showTranslations : DEFAULTS.showTranslations,
+    revealTranslations:
+      typeof saved.revealTranslations === 'boolean' ? saved.revealTranslations : DEFAULTS.revealTranslations,
     romanizedLanguages: normalizeRomanizedLanguages(saved.romanizedLanguages),
   };
 }
@@ -118,10 +126,10 @@ function load(): Saved {
 export const useLyricsSettings = create<LyricsSettings>()((set, get) => {
   const save = (change: Partial<Saved>) => {
     set(change);
-    const { order, disabled, preferSyllables, offsetMs, beautifulLyrics, showTranslations, romanizedLanguages } = get();
+    const { order, disabled, preferSyllables, offsetMs, beautifulLyrics, showTranslations, revealTranslations, romanizedLanguages } = get();
     localStorage.setItem(
       KEY,
-      JSON.stringify({ order, disabled, preferSyllables, offsetMs, beautifulLyrics, showTranslations, romanizedLanguages }),
+      JSON.stringify({ order, disabled, preferSyllables, offsetMs, beautifulLyrics, showTranslations, revealTranslations, romanizedLanguages }),
     );
   };
   return {
@@ -142,6 +150,7 @@ export const useLyricsSettings = create<LyricsSettings>()((set, get) => {
     },
     setBeautifulLyrics: (beautifulLyrics) => save({ beautifulLyrics }),
     setShowTranslations: (showTranslations) => save({ showTranslations }),
+    setRevealTranslations: (revealTranslations) => save({ revealTranslations }),
     setRomanizedLanguage: (language, on) => save({ romanizedLanguages: { ...get().romanizedLanguages, [language]: on } }),
     hydrate: (saved) => {
       const current = get();
@@ -153,6 +162,7 @@ export const useLyricsSettings = create<LyricsSettings>()((set, get) => {
           offsetMs: current.offsetMs,
           beautifulLyrics: current.beautifulLyrics,
           showTranslations: current.showTranslations,
+          revealTranslations: current.revealTranslations,
           romanizedLanguages: current.romanizedLanguages,
           ...saved,
         }),

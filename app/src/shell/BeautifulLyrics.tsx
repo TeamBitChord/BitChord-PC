@@ -116,6 +116,15 @@ const HOST_CSS = `
 .sl-beautiful-host .VocalRomanization { opacity: .78; }
 .sl-beautiful-host:not([data-light]) .VocalTranslation { color: rgb(255 255 255 / .55); }
 .sl-beautiful-host[data-light] .VocalTranslation { color: rgb(34 34 37 / .6); }
+/* With "reveal translations", a translated row waits for its line: hidden
+   while the line is still ahead, faded in once it is being sung (or has
+   been). The row stays in layout, so nothing shifts as it appears. */
+.sl-beautiful-host .VocalTranslation {
+  transition: opacity .3s cubic-bezier(.61, 1, .88, 1);
+}
+.sl-beautiful-host[data-reveal-translations] .VocalsGroup:not(:has(.Vocals.Active, .Vocals.Sung)) .VocalTranslation {
+  opacity: 0;
+}
 
 /* A syllable with a reading: the character stays put and its reading is
    stacked underneath as smaller subtext. SyllableVocals.ts drives the same
@@ -160,6 +169,7 @@ export function BeautifulLyrics({
   offsetRef.current = offsetMs;
   const showTranslations = useLyricsSettings((s) => s.showTranslations);
   const setShowTranslations = useLyricsSettings((s) => s.setShowTranslations);
+  const revealTranslations = useLyricsSettings((s) => s.revealTranslations);
   const romanizedLanguages = useLyricsSettings((s) => s.romanizedLanguages);
   const setRomanizedLanguage = useLyricsSettings((s) => s.setRomanizedLanguage);
   const pausedRef = useRef(paused);
@@ -302,6 +312,7 @@ export function BeautifulLyrics({
         <div
           ref={host}
           data-light={light || undefined}
+          data-reveal-translations={revealTranslations || undefined}
           className="sl-beautiful-host relative min-h-0 flex-1 overflow-hidden"
           style={{ '--sl-lyric-font': LYRIC_FONT } as React.CSSProperties}
         />

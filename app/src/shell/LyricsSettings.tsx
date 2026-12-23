@@ -21,7 +21,7 @@ const moveButton =
  * put them in order, and prefer syllable timing.
  */
 export function LyricsSettings({ onClose }: { onClose: () => void }) {
-  const { order, disabled, setEnabled, move, reset, beautifulLyrics, setBeautifulLyrics, showTranslations, setShowTranslations } = useLyricsSettings();
+  const { order, disabled, setEnabled, move, reset, beautifulLyrics, setBeautifulLyrics, showTranslations, setShowTranslations, revealTranslations, setRevealTranslations } = useLyricsSettings();
   const [granted, setGranted] = useState<string[] | null>(null);
   const [closing, setClosing] = useState(false);
   const closingRef = useRef(false);
@@ -153,6 +153,17 @@ export function LyricsSettings({ onClose }: { onClose: () => void }) {
                   </span>
                 </span>
                 <LiquidSwitch checked={showTranslations} onChange={setShowTranslations} />
+              </label>
+            )}
+            {beautifulLyrics && showTranslations && (
+              <label className={row}>
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="type-body-emphasized">Reveal translations as sung</span>
+                  <span className="type-callout text-secondary">
+                    Hide each translated row until its line starts, instead of showing it ahead of time.
+                  </span>
+                </span>
+                <LiquidSwitch checked={revealTranslations} onChange={setRevealTranslations} />
               </label>
             )}
           </div>

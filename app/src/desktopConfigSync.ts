@@ -66,6 +66,7 @@ export function startConfigSync(): (() => void) | undefined {
         offsetMs: s.offsetMs,
         beautifulLyrics: s.beautifulLyrics,
         showTranslations: s.showTranslations,
+        revealTranslations: s.revealTranslations,
         romanizedLanguages: s.romanizedLanguages,
       },
     });
@@ -105,6 +106,7 @@ export function startConfigSync(): (() => void) | undefined {
           offsetMs?: unknown;
           beautifulLyrics?: unknown;
           showTranslations?: unknown;
+          revealTranslations?: unknown;
           romanizedLanguages?: unknown;
         };
         useLyricsSettings.getState().hydrate({
@@ -118,6 +120,7 @@ export function startConfigSync(): (() => void) | undefined {
           ...(typeof entry.offsetMs === 'number' && Number.isFinite(entry.offsetMs) && { offsetMs: entry.offsetMs }),
           ...(typeof entry.beautifulLyrics === 'boolean' && { beautifulLyrics: entry.beautifulLyrics }),
           ...(typeof entry.showTranslations === 'boolean' && { showTranslations: entry.showTranslations }),
+          ...(typeof entry.revealTranslations === 'boolean' && { revealTranslations: entry.revealTranslations }),
           ...(typeof entry.romanizedLanguages === 'object' && entry.romanizedLanguages !== null
             ? { romanizedLanguages: normalizeRomanizedLanguages(entry.romanizedLanguages) }
             : {}),
