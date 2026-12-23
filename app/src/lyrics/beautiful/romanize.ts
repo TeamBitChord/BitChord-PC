@@ -8,6 +8,7 @@ import Aromanize from './aromanize';
 import type { TransformedLyrics } from './convert';
 import {
   romanizationTarget,
+  syllablesText,
   textUnits,
   type RomanizedLanguage,
 } from './languages';
@@ -278,21 +279,50 @@ export async function romanizeLyrics(
     const target = romanizationTarget(unit.Text, lyrics.Language);
     if (target) targets.push({ unit, index, target });
   });
-  if (!targets.length) return lyrics;
 
-  const needsJapanese = targets.some((entry) => entry.target === 'Japanese');
+  // Syllable-synced lines also get a whole-line reading for the subtext row,
+  // converted in context instead of patched together from per-syllable parts.
+  const lines: { index: number; text: string; target: RomanizedLanguage }[] = [];
+  if (lyrics.Type === 'Syllable') {
+    lyrics.Content.forEach((entry, index) => {
+      if (entry.Type !== 'Vocal') return;
+      const text = syllablesText(entry.Lead.Syllables);
+      if (!text.trim()) return;
+      const target = romanizationTarget(text, lyrics.Language);
+      if (target) lines.push({ index, text, target });
+    });
+  }
+  if (!targets.length && !lines.length) return lyrics;
+
+  const needsJapanese =
+    targets.some((entry) => entry.target === 'Japanese') ||
+    lines.some((entry) => entry.target === 'Japanese');
   const japanese = needsJapanese ? await getJapaneseConverter(dictionaryUrl(options.dictionaryPath)) : null;
 
-  const texts = await Promise.all(
-    targets.map((entry) => romanizeText(entry.unit.Text, entry.target, japanese)),
-  );
+  const [texts, lineTexts] = await Promise.all([
+    Promise.all(targets.map((entry) => romanizeText(entry.unit.Text, entry.target, japanese))),
+    Promise.all(lines.map((entry) => romanizeText(entry.text, entry.target, japanese))),
+  ]);
 
   const output = cloneLyrics(lyrics);
   const outputUnits = textUnits(output);
+  const assign = (unit: TextMetadata, value: string | undefined) => {
+    const romanized = value?.trim();
+    if (romanized && romanized !== unit.Text.trim()) unit.RomanizedText = romanized;
+  };
   targets.forEach((entry, resultIndex) => {
     const unit = outputUnits[entry.index];
-    if (unit) unit.RomanizedText = texts[resultIndex]!;
+    if (unit) assign(unit, texts[resultIndex]);
   });
+  if (output.Type === 'Syllable') {
+    lines.forEach((entry, resultIndex) => {
+      const vocal = output.Content[entry.index];
+      const romanized = lineTexts[resultIndex]?.trim();
+      if (vocal?.Type === 'Vocal' && romanized && romanized !== entry.text.trim()) {
+        vocal.RomanizedText = romanized;
+      }
+    });
+  }
   const romanizedLanguage = pickRomanizedLanguage(targets.map((entry) => entry.target));
   if (romanizedLanguage) output.RomanizedLanguage = romanizedLanguage;
   return output;

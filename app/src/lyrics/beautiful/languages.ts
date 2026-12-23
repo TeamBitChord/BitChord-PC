@@ -1,7 +1,7 @@
 // Language and script rules Beautiful Lyrics uses to choose romanization.
 // Kept free of the heavy romanization libraries so the settings store and the
 // lyric converter can share them without loading pinyin or Kuromoji.
-import type { Lyrics, TextMetadata } from './types';
+import type { Lyrics, SyllableMetadata, TextMetadata } from './types';
 
 /** The three languages Beautiful Lyrics can romanize. */
 export type RomanizedLanguage = 'Chinese' | 'Japanese' | 'Korean';
@@ -44,7 +44,16 @@ export function romanizationTarget(text: string, language: string): RomanizedLan
   return undefined;
 }
 
-/** Every piece of text the renderer can swap for romanized text, as upstream walks it. */
+/** Re-joins timed syllables into a line, with a space between words (as upstream feeds franc). */
+export function syllablesText(syllables: readonly SyllableMetadata[]): string {
+  let text = syllables[0]?.Text ?? '';
+  for (const syllable of syllables.slice(1)) {
+    text += `${syllable.IsPartOfWord ? '' : ' '}${syllable.Text}`;
+  }
+  return text;
+}
+
+/** Every piece of text romanization covers, as upstream walks it. */
 export function textUnits(lyrics: Lyrics): TextMetadata[] {
   if (lyrics.Type === 'Static') return lyrics.Lines;
   if (lyrics.Type === 'Line') {

@@ -3,6 +3,7 @@ import { endMs, isGap, type LyricLine } from '@/lyrics/model';
 import {
   detectRomanizedLanguage,
   isRightToLeftLanguage,
+  syllablesText,
   textUnits,
   type RomanizedLanguage,
 } from './languages';
@@ -108,14 +109,7 @@ function languageSample(lyrics: Lyrics): string {
     return lyrics.Content.flatMap((entry) => (entry.Type === 'Vocal' ? [entry.Text] : [])).join('\n');
   }
   return lyrics.Content
-    .flatMap((entry) => {
-      if (entry.Type !== 'Vocal') return [];
-      let text = entry.Lead.Syllables[0]?.Text ?? '';
-      for (const syllable of entry.Lead.Syllables.slice(1)) {
-        text += `${syllable.IsPartOfWord ? '' : ' '}${syllable.Text}`;
-      }
-      return [text];
-    })
+    .flatMap((entry) => (entry.Type === 'Vocal' ? [syllablesText(entry.Lead.Syllables)] : []))
     .join('\n');
 }
 

@@ -98,8 +98,10 @@ const HOST_CSS = `
 .sl-beautiful-host .Lyrics .Vocals { width: 100cqw; }
 .sl-beautiful-host .Syllable { white-space: pre-wrap !important; }
 
-/* The translated row under a vocal (renderer.ts AppendExtras), sized against
-   the lyric like am-lyrics' 0.6em subtext rather than the host font. */
+/* The reading and translated rows under a vocal (renderer.ts AppendExtras),
+   sized against the lyric like am-lyrics' 0.6em subtext rather than the host
+   font. The original lyric stays put; readings sit above the translation. */
+.sl-beautiful-host .VocalRomanization,
 .sl-beautiful-host .VocalTranslation {
   display: block;
   max-width: 100%;
@@ -110,6 +112,7 @@ const HOST_CSS = `
   margin-top: .18em;
   white-space: pre-wrap;
 }
+.sl-beautiful-host .VocalRomanization { opacity: .78; }
 .sl-beautiful-host:not([data-light]) .VocalTranslation { color: rgb(255 255 255 / .55); }
 .sl-beautiful-host[data-light] .VocalTranslation { color: rgb(34 34 37 / .6); }
 `;

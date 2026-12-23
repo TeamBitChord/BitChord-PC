@@ -16,8 +16,21 @@ import '../lyrics.scss'
 export default class LyricsRenderer implements Giveable {
 	private Maid: Maid = new Maid()
 
-	/** The translated row our host draws under a vocal, if it has one. */
-	private static AppendExtras(container: HTMLElement, source: LineExtras) {
+	/**
+	 * The reading and translated rows our host draws under a vocal, if it has
+	 * them (BitChord: am-lyrics-style subtext instead of upstream's swap).
+	 */
+	private static AppendExtras(
+		container: HTMLElement,
+		source: LineExtras & { RomanizedText?: string },
+		showRomanization: boolean
+	) {
+		if (showRomanization && source.RomanizedText) {
+			const romanization = document.createElement('div')
+			romanization.classList.add('VocalRomanization')
+			romanization.textContent = source.RomanizedText
+			container.appendChild(romanization)
+		}
 		if (source.Translation) {
 			const translation = document.createElement('div')
 			translation.classList.add('VocalTranslation')
@@ -28,7 +41,7 @@ export default class LyricsRenderer implements Giveable {
 
 	constructor(
 		parentContainer: HTMLDivElement,
-		transformedLyrics: TransformedLyrics, isRomanized: boolean,
+		transformedLyrics: TransformedLyrics, showRomanization: boolean,
 		clock: RendererClock
 	) {
 		// Create our containers
@@ -58,13 +71,13 @@ export default class LyricsRenderer implements Giveable {
 							this.Maid.Give(
 								new StaticVocals(
 									lineContainer, line,
-									isRomanized
+									false
 								)
 							)
 						]
 					}
 				)
-				LyricsRenderer.AppendExtras(lineContainer, line as LineExtras)
+				LyricsRenderer.AppendExtras(lineContainer, line as LineExtras & { RomanizedText?: string }, showRomanization)
 
 				// Parent our container
 				lyricsContainer.appendChild(lineContainer)
@@ -99,14 +112,14 @@ export default class LyricsRenderer implements Giveable {
 									this.Maid.Give(
 										new LineVocals(
 											vocalGroupContainer, vocalGroup,
-											isRomanized
+											false
 										)
 									)
 								]
 							}
 						)
 						vocalGroupStartTimes.push(vocalGroup.StartTime)
-						LyricsRenderer.AppendExtras(vocalGroupContainer, vocalGroup as LineExtras)
+						LyricsRenderer.AppendExtras(vocalGroupContainer, vocalGroup as LineExtras & { RomanizedText?: string }, showRomanization)
 					} else {
 						vocalGroups.push(
 							{
@@ -140,7 +153,7 @@ export default class LyricsRenderer implements Giveable {
 							this.Maid.Give(
 								new SyllableVocals(
 									vocalGroupContainer, vocalGroup.Lead.Syllables, false,
-									isRomanized
+									false
 								)
 							)
 						)
@@ -151,7 +164,7 @@ export default class LyricsRenderer implements Giveable {
 									this.Maid.Give(
 										new SyllableVocals(
 											vocalGroupContainer, backgroundVocal.Syllables, true,
-											isRomanized
+											false
 										)
 									)
 								)
@@ -164,7 +177,7 @@ export default class LyricsRenderer implements Giveable {
 							}
 						)
 						vocalGroupStartTimes.push(startTime)
-						LyricsRenderer.AppendExtras(vocalGroupContainer, vocalGroup as LineExtras)
+						LyricsRenderer.AppendExtras(vocalGroupContainer, vocalGroup as LineExtras & { RomanizedText?: string }, showRomanization)
 					} else {
 						vocalGroups.push(
 							{
