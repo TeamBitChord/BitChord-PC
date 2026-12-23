@@ -37,6 +37,15 @@ describe('isMusicItemCurrent', () => {
 });
 
 describe('isTrackRowCurrent', () => {
+  it('matches a Local Music file by its id alone, not by another copy with the same title and artist', () => {
+    const nowPlaying = { videoId: 'local:old', title: 'Gamma Song', artist: 'Other Artist', durationSec: 40 };
+    const row = (videoId: string) => ({ videoId, title: 'Gamma Song', artists: [{ name: 'Other Artist', id: null }], durationSec: 40 });
+    expect(isTrackRowCurrent(nowPlaying, null, row('local:old'))).toBe(true);
+    expect(isTrackRowCurrent(nowPlaying, null, row('local:new'))).toBe(false);
+    expect(isTrackRowCurrent(nowPlaying, null, row('dQw4w9WgXcQ'))).toBe(false);
+    expect(isTrackRowCurrent({ ...nowPlaying, videoId: 'dQw4w9WgXcQ' }, null, row('local:new'))).toBe(false);
+  });
+
   it('matches via aliasVideoIds or normalized title + fallbackArtists when cut videoIds differ', () => {
     const nowPlaying = {
       videoId: 'audioCutId',

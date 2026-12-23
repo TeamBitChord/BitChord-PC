@@ -7,6 +7,7 @@ import { timed, trackLog } from '../trackLog';
 import { resolveLocalDownload, type ResolvedLocalDownload } from '../downloadedStore';
 import { botguard } from './botguard';
 import { config } from '@/config';
+import { isLocalId } from '@/data/local/ids';
 import { desktop } from '@/desktop';
 import { ytAuthSnapshot } from '@/extension/useYtAuth';
 import {
@@ -223,6 +224,8 @@ export class YouTubeEngine {
   private onYouTube: { videoId: string; meta: TrackMeta; kbps: number | null } | null = null;
   /** A local downloaded audio file is attached directly to this.audio (Shaka detached). */
   private localPlaying = false;
+  /** The Local Music file attached, as a blob URL to let go of when it is detached. */
+  private localUrl: string | null = null;
   /** Native Bit-Perfect exclusive playback state when desktop exclusive output drives this deck directly. */
   private exclusiveSession: {
     durationSec: number;
@@ -464,6 +467,26 @@ export class YouTubeEngine {
     try {
       await this.clearExclusiveSessionAsync();
       this.checkCurrent(generation);
+
+      // A file in the Local Music folder: played from the disk as a download is, never looked for anywhere else.
+      if (isLocalId(videoId)) {
+        const { track, ext, blob } = await timed('local file', videoId, () => import('@/data/local/library').then((m) => m.localCopy(videoId)));
+        this.checkCurrent(generation);
+        this.clearLocalAudio();
+        // Over the File, which is a reference to the disk, not a copy in memory.
+        const url = URL.createObjectURL(blob);
+        this.localUrl = url;
+        const local = { videoId, path: '', url, ext, meta: { track, ext, sizeBytes: blob.size, downloadedAt: 0 } };
+        try {
+          return await this.playLocal(videoId, local, meta, startSec, autoplay, generation, started);
+        } catch (error) {
+          URL.revokeObjectURL(url);
+          if (this.localUrl === url) this.localUrl = null;
+          if (error instanceof SupersededError) throw error;
+          this.clearLocalAudio();
+          throw new UnplayableError(`Couldn’t play this file (${describe(error)})`);
+        }
+      }
 
       if (!youtubeOnly) {
         const local = await resolveLocalDownload(videoId).catch(() => null);
@@ -1599,6 +1622,8 @@ export class YouTubeEngine {
     this.audio.pause();
     this.audio.removeAttribute('src');
     this.audio.load();
+    if (this.localUrl) URL.revokeObjectURL(this.localUrl);
+    this.localUrl = null;
   }
 
   /** Plays a locally saved file directly through Chromium's media engine with Shaka detached cleanly. */
