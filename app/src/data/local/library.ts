@@ -192,16 +192,20 @@ export function rescan(): Promise<void> {
 }
 
 async function scanOnce() {
-  if (!root || useLocalLibrary.getState().access !== 'granted') return;
+  const folder = root;
+  if (!folder || useLocalLibrary.getState().access !== 'granted') return;
   const started = performance.now();
   const { files } = useLocalLibrary.getState();
   useLocalLibrary.setState({ scanning: 0, error: null });
   try {
-    const result = await scanFolder(root as unknown as DirectoryEntry, {
+    const result = await scanFolder(folder as unknown as DirectoryEntry, {
       previous: new Map(files.map((f) => [f.path, f])),
-      knownArt: new Set(artUrls.keys()),
+      // What the store holds, not artUrls: that also keeps covers of the last folder still on screen.
+      knownArt: new Set(files.flatMap((f) => f.art ?? [])),
       onProgress: (seen) => useLocalLibrary.setState({ scanning: seen }),
     });
+    // Changed or removed during the scan: what it found is no longer the library.
+    if (root !== folder) return;
     await saveScan(result);
     keepArt(result.art);
     useLocalLibrary.setState({ files: result.files });
