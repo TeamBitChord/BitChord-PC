@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ConnectDevice, ConnectEvent, ConnectSnapshot } from '@bitchord/shared/connect';
 
 const sentMessages: { id: string; message: unknown }[] = [];
+const unreachable = new Set<string>();
 let eventListener: ((event: ConnectEvent) => void) | null = null;
 let mockSnapshot: ConnectSnapshot;
 
@@ -19,7 +20,7 @@ vi.mock('@/desktop', () => ({
       }),
       send: vi.fn(async (id: string, message: unknown) => {
         sentMessages.push({ id, message });
-        return true;
+        return !unreachable.has(id);
       }),
     },
   },
@@ -160,5 +161,22 @@ describe('Connect remote mute/unmute', () => {
     expect(sentMessages).toEqual([{ id: 'phone-1', message: { t: 'control', action: 'volume', volume: 0.35 } }]);
     expect(usePlayer.getState().muted).toBe(false);
     expect(usePlayer.getState().volume).toBe(0.35);
+  });
+
+  it('stops the first phone when the music moves to a second, but not when the second is out of reach', async () => {
+    mockSnapshot = { ...mockSnapshot, devices: [makePhoneDevice(0.8), { ...makePhoneDevice(0.8), id: 'phone-2' }] };
+    eventListener?.({ kind: 'snapshot', snapshot: mockSnapshot });
+    await transferTo('phone-1');
+    const release = { id: 'phone-1', message: { t: 'release', stop: true } };
+
+    unreachable.add('phone-2');
+    await transferTo('phone-2');
+    unreachable.clear();
+    expect(sentMessages).not.toContainEqual(release);
+    expect(useConnect.getState().remote).toBe('phone-1');
+
+    await transferTo('phone-2');
+    expect(sentMessages).toContainEqual(release);
+    expect(useConnect.getState().remote).toBe('phone-2');
   });
 });
