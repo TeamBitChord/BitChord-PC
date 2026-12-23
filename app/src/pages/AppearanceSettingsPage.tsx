@@ -1,5 +1,5 @@
 ﻿import { lazy, Suspense, useEffect, useState } from 'react';
-import { AudioLines, ChevronRight, Gauge, Layers, Link2, Palette, PenTool, Quote, ShieldCheck } from 'lucide-react';
+import { AudioLines, Blend, ChevronRight, Gauge, Layers, Link2, Monitor, Orbit, Palette, PenTool, Quote, ShieldCheck, Type, Waves } from 'lucide-react';
 import { config } from '@/config';
 import { PageHeader } from '@/components/PageHeader';
 import { useAppleSettings, type MotionQuality } from '@/data/apple/motionArt';
@@ -33,6 +33,15 @@ const MOTION_QUALITY_OPTIONS: { value: MotionQuality; label: string }[] = [
   { value: 'auto', label: 'Auto' },
   { value: 'high', label: 'High' },
   { value: 'low', label: 'Low' },
+];
+
+const LYRIC_SCALE_OPTIONS: { value: string; label: string }[] = [
+  { value: '85', label: 'Small' },
+  { value: '100', label: 'Default' },
+  { value: '120', label: 'Large' },
+  { value: '140', label: 'XL' },
+  { value: '170', label: '2XL' },
+  { value: '200', label: '3XL' },
 ];
 
 function SegmentedPills<T extends string>({
@@ -189,10 +198,23 @@ export default function AppearanceSettingsPage() {
   const setTheme = useUi((s) => s.setTheme);
   const fullScreenTheme = useUi((s) => s.fullScreenTheme);
   const setFullScreenTheme = useUi((s) => s.setFullScreenTheme);
+  const fullScreenMeshBackdrop = useUi((s) => s.fullScreenMeshBackdrop);
+  const setFullScreenMeshBackdrop = useUi((s) => s.setFullScreenMeshBackdrop);
   const motion = useAppleSettings((s) => s.motion);
   const motionQuality = useAppleSettings((s) => s.motionQuality);
   const setMotionQuality = useAppleSettings((s) => s.setMotionQuality);
-  const { preferSyllables, setPreferSyllables } = useLyricsSettings();
+  const {
+    preferSyllables,
+    setPreferSyllables,
+    macOsLyrics,
+    setMacOsLyrics,
+    lyricScale,
+    setLyricScale,
+    movingBlobs,
+    setMovingBlobs,
+    reactiveBackdrop,
+    setReactiveBackdrop,
+  } = useLyricsSettings();
 
   return (
     <div className={settingsUi.centered}>
@@ -233,6 +255,31 @@ export default function AppearanceSettingsPage() {
               onChange={setFullScreenTheme}
             />
           </div>
+          {fullScreenTheme === 'glassy' && (
+            <Toggle
+              label="Simple Background"
+              detail="Glassy keeps its frosted controls, with the colour mesh behind them instead of the blurred cover. The blobs move here too."
+              icon={<Blend size={18} />}
+              checked={fullScreenMeshBackdrop}
+              onChange={setFullScreenMeshBackdrop}
+            />
+          )}
+          <Toggle
+            label="Moving Blobs"
+            detail="In full screen, the backdrop's colour masses flow and merge, like Apple Music. Off leaves it still."
+            icon={<Orbit size={18} />}
+            checked={movingBlobs}
+            onChange={setMovingBlobs}
+          />
+          {movingBlobs && (
+            <Toggle
+              label="Audio-Reactive Backdrop"
+              detail="The full-screen backdrop swells with the music. Bit-Perfect output sends the audio past the player, so it stays still."
+              icon={<Waves size={18} />}
+              checked={reactiveBackdrop}
+              onChange={setReactiveBackdrop}
+            />
+          )}
         </section>
 
         {!config.desktop && (
@@ -259,15 +306,32 @@ export default function AppearanceSettingsPage() {
             </span>
             <ChevronRight size={16} className={settingsUi.chevron} />
           </button>
-        </section>
-
-        <section className={`${settingsUi.group} mt-3`}>
           <Toggle
             label="Prefer syllable timing"
             detail="Keep looking past a line-timed answer for a word-timed one."
             icon={<AudioLines size={18} />}
             checked={preferSyllables}
             onChange={setPreferSyllables}
+          />
+          <div className={`${settingsUi.row} gap-4`}>
+            <span className={settingsUi.rowIcon} aria-hidden="true"><Type size={18} /></span>
+            <span className={settingsUi.rowText}>
+              <span>Lyric Text Size</span>
+              <span className={settingsUi.rowDetail}>Scales the full-screen lyric lines at every window size.</span>
+            </span>
+            <SegmentedPills
+              label="Lyric Text Size"
+              value={String(lyricScale)}
+              options={LYRIC_SCALE_OPTIONS}
+              onChange={(value) => setLyricScale(Number(value))}
+            />
+          </div>
+          <Toggle
+            label="macOS Lyrics"
+            detail="In full screen, the sung line sits above the middle and the lines already sung drop out as it passes them."
+            icon={<Monitor size={18} />}
+            checked={macOsLyrics}
+            onChange={setMacOsLyrics}
           />
         </section>
       </div>

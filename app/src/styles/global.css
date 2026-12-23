@@ -412,12 +412,26 @@
   overflow-y: visible;
   text-overflow: ellipsis;
   white-space: nowrap;
+  /* clip, unlike hidden, doesn't let a flex or grid item shrink below its text,
+     so without this a long title in a flex row runs into the next card. */
+  min-width: 0;
 }
 
 /* Glass (report §1): the sidebar, the side panel and the phone's top bar. */
 @utility glass-material {
   background-color: var(--glassMaterialBackground);
   backdrop-filter: var(--glassMaterialBackdropFilter);
+}
+
+/*
+ * The full-screen backdrop swelling with the music. --mesh-energy (0..1) is
+ * written every frame by playback/audioEnergy. Both only ever grow, so the
+ * backdrop can't pull away from the edges it covers.
+ */
+@utility mesh-reactive {
+  transform: scale(calc(1 + var(--mesh-energy, 0) * 0.03));
+  filter: brightness(calc(1 + var(--mesh-energy, 0) * 0.16)) saturate(calc(1 + var(--mesh-energy, 0) * 0.3));
+  will-change: transform, filter;
 }
 
 /* The player pill and floating sidebar glass with 0.5px inner stroke. */

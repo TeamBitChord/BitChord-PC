@@ -25,6 +25,14 @@ export function formatLyricsOffset(offsetMs: number): string {
   return `${sec >= 0 ? '+' : ''}${sec.toFixed(1)} s`;
 }
 
+export const MIN_LYRICS_SCALE = 80;
+export const MAX_LYRICS_SCALE = 200;
+
+export function normalizeLyricsScale(value: number): number {
+  if (!Number.isFinite(value)) return 100;
+  return Math.max(MIN_LYRICS_SCALE, Math.min(MAX_LYRICS_SCALE, Math.round(value)));
+}
+
 /**
  * Which lyric providers are asked, and in what order (the desktop's lyric
  * settings). Kept in localStorage and synced to desktop config/settings.json.
@@ -36,16 +44,52 @@ interface LyricsSettings {
   preferSyllables: boolean;
   /** Positive values delay synced lyrics; negative values bring them forward. */
   offsetMs: number;
+  /** Apple Music on Mac: the current line sits above the middle, and the lines already sung drop out. */
+  macOsLyrics: boolean;
+  /** Full-screen lyric line size, as a percentage of the window's own step. */
+  lyricScale: number;
+  /** Apple Music: the full-screen backdrop's colour masses drift, stretch and merge. */
+  movingBlobs: boolean;
+  /** Drives the full-screen backdrop's brightness and scale from the music's loudness. */
+  reactiveBackdrop: boolean;
   setEnabled: (id: LyricsSourceId, on: boolean) => void;
   move: (id: LyricsSourceId, by: -1 | 1) => void;
   setPreferSyllables: (on: boolean) => void;
   setOffsetMs: (ms: number) => void;
-  hydrate: (saved: Partial<Pick<LyricsSettings, 'order' | 'disabled' | 'preferSyllables' | 'offsetMs'>>) => void;
+  setMacOsLyrics: (on: boolean) => void;
+  setLyricScale: (percent: number) => void;
+  setMovingBlobs: (on: boolean) => void;
+  setReactiveBackdrop: (on: boolean) => void;
+  hydrate: (
+    saved: Partial<
+      Pick<
+        LyricsSettings,
+        | 'order'
+        | 'disabled'
+        | 'preferSyllables'
+        | 'offsetMs'
+        | 'macOsLyrics'
+        | 'lyricScale'
+        | 'movingBlobs'
+        | 'reactiveBackdrop'
+      >
+    >,
+  ) => void;
   reset: () => void;
 }
 
 const KEY = 'bitchord:lyrics';
-type Saved = Pick<LyricsSettings, 'order' | 'disabled' | 'preferSyllables' | 'offsetMs'>;
+type Saved = Pick<
+  LyricsSettings,
+  | 'order'
+  | 'disabled'
+  | 'preferSyllables'
+  | 'offsetMs'
+  | 'macOsLyrics'
+  | 'lyricScale'
+  | 'movingBlobs'
+  | 'reactiveBackdrop'
+>;
 const OFFERED = new Set<string>(LYRICS_SOURCES.map((s) => s.id));
 
 const DEFAULTS: Saved = {
@@ -53,6 +97,10 @@ const DEFAULTS: Saved = {
   disabled: [],
   preferSyllables: false,
   offsetMs: 0,
+  macOsLyrics: false,
+  lyricScale: 100,
+  movingBlobs: true,
+  reactiveBackdrop: true,
 };
 
 function sanitize(saved: Partial<Saved>): Saved {
@@ -61,6 +109,10 @@ function sanitize(saved: Partial<Saved>): Saved {
     disabled: (saved.disabled ?? DEFAULTS.disabled).filter((id): id is LyricsSourceId => OFFERED.has(id)),
     preferSyllables: typeof saved.preferSyllables === 'boolean' ? saved.preferSyllables : DEFAULTS.preferSyllables,
     offsetMs: typeof saved.offsetMs === 'number' ? normalizeLyricsOffsetMs(saved.offsetMs) : DEFAULTS.offsetMs,
+    macOsLyrics: typeof saved.macOsLyrics === 'boolean' ? saved.macOsLyrics : DEFAULTS.macOsLyrics,
+    lyricScale: typeof saved.lyricScale === 'number' ? normalizeLyricsScale(saved.lyricScale) : DEFAULTS.lyricScale,
+    movingBlobs: typeof saved.movingBlobs === 'boolean' ? saved.movingBlobs : DEFAULTS.movingBlobs,
+    reactiveBackdrop: typeof saved.reactiveBackdrop === 'boolean' ? saved.reactiveBackdrop : DEFAULTS.reactiveBackdrop,
   };
 }
 
@@ -75,8 +127,21 @@ function load(): Saved {
 export const useLyricsSettings = create<LyricsSettings>()((set, get) => {
   const save = (change: Partial<Saved>) => {
     set(change);
-    const { order, disabled, preferSyllables, offsetMs } = get();
-    localStorage.setItem(KEY, JSON.stringify({ order, disabled, preferSyllables, offsetMs }));
+    const { order, disabled, preferSyllables, offsetMs, macOsLyrics, lyricScale, movingBlobs, reactiveBackdrop } =
+      get();
+    localStorage.setItem(
+      KEY,
+      JSON.stringify({
+        order,
+        disabled,
+        preferSyllables,
+        offsetMs,
+        macOsLyrics,
+        lyricScale,
+        movingBlobs,
+        reactiveBackdrop,
+      }),
+    );
   };
   return {
     ...load(),
@@ -94,9 +159,28 @@ export const useLyricsSettings = create<LyricsSettings>()((set, get) => {
       const normalized = normalizeLyricsOffsetMs(value);
       if (normalized !== get().offsetMs) save({ offsetMs: normalized });
     },
+    setMacOsLyrics: (macOsLyrics) => save({ macOsLyrics }),
+    setLyricScale: (value) => {
+      const normalized = normalizeLyricsScale(value);
+      if (normalized !== get().lyricScale) save({ lyricScale: normalized });
+    },
+    setMovingBlobs: (movingBlobs) => save({ movingBlobs }),
+    setReactiveBackdrop: (reactiveBackdrop) => save({ reactiveBackdrop }),
     hydrate: (saved) => {
       const current = get();
-      save(sanitize({ order: current.order, disabled: current.disabled, preferSyllables: current.preferSyllables, offsetMs: current.offsetMs, ...saved }));
+      save(
+        sanitize({
+          order: current.order,
+          disabled: current.disabled,
+          preferSyllables: current.preferSyllables,
+          offsetMs: current.offsetMs,
+          macOsLyrics: current.macOsLyrics,
+          lyricScale: current.lyricScale,
+          movingBlobs: current.movingBlobs,
+          reactiveBackdrop: current.reactiveBackdrop,
+          ...saved,
+        }),
+      );
     },
     reset: () => save({ order: DEFAULTS.order, disabled: DEFAULTS.disabled, preferSyllables: DEFAULTS.preferSyllables }),
   };

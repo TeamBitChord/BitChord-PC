@@ -5,7 +5,7 @@ import { useSpotifySettings } from './data/spotify/canvas';
 import { isMotionQuality, useAppleSettings } from './data/apple/motionArt';
 import { useArtistSignatureSettings } from './data/artistSignature';
 import { orderedSources, type LyricsSourceId } from './lyrics/sources';
-import { useLyricsSettings } from './lyrics/settings';
+import { normalizeLyricsScale, useLyricsSettings } from './lyrics/settings';
 
 /**
  * Mirrors the web app's settings into the desktop app's config/settings.json
@@ -28,6 +28,7 @@ export function startConfigSync(): (() => void) | undefined {
         crossfadeSec: s.crossfadeSec,
         automix: s.automix,
         automixBars: s.automixBars,
+        automixSameAlbum: s.automixSameAlbum,
         showNerdStats: s.showNerdStats,
         preferMusicOnly: s.preferMusicOnly,
         syncSong: s.syncSong,
@@ -63,6 +64,10 @@ export function startConfigSync(): (() => void) | undefined {
         disabled: s.disabled,
         preferSyllables: s.preferSyllables,
         offsetMs: s.offsetMs,
+        macOsLyrics: s.macOsLyrics,
+        lyricScale: s.lyricScale,
+        movingBlobs: s.movingBlobs,
+        reactiveBackdrop: s.reactiveBackdrop,
       },
     });
   };
@@ -94,7 +99,16 @@ export function startConfigSync(): (() => void) | undefined {
       }
       const lyrics = saved?.lyrics;
       if (lyrics && typeof lyrics === 'object') {
-        const entry = lyrics as { order?: unknown; disabled?: unknown; preferSyllables?: unknown; offsetMs?: unknown };
+        const entry = lyrics as {
+          order?: unknown;
+          disabled?: unknown;
+          preferSyllables?: unknown;
+          offsetMs?: unknown;
+          macOsLyrics?: unknown;
+          lyricScale?: unknown;
+          movingBlobs?: unknown;
+          reactiveBackdrop?: unknown;
+        };
         useLyricsSettings.getState().hydrate({
           ...(Array.isArray(entry.order) && {
             order: orderedSources(entry.order.filter((id): id is LyricsSourceId => typeof id === 'string')),
@@ -104,6 +118,12 @@ export function startConfigSync(): (() => void) | undefined {
           }),
           ...(typeof entry.preferSyllables === 'boolean' && { preferSyllables: entry.preferSyllables }),
           ...(typeof entry.offsetMs === 'number' && Number.isFinite(entry.offsetMs) && { offsetMs: entry.offsetMs }),
+          ...(typeof entry.macOsLyrics === 'boolean' && { macOsLyrics: entry.macOsLyrics }),
+          ...(typeof entry.lyricScale === 'number' && Number.isFinite(entry.lyricScale) && {
+            lyricScale: normalizeLyricsScale(entry.lyricScale),
+          }),
+          ...(typeof entry.movingBlobs === 'boolean' && { movingBlobs: entry.movingBlobs }),
+          ...(typeof entry.reactiveBackdrop === 'boolean' && { reactiveBackdrop: entry.reactiveBackdrop }),
         });
       } else {
         pushLyrics();
