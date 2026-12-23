@@ -442,7 +442,10 @@ export default class SyllableVocals implements SyncedVocals, Giveable {
 			romanization, "transform",
 			`translateY(calc(var(--lyrics-size) * ${quantize(YOffsetSpline.at(timeScale) * 0.35, 0.001)}))`
 		)
-		setStyle(romanization, "opacity", quantize(0.6 + (0.4 * timeScale), 0.01).toString())
+		// Hidden until its syllable arrives, then faded in over the first third
+		// of it. Opacity rather than display, so the line keeps its height and
+		// the scroller never jumps.
+		setStyle(romanization, "opacity", quantize(Clamp(timeScale * 3, 0, 1), 0.01).toString())
 	}
 
 	private EvaluateClassState() {
