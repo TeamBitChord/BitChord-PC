@@ -220,11 +220,15 @@ const GAP_SLOT =
  * scroll, so the first lines sit at it instead of under the toolbar. Scrolling
  * by hand is am-lyrics' `user-scrolling` state, and it lifts the drop-out: the
  * whole song is readable while the reader is in charge. The last sung line is
- * exempt, so the song ends on its words instead of an empty screen.
+ * exempt, so the song ends on its words instead of an empty screen. A matching
+ * spacer below the last line keeps the scroll running to the bottom of the
+ * column whatever the text size is, so the final lines can still be carried up
+ * to the anchor instead of bottoming out mid-screen.
  */
 const MACOS_ANCHOR = `
   :host([data-full][data-macos]) .lyrics-container { padding-top: 0px; }
   :host([data-full][data-macos]) .lyrics-container::before { content: ''; display: block; height: var(--bitchord-lyric-anchor, 36%); }
+  :host([data-full][data-macos]) .lyrics-container::after { content: ''; display: block; height: calc(100% - var(--bitchord-lyric-anchor, 36%) - var(--lyplus-font-size-base, 34px) * var(--am-lyrics-line-height, 1.28)); }
   :host([data-full][data-macos]) .lyrics-container:not(.user-scrolling) .lyrics-line:not(.active):not(.pre-active):not(.lyrics-activest)` +
   ':not(.next-active-line):not(.next-2):not(.next-3):not(.next-4):not(.lyrics-gap)' +
   ':not(:nth-last-child(1 of .lyrics-line:not(.lyrics-gap))) { opacity: 0 !important; }';
