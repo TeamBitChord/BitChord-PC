@@ -219,19 +219,28 @@ const GAP_SLOT =
  * `--bitchord-lyric-anchor`, which the spacer also reserves at the top of the
  * scroll, so the first lines sit at it instead of under the toolbar. Scrolling
  * by hand is am-lyrics' `user-scrolling` state, and it lifts the drop-out: the
- * whole song is readable while the reader is in charge. The last sung line is
- * exempt, so the song ends on its words instead of an empty screen. A matching
- * spacer below the last line keeps the scroll running to the bottom of the
- * column whatever the text size is, so the final lines can still be carried up
- * to the anchor instead of bottoming out mid-screen.
+ * whole song is readable while the reader is in charge. A matching spacer below
+ * the last line keeps the scroll running to the bottom of the column whatever
+ * the text size is, so the final lines can still be carried up to the anchor
+ * instead of bottoming out mid-screen.
+ *
+ * The drop-out is a mask on the scroll box, not a per-line `opacity: 0`.
+ * am-lyrics only tags the four lines either side of the sung one, so a class
+ * list can hide the past lines but cannot tell a sixth line above from a sixth
+ * line below, and the upcoming text stopped mid-screen with the bottom half
+ * empty. Cut a band one line tall just above the anchor and everything under it
+ * is painted, at any text size; the sung line sits clear of the band, and the
+ * last line of the song ends on screen instead of being exempted by hand.
  */
 const MACOS_ANCHOR = `
   :host([data-full][data-macos]) .lyrics-container { padding-top: 0px; }
   :host([data-full][data-macos]) .lyrics-container::before { content: ''; display: block; height: var(--bitchord-lyric-anchor, 36%); }
   :host([data-full][data-macos]) .lyrics-container::after { content: ''; display: block; height: calc(100% - var(--bitchord-lyric-anchor, 36%) - var(--lyplus-font-size-base, 34px) * var(--am-lyrics-line-height, 1.28)); }
-  :host([data-full][data-macos]) .lyrics-container:not(.user-scrolling) .lyrics-line:not(.active):not(.pre-active):not(.lyrics-activest)` +
-  ':not(.next-active-line):not(.next-2):not(.next-3):not(.next-4):not(.lyrics-gap)' +
-  ':not(:nth-last-child(1 of .lyrics-line:not(.lyrics-gap))) { opacity: 0 !important; }';
+  :host([data-full][data-macos]) .lyrics-container:not(.user-scrolling) {
+    --bitchord-macos-fade-low: calc(var(--bitchord-lyric-anchor, 36%) - var(--am-lyrics-line-spacing, 24px) * 0.45);
+    --bitchord-macos-fade-high: calc(var(--bitchord-macos-fade-low) - var(--lyplus-font-size-base, 34px) * var(--am-lyrics-line-height, 1.28));
+    mask-image: linear-gradient(to bottom, transparent var(--bitchord-macos-fade-high), #000 var(--bitchord-macos-fade-low));
+  }`;
 
 /**
  * am-lyrics, exactly as it is, fed our TTML and a steered clock (prompt §10.2).
