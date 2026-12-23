@@ -33,8 +33,8 @@ describe('player while mirroring a phone', () => {
     usePlayer.setState({ queue: queue as never, index: 0 });
     mirror();
     const { playNext, addToQueue, removeAt, move, clearUpNext } = usePlayer.getState();
-    playNext([track('ddddddddddd')]);
-    addToQueue([track('eeeeeeeeeee')]);
+    expect(playNext([track('ddddddddddd')])).toBe(false);
+    expect(addToQueue([track('eeeeeeeeeee')])).toBe(false);
     removeAt(2);
     move(1, 2);
     clearUpNext();

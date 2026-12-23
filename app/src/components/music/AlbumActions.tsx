@@ -245,8 +245,7 @@ function AlbumMenuItems({
         disabled={playableTracks.length === 0}
         onSelect={() => {
           onClose();
-          playNext(playableTracks, context.source);
-          toast('Playing next');
+          if (playNext(playableTracks, context.source)) toast('Playing next');
         }}
       >
         Play next
@@ -256,8 +255,7 @@ function AlbumMenuItems({
         disabled={playableTracks.length === 0}
         onSelect={() => {
           onClose();
-          addToQueue(playableTracks, context.source);
-          toast('Added to queue');
+          if (addToQueue(playableTracks, context.source)) toast('Added to queue');
         }}
       >
         Add to queue

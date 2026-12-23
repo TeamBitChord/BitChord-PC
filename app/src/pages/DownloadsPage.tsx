@@ -772,8 +772,7 @@ export default function DownloadsPage() {
                   type="button"
                   onClick={() => {
                     const chosen = filteredEntries.filter((e) => selectedIds.has(e.videoId)).map((e) => e.track);
-                    playNext(chosen, DOWNLOADS_SOURCE);
-                    toast(`Playing ${chosen.length} next`);
+                    if (playNext(chosen, DOWNLOADS_SOURCE)) toast(`Playing ${chosen.length} next`);
                     exitSelection();
                   }}
                   className="rounded-pill bg-quaternary px-2.5 py-0.5 type-caption-1 font-medium text-primary hover:brightness-125"
