@@ -63,6 +63,12 @@ describe('playlist entries', () => {
     ]);
   });
 
+  it('refuses a list cut short by a page it could not read', async () => {
+    answer = (_endpoint, args) =>
+      args.continuation ? {} : { continuationContents: { musicPlaylistShelfContinuation: { contents: [row('a'), more('page-2')] } } };
+    await expect(fetchPlaylistEntries('PLmine')).rejects.toThrow(/whole playlist/);
+  });
+
   it('refuses a row it could not move', () => {
     const broken = { continuationContents: { musicPlaylistShelfContinuation: { contents: [{ musicResponsiveListItemRenderer: {} }] } } };
     expect(() => parseEntriesPage(broken)).toThrow();

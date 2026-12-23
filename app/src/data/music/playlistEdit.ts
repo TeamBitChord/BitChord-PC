@@ -97,6 +97,8 @@ export async function fetchPlaylistEntries(id: string): Promise<PlaylistEntry[]>
   let response = await yt.actions.execute('/browse', { browseId, client: 'YTMUSIC' });
   for (let page = 1; ; page++) {
     const parsed = parseEntriesPage(response.data);
+    // A later page that can't be read would leave a short list, unsafe to reorder.
+    if (!parsed && page > 1) throw new Error('Couldn’t load the whole playlist');
     if (!parsed) break;
     for (const entry of parsed.entries) if (!entries.has(entry.setVideoId)) entries.set(entry.setVideoId, entry);
     if (!parsed.next) break;
