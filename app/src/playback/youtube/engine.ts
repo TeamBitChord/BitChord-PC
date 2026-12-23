@@ -1566,18 +1566,20 @@ export class YouTubeEngine {
    * server's pacing or a transient failure, which the failure callback retries.
    */
   private onShakaError(error: shaka.util.Error) {
-    if (this.addonPlaying) return this.recoverAddon(error);
     const current = this.current;
     const line = `Shaka error ${error.code} (severity ${error.severity}): ${describe(error)}`;
+    // Refused before the first audio: fail the load waiting for it, which moves on to the next client (or, from an addon, to YouTube).
+    if (this.loading && isRefusal(error) && error.severity === shaka.util.Error.Severity.CRITICAL) {
+      trackLog.w(line, current?.videoId ?? null);
+      return this.refuseFirstAudio?.(new Error(line));
+    }
+    if (this.addonPlaying) return this.recoverAddon(error);
     if (!isRefusal(error)) {
       trackLog.d(line, current?.videoId ?? null);
       return;
     }
     trackLog.w(line, current?.videoId ?? null);
-    if (error.severity !== shaka.util.Error.Severity.CRITICAL) return;
-    // Refused before the first audio: fail the load waiting for it, which moves on to the next client.
-    if (this.loading) return this.refuseFirstAudio?.(new Error(line));
-    if (!current) return;
+    if (this.loading || !current || error.severity !== shaka.util.Error.Severity.CRITICAL) return;
     // Recover once per track and client; later errors from the same stream are echoes.
     this.current = null;
     excludeClient(current.videoId, current.client, `stream error ${error.code}`, current.signed);
