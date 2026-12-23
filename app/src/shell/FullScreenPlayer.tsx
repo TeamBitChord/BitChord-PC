@@ -18,7 +18,7 @@ import { FavoriteButton } from '@/components/music/FavoriteButton';
 import { TrackMenu } from '@/components/music/TrackMenu';
 import { albumHref } from '@/components/music/links';
 import { MotionArtwork } from '@/components/music/MotionArtwork';
-import { useArtworkTilt } from '@/components/music/artworkTilt';
+import { ARTWORK_HIGHLIGHT_GRADIENT, useArtworkTilt } from '@/components/music/artworkTilt';
 import { VideoSurface } from '@/components/music/VideoSurface';
 import { useTrackMotion } from '@/data/apple/motionArt';
 import { highestArtwork, sizedArtwork } from '@/lib/artwork';
@@ -975,6 +975,19 @@ export function FullScreenPlayer() {
                     />
                   )}
                   {video && !theater && <VideoSurface className="absolute inset-0" />}
+                  {artworkTilt.active && (
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]"
+                    >
+                      <div
+                        ref={artworkTilt.highlightRef}
+                        data-artwork-tilt-highlight=""
+                        className="pointer-events-none absolute inset-0 rounded-[inherit] opacity-0"
+                        style={{ backgroundImage: ARTWORK_HIGHLIGHT_GRADIENT }}
+                      />
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
