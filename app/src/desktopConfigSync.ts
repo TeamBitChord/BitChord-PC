@@ -6,6 +6,7 @@ import { isMotionQuality, useAppleSettings } from './data/apple/motionArt';
 import { useArtistSignatureSettings } from './data/artistSignature';
 import { orderedSources, type LyricsSourceId } from './lyrics/sources';
 import { useLyricsSettings } from './lyrics/settings';
+import { useHomeLayout } from './data/homeLayout';
 
 /**
  * Mirrors the web app's settings into the desktop app's config/settings.json
@@ -66,6 +67,14 @@ export function startConfigSync(): (() => void) | undefined {
       },
     });
   };
+
+  const pushHomeLayout = () => {
+    const s = useHomeLayout.getState();
+    void cfg.set({ homeLayout: { sections: s.layout.sections } });
+  };
+  pushHomeLayout();
+  const unsubHomeLayout = useHomeLayout.subscribe(pushHomeLayout);
+
   let cancelled = false;
   void cfg
     .get()
@@ -108,11 +117,18 @@ export function startConfigSync(): (() => void) | undefined {
       } else {
         pushLyrics();
       }
+      const home = saved?.homeLayout;
+      if (home && typeof home === 'object' && Array.isArray((home as { sections?: unknown }).sections)) {
+        useHomeLayout.getState().hydrate((home as { sections: unknown }).sections);
+      } else {
+        pushHomeLayout();
+      }
     })
     .catch(() => {
       pushApple();
       pushSignature();
       pushLyrics();
+      pushHomeLayout();
     });
   const unsubSignature = useArtistSignatureSettings.subscribe(pushSignature);
   const unsubLyrics = useLyricsSettings.subscribe(pushLyrics);
@@ -125,5 +141,6 @@ export function startConfigSync(): (() => void) | undefined {
     unsubApple();
     unsubSignature();
     unsubLyrics();
+    unsubHomeLayout();
   };
 }
