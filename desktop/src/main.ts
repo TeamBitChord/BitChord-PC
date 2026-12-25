@@ -13,7 +13,8 @@ import { LYRIC_ORIGINS } from '../../extension/lib/lyricHosts';
 import { installRules } from '../../extension/lib/rules';
 import { installEngine, type RequestContext } from './dnr';
 import { releaseMemoryWhileHidden } from './memory';
-import { attachTrayWindow, closeToTray, flushDesktopSettings, onSessionEnd, resolveTrayRpc, settingsNow, setUpTray, updateTrayPlayback } from './tray';
+import { attachTrayWindow, closeToTray, flushDesktopSettings, onSessionEnd, resolveTrayRpc, settingsNow, setUpTray, type TrayPlaybackState, updateTrayPlayback } from './tray';
+import { createWidgetWindow, registerWidgetIpc, updateWidgetPlayback } from './widget';
 import { setUpThumbar, type ThumbarController } from './thumbar';
 import { ensureAppFolders } from './appPaths';
 import { detectDesktopLogHeading } from './deviceInfo';
@@ -347,6 +348,8 @@ app.on('second-instance', showMainWindow);
 /** The page's Settings → Desktop section (app/src/desktop.ts, through preload.ts). */
 async function serveDesktopSettings(): Promise<void> {
   const update = await setUpTray(() => mainWindow, createMainWindow);
+  registerWidgetIpc(() => mainWindow);
+  createWidgetWindow(() => mainWindow);
   const deviceHeading = detectDesktopLogHeading(app.getVersion());
   ipcMain.handle('bitchord-desktop:settings', (event) => (fromPage(event) ? settingsNow() : null));
   ipcMain.handle('bitchord-desktop:set-settings', (event, change: unknown) =>
@@ -437,7 +440,10 @@ app.whenReady().then(async () => {
     if (fromPage(event)) thumbar?.update(state);
   });
   ipcMain.on('bitchord-playback:tray', (event, state: unknown) => {
-    if (fromPage(event)) updateTrayPlayback(state);
+    if (fromPage(event)) {
+      updateTrayPlayback(state);
+      updateWidgetPlayback(state as TrayPlaybackState);
+    }
   });
   ipcMain.on('bitchord-playback:tray-rpc-result', (event, result: unknown) => {
     if (fromPage(event)) resolveTrayRpc(result);

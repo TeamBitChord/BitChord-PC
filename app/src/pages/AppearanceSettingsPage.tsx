@@ -1,5 +1,5 @@
-﻿import { lazy, Suspense, useEffect, useState } from 'react';
-import { AudioLines, ChevronRight, Gauge, Layers, Link2, Palette, PenTool, Quote, ShieldCheck } from 'lucide-react';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { AudioLines, ChevronRight, Gauge, Layers, Link2, Monitor, Palette, PenTool, Quote, ShieldCheck } from 'lucide-react';
 import { config } from '@/config';
 import { PageHeader } from '@/components/PageHeader';
 import { useAppleSettings, type MotionQuality } from '@/data/apple/motionArt';
@@ -180,6 +180,123 @@ function ArtistSignatureSettings() {
   );
 }
 
+type WidgetEdge = 'right' | 'left';
+type WidgetMode = 'edge' | 'free';
+type WidgetTheme = 'dark' | 'light' | 'system';
+
+interface WidgetSettingsState {
+  visible: boolean;
+  edge: WidgetEdge;
+  mode: WidgetMode;
+  theme: WidgetTheme;
+}
+
+const WIDGET_MODE_OPTIONS: { value: WidgetMode; label: string }[] = [
+  { value: 'edge', label: 'Sliding' },
+  { value: 'free', label: 'Free' },
+];
+
+const WIDGET_EDGE_OPTIONS: { value: WidgetEdge; label: string }[] = [
+  { value: 'right', label: 'Right' },
+  { value: 'left', label: 'Left' },
+];
+
+const WIDGET_THEME_OPTIONS: { value: WidgetTheme; label: string }[] = [
+  { value: 'dark', label: 'Dark' },
+  { value: 'system', label: 'System' },
+  { value: 'light', label: 'Light' },
+];
+
+function DesktopWidgetSection() {
+  const widgetApi = (window as unknown as {
+    bitchordDesktop?: {
+      widget?: {
+        get: () => Promise<WidgetSettingsState>;
+        set: (change: Partial<WidgetSettingsState>) => Promise<WidgetSettingsState>;
+      };
+    };
+  }).bitchordDesktop?.widget;
+
+  const [state, setState] = useState<WidgetSettingsState>({
+    visible: true,
+    edge: 'right',
+    mode: 'edge',
+    theme: 'dark',
+  });
+
+  useEffect(() => {
+    if (!widgetApi) return;
+    void widgetApi.get().then((s) => {
+      if (s) setState(s);
+    });
+  }, [widgetApi]);
+
+  if (!widgetApi) return null;
+
+  const update = (change: Partial<WidgetSettingsState>) => {
+    setState((prev) => ({ ...prev, ...change }));
+    void widgetApi.set(change).then((next) => {
+      if (next) setState(next);
+    });
+  };
+
+  return (
+    <section className={`${settingsUi.group} mt-3`}>
+      <div className={`${settingsUi.row} gap-4`}>
+        <span className={settingsUi.rowIcon} aria-hidden="true"><Monitor size={18} /></span>
+        <span className={settingsUi.rowText}>
+          <span>Desktop Widget</span>
+          <span className={settingsUi.rowDetail}>Mini player on your desktop edge or free-floating anywhere.</span>
+        </span>
+        <Toggle
+          checked={state.visible}
+          onChange={(visible) => update({ visible })}
+          label=""
+        />
+      </div>
+
+      {state.visible && (
+        <>
+          <div className={`${settingsUi.row} gap-4`}>
+            <span className={settingsUi.rowIcon} aria-hidden="true"><Layers size={18} /></span>
+            <span className={settingsUi.rowLabel}>Widget Mode</span>
+            <SegmentedPills
+              label="Widget Mode"
+              value={state.mode}
+              options={WIDGET_MODE_OPTIONS}
+              onChange={(mode) => update({ mode })}
+            />
+          </div>
+
+          {state.mode === 'edge' && (
+            <div className={`${settingsUi.row} gap-4`}>
+              <span className={settingsUi.rowIcon} aria-hidden="true"><ChevronRight size={18} /></span>
+              <span className={settingsUi.rowLabel}>Widget Edge</span>
+              <SegmentedPills
+                label="Widget Edge"
+                value={state.edge}
+                options={WIDGET_EDGE_OPTIONS}
+                onChange={(edge) => update({ edge })}
+              />
+            </div>
+          )}
+
+          <div className={`${settingsUi.row} gap-4`}>
+            <span className={settingsUi.rowIcon} aria-hidden="true"><Palette size={18} /></span>
+            <span className={settingsUi.rowLabel}>Widget Theme</span>
+            <SegmentedPills
+              label="Widget Theme"
+              value={state.theme}
+              options={WIDGET_THEME_OPTIONS}
+              onChange={(theme) => update({ theme })}
+            />
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
 /** Appearance: theme, artwork and lyric sources. */
 export default function AppearanceSettingsPage() {
   const extension = useExtension();
@@ -234,6 +351,8 @@ export default function AppearanceSettingsPage() {
             />
           </div>
         </section>
+
+        {config.desktop && <DesktopWidgetSection />}
 
         {!config.desktop && (
           <section className={`${settingsUi.group} mt-3`}>
