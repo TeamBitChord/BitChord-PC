@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useUpgrades } from '@/addons/upgrade';
 import { config } from '@/config';
-import { desktop } from '@/desktop';
+import { desktop, useDesktopSettings } from '@/desktop';
 import { getAudioPipelineRuntime, usePlayer } from '@/state/player';
 import { useUi } from '@/state/ui';
 import { buildAudioPipeline, calculateStageActivation, type PipelineStageId } from './audioPipeline';
@@ -225,6 +225,9 @@ function AudioPipelineModal() {
   const automixBars = usePlayer((s) => s.automixBars);
   const mixing = usePlayer((s) => s.mixing);
   const exclusiveActive = usePlayer((s) => Boolean(s.exclusiveState?.active));
+  const pureFromMs = usePlayer((s) => s.pureFromMs);
+  const desktopSettings = useDesktopSettings();
+  const volumeLocked = Boolean(desktop?.exclusiveAudio && desktopSettings.data?.bitPerfectLockVolume);
   const upgrading = useUpgrades((s) => !!nowPlaying && s.upgrading.includes(nowPlaying.videoId));
 
   const [runtime, setRuntime] = useState(() => getAudioPipelineRuntime());
@@ -238,7 +241,7 @@ function AudioPipelineModal() {
     setRuntime(getAudioPipelineRuntime());
     const id = window.setInterval(() => setRuntime(getAudioPipelineRuntime()), 500);
     return () => window.clearInterval(id);
-  }, [nowPlaying?.videoId, status, mixing, exclusiveActive]);
+  }, [nowPlaying?.videoId, status, mixing, exclusiveActive, pureFromMs]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -268,8 +271,9 @@ function AudioPipelineModal() {
         outputDeviceLabel,
         platform: desktop?.platform ?? null,
         isDesktop: config.desktop,
+        volumeLocked,
       }),
-    [nowPlaying, upgrading, runtime, volume, muted, crossfadeSec, automix, automixBars, mixing, outputDeviceLabel],
+    [nowPlaying, upgrading, runtime, volume, muted, crossfadeSec, automix, automixBars, mixing, outputDeviceLabel, volumeLocked],
   );
 
   // Refs for measuring the 5 stage icon centers and driving canvas + label activation without React re-renders.
@@ -499,12 +503,15 @@ function AudioPipelineModal() {
                             <div key={row.label} className="flex items-baseline justify-between gap-3 py-[2px] text-[12px] leading-[17px]">
                               <span className="shrink-0 text-white/58">{row.label}</span>
                               <span
+                                title={row.title}
                                 className={`min-w-0 text-right font-medium tabular-nums [overflow-wrap:anywhere] ${
                                   row.accent === 'good'
                                     ? 'text-emerald-300/95'
-                                    : row.accent === 'muted'
-                                      ? 'text-white/75'
-                                      : 'text-white/95'
+                                    : row.accent === 'warn'
+                                      ? 'text-amber-300/95'
+                                      : row.accent === 'muted'
+                                        ? 'text-white/75'
+                                        : 'text-white/95'
                                 }`}
                               >
                                 {row.value}

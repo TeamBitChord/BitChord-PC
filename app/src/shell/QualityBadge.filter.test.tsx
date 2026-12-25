@@ -8,8 +8,32 @@ const mockState = vi.hoisted(() => ({ upgrading: [] as string[], bitPerfectAudio
 
 vi.mock('@/state/player', async () => {
   const { create } = await import('zustand');
-  const usePlayer = create(() => ({ nowPlaying: null, exclusiveState: null }));
-  return { usePlayer };
+  const usePlayer = create(() => ({
+    nowPlaying: null,
+    exclusiveState: null,
+    volume: 1,
+    muted: false,
+    mixing: false,
+    pureFromMs: null,
+  }));
+  return {
+    usePlayer,
+    getAudioPipelineRuntime: () => ({
+      webAudioActive: false,
+      audioContextState: null,
+      outputSampleRateHz: 44_100,
+      baseLatencyMs: null,
+      outputLatencyMs: null,
+      sinkId: null,
+      bufferedAheadSec: null,
+      playbackRate: 1,
+      deckGain: 1,
+      exclusive: null,
+      exclusiveFallbackReason: null,
+      pureFromMs: null,
+      sleepTimerFading: false,
+    }),
+  };
 });
 
 vi.mock('@/addons/upgrade', () => ({
@@ -17,9 +41,11 @@ vi.mock('@/addons/upgrade', () => ({
 }));
 
 vi.mock('@/desktop', () => ({
+  desktop: { exclusiveAudio: {} },
+  fallbackExclusiveCapabilities: () => ({ backendLabel: 'WASAPI Exclusive', decoderLabel: 'Media Foundation', osName: 'Windows', platform: 'win32', backend: 'wasapi', supported: true }),
   getCachedExclusiveCapabilities: () => ({ backendLabel: 'Test DAC', outputBitDepth: 24, outputSampleRateHz: 48_000 }),
-  useDesktopSettings: () => ({ data: { bitPerfectAudio: mockState.bitPerfectAudio } }),
-  useExclusiveCapabilities: () => ({ data: { supported: true } }),
+  useDesktopSettings: () => ({ data: { bitPerfectAudio: mockState.bitPerfectAudio, bitPerfectLockVolume: false } }),
+  useExclusiveCapabilities: () => ({ data: { supported: true, backendLabel: 'WASAPI Exclusive' } }),
 }));
 
 vi.mock('@/state/ui', () => ({
@@ -47,7 +73,24 @@ function setStream(value: StreamStats | null, exclusiveActive = false) {
   act(() => {
     usePlayer.setState({
       nowPlaying: value ? { videoId: 'vid-1', stream: value } : null,
-      exclusiveState: exclusiveActive ? { active: true } : null,
+      exclusiveState: exclusiveActive
+        ? {
+            active: true,
+            backend: 'wasapi',
+            sourceCodec: 'FLAC',
+            sourceLossless: true,
+            sourceSampleRateHz: 44_100,
+            outputSampleRateHz: 44_100,
+            sourceBitDepth: 16,
+            outputBitDepth: 16,
+            outputContainerBits: 16,
+            sourceChannels: 2,
+            outputChannels: 2,
+            wireFormat: 'I16',
+            resampled: false,
+            channelRemixed: false,
+          }
+        : null,
     } as never);
   });
 }

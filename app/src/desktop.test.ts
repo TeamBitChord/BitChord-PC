@@ -45,7 +45,7 @@ const usbDac: ExclusiveOutputDevice = {
 };
 
 describe('isBitPerfectBypassActive', () => {
-  it('greys out Crossfade/Automix only when Bit-Perfect is enabled with an external output available or active', () => {
+  it('bypasses Crossfade/Automix only when Bit-Perfect has a valid non-Bluetooth output available or active', () => {
     // Bit-Perfect off -> never bypassed
     expect(
       isBitPerfectBypassActive({
@@ -57,7 +57,7 @@ describe('isBitPerfectBypassActive', () => {
       }),
     ).toBe(false);
 
-    // Bit-Perfect on with only internal/Bluetooth outputs -> not bypassed (OS mixer still active)
+    // Bit-Perfect on when active default is Bluetooth -> not bypassed (Bluetooth is excluded)
     expect(
       isBitPerfectBypassActive({
         bitPerfectAudio: true,
@@ -67,6 +67,17 @@ describe('isBitPerfectBypassActive', () => {
         devices: [internalSpeakers, bluetoothHeadphones],
       }),
     ).toBe(false);
+
+    // Bit-Perfect on with wired internal speakers as non-BT default -> bypassed universally
+    expect(
+      isBitPerfectBypassActive({
+        bitPerfectAudio: true,
+        supported: true,
+        exclusiveActive: false,
+        deviceId: null,
+        devices: [internalSpeakers],
+      }),
+    ).toBe(true);
 
     // Bit-Perfect on + external DAC connected -> bypassed (grey out Crossfade/Automix)
     expect(

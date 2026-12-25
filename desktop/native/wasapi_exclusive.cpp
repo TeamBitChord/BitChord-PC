@@ -23,6 +23,8 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cctype>
+#include <chrono>
 #include <cmath>
 #include <condition_variable>
 #include <cstdint>
@@ -34,6 +36,10 @@
 #include <thread>
 #include <vector>
 
+#include "asio_backend.hpp"
+#include "pcm_format.hpp"
+#include "ring_buffer.hpp"
+
 // Redirect delay-loaded node.exe imports to whichever host EXE loaded this addon
 // (electron.exe in Electron, node.exe in Node/Vitest).
 static FARPROC WINAPI DelayLoadExeHook(unsigned int event, DelayLoadInfo* info) {
@@ -44,7 +50,36 @@ static FARPROC WINAPI DelayLoadExeHook(unsigned int event, DelayLoadInfo* info) 
 }
 extern "C" const PfnDliHook __pfnDliNotifyHook2 = DelayLoadExeHook;
 
+// Process-exit guard: Windows kills worker threads before DllMain(DLL_PROCESS_DETACH)
+// during ExitProcess(), so attempting std::thread::join() there causes std::terminate().
+static std::atomic<bool> g_processExiting{false};
+
+BOOL WINAPI DllMain(HINSTANCE, DWORD reason, LPVOID lpvReserved) {
+  if (reason == DLL_PROCESS_DETACH && lpvReserved != nullptr) {
+    g_processExiting.store(true, std::memory_order_release);
+    bitchord::audio::AsioOutputBackend::beginShutdownPanels();
+  }
+  return TRUE;
+}
+
 namespace {
+
+using bitchord::audio::AsioDiscoveryCache;
+using bitchord::audio::AsioDriverRecord;
+using bitchord::audio::AsioOutputBackend;
+using bitchord::audio::ContainerProbeResult;
+using bitchord::audio::ConvertInterleavedFrames;
+using bitchord::audio::LockFreePcmRingBuffer;
+using bitchord::audio::ProbeAudioContainerBytes;
+using bitchord::audio::SourceSampleBytes;
+using bitchord::audio::SourceSampleFormat;
+using bitchord::audio::WireContainerBits;
+using bitchord::audio::WireContainerBytes;
+using bitchord::audio::WireFormatIsFloat;
+using bitchord::audio::WireFormatName;
+using bitchord::audio::WirePrecisionBits;
+using bitchord::audio::WireSampleFormat;
+using bitchord::audio::WireValidBits;
 
 template <typename T>
 class ComPtr {
@@ -105,6 +140,18 @@ static std::wstring Utf8ToWide(const std::string& utf8) {
   return out;
 }
 
+static std::string TrimAscii(const std::string& s) {
+  size_t b = 0;
+  while (b < s.size() && std::isspace(static_cast<unsigned char>(s[b]))) ++b;
+  size_t e = s.size();
+  while (e > b && std::isspace(static_cast<unsigned char>(s[e - 1]))) --e;
+  return s.substr(b, e - b);
+}
+
+static bool AsciiEqualsIgnoreCase(const std::string& a, const std::string& b) {
+  return a.size() == b.size() && _stricmp(a.c_str(), b.c_str()) == 0;
+}
+
 static std::string FormatHResult(HRESULT hr) {
   char buf[32];
   std::snprintf(buf, sizeof(buf), "0x%08lX", static_cast<unsigned long>(hr));
@@ -122,11 +169,13 @@ static std::string FriendlyError(HRESULT hr, const char* context) {
 struct OutputDeviceInfo {
   std::string id;
   std::string name;
+  std::string backend;  // "wasapi" or "asio"
   std::string kind;
   std::string enumerator;
   bool isDefault = false;
   bool isExternal = false;
   bool isBluetooth = false;
+  bool supportsControlPanel = false;
   uint32_t defaultSampleRateHz = 0;
   uint32_t defaultChannels = 0;
   uint32_t defaultBitDepth = 0;
@@ -185,104 +234,143 @@ static bool ClassifyExternal(const std::string& name, const std::string& enumera
       ContainsCaseInsensitive(name, "optical") ||
       ContainsCaseInsensitive(name, "coaxial") ||
       ContainsCaseInsensitive(name, "hdmi") ||
-      ContainsCaseInsensitive(name, "displayport") ||
-      ContainsCaseInsensitive(name, "topping") ||
-      ContainsCaseInsensitive(name, "ifi") ||
-      ContainsCaseInsensitive(name, "fiio") ||
-      ContainsCaseInsensitive(name, "focusrite") ||
-      ContainsCaseInsensitive(name, "schiit") ||
-      ContainsCaseInsensitive(name, "smsl") ||
-      ContainsCaseInsensitive(name, "moondrop")) {
+      ContainsCaseInsensitive(name, "displayport")) {
     return true;
   }
   if (formFactor == Headphones && !ContainsCaseInsensitive(enumerator, "HDAUDIO")) return true;
   return false;
 }
 
-static std::vector<OutputDeviceInfo> EnumerateOutputDevices() {
-  ComScope com;
+static std::vector<OutputDeviceInfo>& WasapiDeviceCache() {
+  static auto* cache = new std::vector<OutputDeviceInfo>();
+  return *cache;
+}
+
+static bool& WasapiCachePopulated() {
+  static bool pop = false;
+  return pop;
+}
+
+static std::mutex& DeviceCacheMu() {
+  static auto* mu = new std::mutex();
+  return *mu;
+}
+
+static std::vector<OutputDeviceInfo> EnumerateOutputDevices(bool forceRefresh, bool hardwareBusy) {
   std::vector<OutputDeviceInfo> out;
 
-  ComPtr<IMMDeviceEnumerator> enumerator;
-  if (FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, __uuidof(IMMDeviceEnumerator), reinterpret_cast<void**>(enumerator.put())))) {
-    return out;
-  }
-
-  std::string defaultId;
-  ComPtr<IMMDevice> defDev;
-  if (SUCCEEDED(enumerator->GetDefaultAudioEndpoint(eRender, eConsole, defDev.put()))) {
-    LPWSTR wid = nullptr;
-    if (SUCCEEDED(defDev->GetId(&wid)) && wid) {
-      defaultId = WideToUtf8(wid);
-      CoTaskMemFree(wid);
+  // 1. WASAPI Endpoints (skip live COM enumeration while an active stream owns hardware unless explicitly refreshed)
+  {
+    std::lock_guard<std::mutex> lk(DeviceCacheMu());
+    if (hardwareBusy && !forceRefresh && WasapiCachePopulated()) {
+      out = WasapiDeviceCache();
     }
   }
 
-  ComPtr<IMMDeviceCollection> collection;
-  if (FAILED(enumerator->EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, collection.put()))) {
-    return out;
-  }
-
-  UINT count = 0;
-  if (FAILED(collection->GetCount(&count))) return out;
-
-  for (UINT i = 0; i < count; ++i) {
-    ComPtr<IMMDevice> dev;
-    if (FAILED(collection->Item(i, dev.put())) || !dev) continue;
-
-    OutputDeviceInfo info;
-    LPWSTR wid = nullptr;
-    if (SUCCEEDED(dev->GetId(&wid)) && wid) {
-      info.id = WideToUtf8(wid);
-      CoTaskMemFree(wid);
-    }
-    if (info.id.empty()) continue;
-    info.isDefault = (info.id == defaultId);
-
-    UINT32 formFactor = UnknownFormFactor;
-    ComPtr<IPropertyStore> props;
-    if (SUCCEEDED(dev->OpenPropertyStore(STGM_READ, props.put())) && props) {
-      PROPVARIANT var;
-      PropVariantInit(&var);
-      if (SUCCEEDED(props->GetValue(PKEY_Device_FriendlyName, &var)) && var.vt == VT_LPWSTR && var.pwszVal) {
-        info.name = WideToUtf8(var.pwszVal);
-      }
-      PropVariantClear(&var);
-
-      PropVariantInit(&var);
-      if (SUCCEEDED(props->GetValue(PKEY_AudioEndpoint_FormFactor, &var)) && (var.vt == VT_UI4 || var.vt == VT_I4)) {
-        formFactor = var.ulVal;
-      }
-      PropVariantClear(&var);
-
-      PropVariantInit(&var);
-      if (SUCCEEDED(props->GetValue(PKEY_Device_EnumeratorName, &var)) && var.vt == VT_LPWSTR && var.pwszVal) {
-        info.enumerator = WideToUtf8(var.pwszVal);
-      }
-      PropVariantClear(&var);
-    }
-
-    if (info.name.empty()) info.name = info.id;
-    info.kind = FormFactorName(formFactor);
-    info.isBluetooth = IsBluetoothDevice(info.name, info.enumerator);
-    info.isExternal = !info.isBluetooth && ClassifyExternal(info.name, info.enumerator, formFactor);
-
-    ComPtr<IAudioClient> client;
-    if (SUCCEEDED(dev->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, reinterpret_cast<void**>(client.put()))) && client) {
-      WAVEFORMATEX* mix = nullptr;
-      if (SUCCEEDED(client->GetMixFormat(&mix)) && mix) {
-        info.defaultSampleRateHz = mix->nSamplesPerSec;
-        info.defaultChannels = mix->nChannels;
-        if (mix->wFormatTag == WAVE_FORMAT_EXTENSIBLE && mix->cbSize >= 22) {
-          auto* ext = reinterpret_cast<const WAVEFORMATEXTENSIBLE*>(mix);
-          info.defaultBitDepth = ext->Samples.wValidBitsPerSample ? ext->Samples.wValidBitsPerSample : mix->wBitsPerSample;
-        } else {
-          info.defaultBitDepth = mix->wBitsPerSample;
+  if (out.empty() || forceRefresh || !hardwareBusy) {
+    ComScope com;
+    std::vector<OutputDeviceInfo> wasapiOut;
+    ComPtr<IMMDeviceEnumerator> enumerator;
+    if (SUCCEEDED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, __uuidof(IMMDeviceEnumerator), reinterpret_cast<void**>(enumerator.put())))) {
+      std::string defaultId;
+      ComPtr<IMMDevice> defDev;
+      if (SUCCEEDED(enumerator->GetDefaultAudioEndpoint(eRender, eConsole, defDev.put()))) {
+        LPWSTR wid = nullptr;
+        if (SUCCEEDED(defDev->GetId(&wid)) && wid) {
+          defaultId = WideToUtf8(wid);
+          CoTaskMemFree(wid);
         }
-        CoTaskMemFree(mix);
+      }
+
+      ComPtr<IMMDeviceCollection> collection;
+      if (SUCCEEDED(enumerator->EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, collection.put())) && collection) {
+        UINT count = 0;
+        if (SUCCEEDED(collection->GetCount(&count))) {
+          for (UINT i = 0; i < count; ++i) {
+            ComPtr<IMMDevice> dev;
+            if (FAILED(collection->Item(i, dev.put())) || !dev) continue;
+
+            OutputDeviceInfo info;
+            info.backend = "wasapi";
+            LPWSTR wid = nullptr;
+            if (SUCCEEDED(dev->GetId(&wid)) && wid) {
+              info.id = WideToUtf8(wid);
+              CoTaskMemFree(wid);
+            }
+            if (info.id.empty()) continue;
+            info.isDefault = AsciiEqualsIgnoreCase(info.id, defaultId);
+
+            UINT32 formFactor = UnknownFormFactor;
+            ComPtr<IPropertyStore> props;
+            if (SUCCEEDED(dev->OpenPropertyStore(STGM_READ, props.put())) && props) {
+              PROPVARIANT var;
+              PropVariantInit(&var);
+              if (SUCCEEDED(props->GetValue(PKEY_Device_FriendlyName, &var)) && var.vt == VT_LPWSTR && var.pwszVal) {
+                info.name = WideToUtf8(var.pwszVal);
+              }
+              PropVariantClear(&var);
+
+              PropVariantInit(&var);
+              if (SUCCEEDED(props->GetValue(PKEY_AudioEndpoint_FormFactor, &var)) && (var.vt == VT_UI4 || var.vt == VT_I4)) {
+                formFactor = var.ulVal;
+              }
+              PropVariantClear(&var);
+
+              PropVariantInit(&var);
+              if (SUCCEEDED(props->GetValue(PKEY_Device_EnumeratorName, &var)) && var.vt == VT_LPWSTR && var.pwszVal) {
+                info.enumerator = WideToUtf8(var.pwszVal);
+              }
+              PropVariantClear(&var);
+            }
+
+            if (info.name.empty()) info.name = info.id;
+            info.kind = FormFactorName(formFactor);
+            info.isBluetooth = IsBluetoothDevice(info.name, info.enumerator);
+            info.isExternal = !info.isBluetooth && ClassifyExternal(info.name, info.enumerator, formFactor);
+
+            ComPtr<IAudioClient> client;
+            if (SUCCEEDED(dev->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, reinterpret_cast<void**>(client.put()))) && client) {
+              WAVEFORMATEX* mix = nullptr;
+              if (SUCCEEDED(client->GetMixFormat(&mix)) && mix) {
+                info.defaultSampleRateHz = mix->nSamplesPerSec;
+                info.defaultChannels = mix->nChannels;
+                if (mix->wFormatTag == WAVE_FORMAT_EXTENSIBLE && mix->cbSize >= 22) {
+                  auto* ext = reinterpret_cast<const WAVEFORMATEXTENSIBLE*>(mix);
+                  info.defaultBitDepth = ext->Samples.wValidBitsPerSample ? ext->Samples.wValidBitsPerSample : mix->wBitsPerSample;
+                } else {
+                  info.defaultBitDepth = mix->wBitsPerSample;
+                }
+                CoTaskMemFree(mix);
+              }
+            }
+
+            wasapiOut.push_back(std::move(info));
+          }
+        }
       }
     }
 
+    if (!wasapiOut.empty() || !WasapiCachePopulated()) {
+      std::lock_guard<std::mutex> lk(DeviceCacheMu());
+      WasapiDeviceCache() = wasapiOut;
+      WasapiCachePopulated() = true;
+    }
+    out = std::move(wasapiOut);
+  }
+
+  // 2. Steinberg ASIO drivers from cached HKLM\SOFTWARE\ASIO
+  auto asioDrivers = AsioDiscoveryCache::list(forceRefresh, hardwareBusy);
+  for (const auto& drv : asioDrivers) {
+    OutputDeviceInfo info;
+    info.id = drv.id;
+    info.name = drv.name;
+    info.backend = "asio";
+    info.kind = "asio";
+    info.enumerator = "ASIO";
+    info.isDefault = false;
+    info.isExternal = true;
+    info.isBluetooth = false;
+    info.supportsControlPanel = true;
     out.push_back(std::move(info));
   }
 
@@ -300,38 +388,57 @@ static DWORD ChannelMaskFor(uint32_t channels) {
   }
 }
 
-struct WireFormatCandidate {
-  uint16_t containerBits;
-  uint16_t validBits;
+struct WasapiWireCandidate {
+  WireSampleFormat format;
   bool extensible;
 };
 
-static std::vector<WireFormatCandidate> CandidateWireFormats(uint32_t pcmBits) {
-  if (pcmBits <= 16) {
+static std::vector<WasapiWireCandidate> CandidateWasapiWireFormats(uint32_t srcBits, bool srcFloat) {
+  if (srcFloat) {
     return {
-      {16, 16, true},
-      {16, 16, false},
-      {32, 16, true},
-      {24, 16, true},
-      {32, 24, true},
+      {WireSampleFormat::F32, true},
+      {WireSampleFormat::I24In32, true},
+      {WireSampleFormat::I24, true},
+      {WireSampleFormat::I32, true},
+      {WireSampleFormat::I16, true},
+      {WireSampleFormat::I16, false},
     };
   }
-  if (pcmBits == 24) {
+  if (srcBits <= 16) {
     return {
-      {32, 24, true},
-      {24, 24, true},
-      {24, 24, false},
-      {32, 32, true},
+      {WireSampleFormat::I16, true},
+      {WireSampleFormat::I16, false},
+      {WireSampleFormat::I24In32, true},
+      {WireSampleFormat::I24, true},
+      {WireSampleFormat::I24, false},
+      {WireSampleFormat::I32, true},
+      {WireSampleFormat::F32, true},
+    };
+  }
+  if (srcBits <= 24) {
+    return {
+      {WireSampleFormat::I24In32, true},
+      {WireSampleFormat::I24, true},
+      {WireSampleFormat::I24, false},
+      {WireSampleFormat::I32, true},
+      {WireSampleFormat::F32, true},
+      {WireSampleFormat::I16, true},
+      {WireSampleFormat::I16, false},
     };
   }
   return {
-    {32, 32, true},
-    {32, 24, true},
-    {24, 24, true},
+    {WireSampleFormat::I32, true},
+    {WireSampleFormat::I24In32, true},
+    {WireSampleFormat::I24, true},
+    {WireSampleFormat::F32, true},
+    {WireSampleFormat::I16, true},
+    {WireSampleFormat::I16, false},
   };
 }
 
-static WAVEFORMATEXTENSIBLE MakePcmExtensible(uint32_t rate, uint32_t channels, uint16_t containerBits, uint16_t validBits) {
+static WAVEFORMATEXTENSIBLE MakeWasapiExtensible(uint32_t rate, uint32_t channels, WireSampleFormat fmt) {
+  uint16_t containerBits = WireContainerBits(fmt);
+  uint16_t validBits = WireValidBits(fmt);
   WAVEFORMATEXTENSIBLE wfx{};
   wfx.Format.wFormatTag = WAVE_FORMAT_EXTENSIBLE;
   wfx.Format.nChannels = static_cast<WORD>(channels);
@@ -342,53 +449,25 @@ static WAVEFORMATEXTENSIBLE MakePcmExtensible(uint32_t rate, uint32_t channels, 
   wfx.Format.cbSize = sizeof(WAVEFORMATEXTENSIBLE) - sizeof(WAVEFORMATEX);
   wfx.Samples.wValidBitsPerSample = validBits;
   wfx.dwChannelMask = ChannelMaskFor(channels);
-  wfx.SubFormat = KSDATAFORMAT_SUBTYPE_PCM;
+  wfx.SubFormat = WireFormatIsFloat(fmt) ? KSDATAFORMAT_SUBTYPE_IEEE_FLOAT : KSDATAFORMAT_SUBTYPE_PCM;
   return wfx;
 }
 
-// Converts decoded little-endian integer PCM samples (2, 3, or 4 bytes/sample) to wire integer format cleanly,
-// zero-padding unused LSBs when placing 16-bit or 24-bit samples into a 32-bit DAC container.
-static void ConvertPcmToWire(const uint8_t* src, uint8_t* dst, uint32_t sampleCount, uint32_t srcBytes, uint32_t dstBytes) {
-  if (srcBytes == dstBytes) {
-    std::memcpy(dst, src, static_cast<size_t>(sampleCount) * dstBytes);
-    return;
-  }
-  for (uint32_t i = 0; i < sampleCount; ++i) {
-    int32_t v = 0;
-    const uint8_t* s = src + static_cast<size_t>(i) * srcBytes;
-    if (srcBytes == 2) {
-      int16_t raw = static_cast<int16_t>(static_cast<uint16_t>(s[0]) | (static_cast<uint16_t>(s[1]) << 8));
-      v = static_cast<int32_t>(raw) << 16;
-    } else if (srcBytes == 3) {
-      uint32_t raw = static_cast<uint32_t>(s[0]) | (static_cast<uint32_t>(s[1]) << 8) | (static_cast<uint32_t>(s[2]) << 16);
-      if (raw & 0x800000u) raw |= 0xFF000000u;
-      v = static_cast<int32_t>(raw << 8);
-    } else {
-      v = static_cast<int32_t>(
-          static_cast<uint32_t>(s[0]) |
-          (static_cast<uint32_t>(s[1]) << 8) |
-          (static_cast<uint32_t>(s[2]) << 16) |
-          (static_cast<uint32_t>(s[3]) << 24));
-    }
-
-    uint8_t* d = dst + static_cast<size_t>(i) * dstBytes;
-    if (dstBytes == 4) {
-      uint32_t u = static_cast<uint32_t>(v);
-      d[0] = static_cast<uint8_t>(u & 0xFF);
-      d[1] = static_cast<uint8_t>((u >> 8) & 0xFF);
-      d[2] = static_cast<uint8_t>((u >> 16) & 0xFF);
-      d[3] = static_cast<uint8_t>((u >> 24) & 0xFF);
-    } else if (dstBytes == 3) {
-      uint32_t u = static_cast<uint32_t>(v) >> 8;
-      d[0] = static_cast<uint8_t>(u & 0xFF);
-      d[1] = static_cast<uint8_t>((u >> 8) & 0xFF);
-      d[2] = static_cast<uint8_t>((u >> 16) & 0xFF);
-    } else if (dstBytes == 2) {
-      uint32_t u = static_cast<uint32_t>(v) >> 16;
-      d[0] = static_cast<uint8_t>(u & 0xFF);
-      d[1] = static_cast<uint8_t>((u >> 8) & 0xFF);
+static std::vector<REFERENCE_TIME> BuildWasapiPeriodLadder(REFERENCE_TIME defPeriod, REFERENCE_TIME minPeriod) {
+  const REFERENCE_TIME floorPeriod = std::max<REFERENCE_TIME>(minPeriod, 50000);  // >= 5 ms
+  std::vector<REFERENCE_TIME> raw = {
+    std::max<REFERENCE_TIME>(minPeriod, 400000),  // 40 ms
+    std::max<REFERENCE_TIME>(minPeriod, 200000),  // 20 ms
+    std::max<REFERENCE_TIME>(minPeriod, defPeriod > 0 ? defPeriod : 200000),
+    floorPeriod,
+  };
+  std::vector<REFERENCE_TIME> ladder;
+  for (REFERENCE_TIME p : raw) {
+    if (p > 0 && std::find(ladder.begin(), ladder.end(), p) == ladder.end()) {
+      ladder.push_back(p);
     }
   }
+  return ladder;
 }
 
 struct ExclusiveStateSnapshot {
@@ -397,111 +476,29 @@ struct ExclusiveStateSnapshot {
   bool ended = false;
   bool deviceLost = false;
   bool clockFlowing = false;
+  std::string backend = "none";
   std::string deviceId;
   std::string deviceName;
+  std::string driverName;
   double currentTimeSec = 0.0;
   double durationSec = 0.0;
   uint32_t sourceSampleRateHz = 0;
   uint32_t sourceBitDepth = 0;
   uint32_t sourceChannels = 0;
+  std::string sourceCodec;
+  bool sourceLossless = false;
   uint32_t outputSampleRateHz = 0;
   uint32_t outputBitDepth = 0;
   uint32_t outputContainerBits = 0;
+  uint32_t outputChannels = 0;
+  std::string wireFormat;
+  bool resampled = false;
+  bool channelRemixed = false;
   uint32_t bufferFrames = 0;
   double latencyMs = 0.0;
+  double ringLatencyMs = 0.0;
+  uint32_t trackGeneration = 0;
   std::string error;
-};
-
-class PcmRingBuffer {
- public:
-  void reset(size_t capacityBytes) {
-    std::lock_guard<std::mutex> lock(mu_);
-    buf_.assign(capacityBytes, 0);
-    head_ = 0;
-    tail_ = 0;
-    size_ = 0;
-    eof_ = false;
-  }
-
-  void wakeAll() {
-    std::lock_guard<std::mutex> lock(mu_);
-    cvWrite_.notify_all();
-    cvRead_.notify_all();
-  }
-
-  void clear() {
-    std::lock_guard<std::mutex> lock(mu_);
-    head_ = 0;
-    tail_ = 0;
-    size_ = 0;
-    eof_ = false;
-    cvWrite_.notify_all();
-  }
-
-  size_t availableRead() {
-    std::lock_guard<std::mutex> lock(mu_);
-    return size_;
-  }
-
-  size_t write(const uint8_t* data, size_t len, const std::atomic<bool>& stopFlag, const std::atomic<bool>& seekFlag) {
-    size_t written = 0;
-    while (written < len && !stopFlag.load(std::memory_order_relaxed) && !seekFlag.load(std::memory_order_relaxed)) {
-      std::unique_lock<std::mutex> lock(mu_);
-      if (buf_.empty()) break;
-      size_t freeSpace = buf_.size() - size_;
-      if (freeSpace == 0) {
-        cvWrite_.wait_for(lock, std::chrono::milliseconds(15));
-        continue;
-      }
-      size_t chunk = std::min(len - written, freeSpace);
-      size_t first = std::min(chunk, buf_.size() - tail_);
-      std::memcpy(buf_.data() + tail_, data + written, first);
-      if (chunk > first) {
-        std::memcpy(buf_.data(), data + written + first, chunk - first);
-      }
-      tail_ = (tail_ + chunk) % buf_.size();
-      size_ += chunk;
-      written += chunk;
-      cvRead_.notify_all();
-    }
-    return written;
-  }
-
-  size_t read(uint8_t* out, size_t len) {
-    std::lock_guard<std::mutex> lock(mu_);
-    if (size_ == 0) return 0;
-    size_t chunk = std::min(len, size_);
-    size_t first = std::min(chunk, buf_.size() - head_);
-    std::memcpy(out, buf_.data() + head_, first);
-    if (chunk > first) {
-      std::memcpy(out + first, buf_.data(), chunk - first);
-    }
-    head_ = (head_ + chunk) % buf_.size();
-    size_ -= chunk;
-    cvWrite_.notify_all();
-    return chunk;
-  }
-
-  void markEof(bool eof) {
-    std::lock_guard<std::mutex> lock(mu_);
-    eof_ = eof;
-    cvRead_.notify_all();
-  }
-
-  bool isDrainedAndEof() {
-    std::lock_guard<std::mutex> lock(mu_);
-    return eof_ && size_ == 0;
-  }
-
- private:
-  std::mutex mu_;
-  std::condition_variable cvWrite_;
-  std::condition_variable cvRead_;
-  std::vector<uint8_t> buf_;
-  size_t head_ = 0;
-  size_t tail_ = 0;
-  size_t size_ = 0;
-  bool eof_ = false;
 };
 
 static bool MemoryHasFlacSeektable(const std::vector<uint8_t>& buf) {
@@ -514,9 +511,9 @@ static bool MemoryHasFlacSeektable(const std::vector<uint8_t>& buf) {
                    static_cast<uint32_t>(buf[pos + 3]);
     pos += 4;
     if (pos + len > buf.size()) break;
-    if ((hdr & 0x7F) == 3 && len >= 18) return true;
+    if ((hdr & 0x7Fu) == 3 && len >= 18) return true;
     pos += len;
-    if (hdr & 0x80) break;
+    if (hdr & 0x80u) break;
   }
   return false;
 }
@@ -534,11 +531,11 @@ static bool FileHasFlacSeektable(const std::wstring& path) {
       uint32_t len = (static_cast<uint32_t>(hdr[1]) << 16) |
                      (static_cast<uint32_t>(hdr[2]) << 8) |
                      static_cast<uint32_t>(hdr[3]);
-      if ((hdr[0] & 0x7F) == 3 && len >= 18) {
+      if ((hdr[0] & 0x7Fu) == 3 && len >= 18) {
         ok = true;
         break;
       }
-      if (hdr[0] & 0x80) break;
+      if (hdr[0] & 0x80u) break;
       LARGE_INTEGER move{};
       move.QuadPart = static_cast<LONGLONG>(len);
       if (!SetFilePointerEx(h, move, nullptr, FILE_CURRENT)) break;
@@ -548,31 +545,79 @@ static bool FileHasFlacSeektable(const std::wstring& path) {
   return ok;
 }
 
+static std::vector<uint8_t> ReadLocalFilePrefix(const std::wstring& path, size_t maxBytes = 262144) {
+  HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                         nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+  if (h == INVALID_HANDLE_VALUE) return {};
+  LARGE_INTEGER fileSize{};
+  GetFileSizeEx(h, &fileSize);
+  size_t toRead = fileSize.QuadPart > 0 ? static_cast<size_t>(std::min<LONGLONG>(fileSize.QuadPart, maxBytes)) : maxBytes;
+  std::vector<uint8_t> buf(toRead);
+  DWORD got = 0;
+  if (!ReadFile(h, buf.data(), static_cast<DWORD>(toRead), &got, nullptr)) got = 0;
+  CloseHandle(h);
+  buf.resize(got);
+  return buf;
+}
+
+static const char* CodecNameForMfGuid(const GUID& subType, bool& isLosslessOut) {
+  if (IsEqualGUID(subType, MFAudioFormat_FLAC)) { isLosslessOut = true; return "FLAC"; }
+  if (IsEqualGUID(subType, MFAudioFormat_ALAC)) { isLosslessOut = true; return "ALAC"; }
+  if (IsEqualGUID(subType, MFAudioFormat_PCM)) { isLosslessOut = true; return "PCM"; }
+  if (IsEqualGUID(subType, MFAudioFormat_Float)) { isLosslessOut = true; return "PCM-Float"; }
+  if (IsEqualGUID(subType, MFAudioFormat_AAC)) { isLosslessOut = false; return "AAC"; }
+  if (IsEqualGUID(subType, MFAudioFormat_MP3)) { isLosslessOut = false; return "MP3"; }
+  if (IsEqualGUID(subType, MFAudioFormat_Dolby_DDPlus) || IsEqualGUID(subType, MFAudioFormat_Dolby_AC3)) {
+    isLosslessOut = false;
+    return "E-AC-3";
+  }
+  if (IsEqualGUID(subType, MFAudioFormat_Opus)) { isLosslessOut = false; return "Opus"; }
+  if (IsEqualGUID(subType, MFAudioFormat_Vorbis)) { isLosslessOut = false; return "Vorbis"; }
+  isLosslessOut = false;
+  return "";
+}
+
 class ExclusiveSession {
  public:
-  ~ExclusiveSession() { stop(); }
+  ~ExclusiveSession() { stop(g_processExiting.load(std::memory_order_acquire)); }
+
+  bool isHardwareBusy() const {
+    return hardwareOwned_.load(std::memory_order_acquire);
+  }
+
+  AsioOutputBackend* activeAsioBackend() const {
+    return asioBackend_.get();
+  }
 
   bool start(
       const std::string& filePath,
       std::vector<uint8_t> memoryBytes,
       const std::string& requestedDeviceId,
+      const std::string& requestedBackend,
       double startSec,
       bool startPaused,
+      double volume,
+      uint32_t trackGeneration,
       std::string& errorOut) {
-    stop();
+    stop(false);
 
     filePath_ = filePath;
     memoryBytes_ = std::move(memoryBytes);
-    requestedDeviceId_ = requestedDeviceId;
+    requestedDeviceId_ = TrimAscii(requestedDeviceId);
+    requestedBackend_ = TrimAscii(requestedBackend);
     paused_.store(startPaused, std::memory_order_relaxed);
     ended_.store(false, std::memory_order_relaxed);
     deviceLost_.store(false, std::memory_order_relaxed);
     stopRequested_.store(false, std::memory_order_relaxed);
-    seekPending_.store(false, std::memory_order_relaxed);
+    hardwareOwned_.store(false, std::memory_order_relaxed);
     framesRendered_.store(0, std::memory_order_relaxed);
     framesAudible_.store(0, std::memory_order_relaxed);
     clockFlowing_.store(false, std::memory_order_relaxed);
     clockSampleQpc_.store(0, std::memory_order_relaxed);
+    gain_.store(std::clamp(volume, 0.0, 1.0), std::memory_order_relaxed);
+    trackGeneration_ = trackGeneration;
+    waitEpoch_.fetch_add(1, std::memory_order_acq_rel);
+
     firstSampleAligned_ = false;
     readerPrimed_ = false;
     isFlacStream_ = false;
@@ -581,15 +626,17 @@ class ExclusiveSession {
     seqSkipTargetFrames_.store(-1, std::memory_order_relaxed);
     skipUntilTs100ns_.store(-1, std::memory_order_relaxed);
     needHwAnchor_.store(true, std::memory_order_relaxed);
+    useAsio_ = false;
+    channelRemixed_ = false;
+    resampled_ = false;
     QueryPerformanceFrequency(&qpcFreq_);
 
     {
       std::lock_guard<std::mutex> lk(metaMu_);
       meta_ = ExclusiveStateSnapshot{};
+      meta_.trackGeneration = trackGeneration;
     }
 
-    // Perform COM / Media Foundation / WASAPI Exclusive setup on the dedicated engine thread
-    // so COM is strictly initialized as MTA on the thread owning the client.
     std::mutex initMu;
     std::condition_variable initCv;
     bool initDone = false;
@@ -614,47 +661,61 @@ class ExclusiveSession {
       }
 
       std::string err;
-      if (!openDecoderAndAudio(startSec, err)) {
-        finishInit(false, err);
+      if (!openDecoderAndBackend(startSec, err)) {
+        cleanupResources(false);
         MFShutdown();
+        finishInit(false, err);
         return;
       }
 
+      hardwareOwned_.store(true, std::memory_order_release);
       finishInit(true, {});
       runLoop();
-      cleanupResources();
+      hardwareOwned_.store(false, std::memory_order_release);
+      cleanupResources(g_processExiting.load(std::memory_order_acquire));
       MFShutdown();
     });
 
     std::unique_lock<std::mutex> lk(initMu);
     initCv.wait(lk, [&] { return initDone; });
     if (!initOk) {
-      stop();
+      stop(false);
       return false;
     }
     return true;
   }
 
-  void pause() { paused_.store(true, std::memory_order_relaxed); }
+  void pause() { paused_.store(true, std::memory_order_release); }
 
-  void resume() { paused_.store(false, std::memory_order_relaxed); }
+  void resume() { paused_.store(false, std::memory_order_release); }
+
+  void setVolume(double v) {
+    gain_.store(std::clamp(v, 0.0, 1.0), std::memory_order_release);
+  }
 
   void seek(double sec) {
     if (sec < 0) sec = 0;
     {
       std::lock_guard<std::mutex> lk(seekMu_);
       seekTargetSec_ = sec;
-      seekPending_.store(true, std::memory_order_release);
+      ring_.requestFlush();
     }
     ended_.store(false, std::memory_order_relaxed);
-    ring_.wakeAll();
   }
 
-  void stop() {
+  void stop(bool processExiting) {
+    waitEpoch_.fetch_add(1, std::memory_order_acq_rel);
     stopRequested_.store(true, std::memory_order_release);
-    ring_.wakeAll();
+    ring_.markStreamLost();
     if (wakeEvent_) SetEvent(wakeEvent_);
-    if (engineThread_.joinable()) engineThread_.join();
+    if (engineThread_.joinable()) {
+      if (processExiting) {
+        engineThread_.detach();
+      } else {
+        engineThread_.join();
+      }
+    }
+    hardwareOwned_.store(false, std::memory_order_release);
     {
       std::lock_guard<std::mutex> lk(metaMu_);
       meta_.active = false;
@@ -664,17 +725,20 @@ class ExclusiveSession {
   ExclusiveStateSnapshot state() {
     std::lock_guard<std::mutex> lk(metaMu_);
     ExclusiveStateSnapshot snap = meta_;
-    snap.paused = paused_.load(std::memory_order_relaxed);
-    snap.ended = ended_.load(std::memory_order_relaxed);
-    snap.deviceLost = deviceLost_.load(std::memory_order_relaxed);
-    snap.clockFlowing = clockFlowing_.load(std::memory_order_acquire) && !snap.paused && !snap.ended;
-    if (snap.outputSampleRateHz > 0) {
-      double sec = static_cast<double>(framesAudible_.load(std::memory_order_acquire)) / static_cast<double>(snap.outputSampleRateHz);
-      if (clockFlowing_.load(std::memory_order_acquire) && !snap.paused && !snap.ended && qpcFreq_.QuadPart > 0) {
-        LARGE_INTEGER nowQpc;
+    snap.paused = paused_.load(std::memory_order_acquire);
+    snap.ended = ended_.load(std::memory_order_acquire);
+    snap.deviceLost = deviceLost_.load(std::memory_order_acquire);
+    if (snap.deviceLost && snap.error.empty()) {
+      snap.error = "Audio device disconnected";
+    }
+    snap.clockFlowing = clockFlowing_.load(std::memory_order_acquire) && !snap.paused && !snap.ended && !snap.deviceLost;
+    if (snap.sourceSampleRateHz > 0) {
+      double sec = static_cast<double>(framesAudible_.load(std::memory_order_acquire)) / static_cast<double>(snap.sourceSampleRateHz);
+      if (snap.clockFlowing && qpcFreq_.QuadPart > 0) {
+        LARGE_INTEGER nowQpc{};
         QueryPerformanceCounter(&nowQpc);
         double dt = static_cast<double>(nowQpc.QuadPart - clockSampleQpc_.load(std::memory_order_relaxed)) /
-            static_cast<double>(qpcFreq_.QuadPart);
+                    static_cast<double>(qpcFreq_.QuadPart);
         if (dt > 0.0 && dt < 0.25) sec += dt;
       }
       if (snap.durationSec > 0 && sec > snap.durationSec) sec = snap.durationSec;
@@ -684,10 +748,281 @@ class ExclusiveSession {
   }
 
  private:
-  bool openDecoderAndAudio(double startSec, std::string& errOut) {
+  bool openDecoderAndBackend(double startSec, std::string& errOut) {
+    // Determine whether ASIO or WASAPI Exclusive is requested
+    bool wantAsio = AsciiEqualsIgnoreCase(requestedBackend_, "asio") ||
+                    StartsWithCaseInsensitive(requestedDeviceId_, "asio:");
+    AsioDriverRecord asioDriver{};
+    if (wantAsio) {
+      if (!requestedDeviceId_.empty()) {
+        if (!AsioDiscoveryCache::findById(requestedDeviceId_, asioDriver, false) &&
+            !AsioDiscoveryCache::findById(requestedDeviceId_, asioDriver, true)) {
+          errOut = "Selected ASIO driver is not installed or unavailable";
+          return false;
+        }
+      } else {
+        auto drivers = AsioDiscoveryCache::list(false, false);
+        if (drivers.empty()) drivers = AsioDiscoveryCache::list(true, false);
+        if (drivers.empty()) {
+          errOut = "No ASIO audio drivers found on this PC";
+          return false;
+        }
+        asioDriver = drivers.front();
+      }
+    }
+
+    // Open Media Foundation source
+    HRESULT hr = S_OK;
+    ContainerProbeResult probe{};
+    bool isHttpPath = filePath_.rfind("http://", 0) == 0 || filePath_.rfind("https://", 0) == 0;
+    if (!memoryBytes_.empty()) {
+      probe = ProbeAudioContainerBytes(memoryBytes_.data(), std::min<size_t>(memoryBytes_.size(), 262144));
+      memStream_.reset(SHCreateMemStream(memoryBytes_.data(), static_cast<UINT>(memoryBytes_.size())));
+      if (!memStream_) {
+        errOut = "Failed to allocate stream for native audio decode";
+        return false;
+      }
+      hr = MFCreateMFByteStreamOnStream(memStream_.get(), mfByteStream_.put());
+      if (FAILED(hr)) {
+        errOut = FriendlyError(hr, "Failed to wrap audio buffer for Media Foundation");
+        return false;
+      }
+      hr = MFCreateSourceReaderFromByteStream(mfByteStream_.get(), nullptr, reader_.put());
+    } else {
+      std::wstring wPath = Utf8ToWide(filePath_);
+      if (!isHttpPath && !wPath.empty()) {
+        auto prefix = ReadLocalFilePrefix(wPath);
+        if (!prefix.empty()) probe = ProbeAudioContainerBytes(prefix.data(), prefix.size());
+      }
+      hr = MFCreateSourceReaderFromURL(wPath.c_str(), nullptr, reader_.put());
+    }
+    if (FAILED(hr) || !reader_) {
+      errOut = FriendlyError(hr, "Failed to open audio stream natively");
+      return false;
+    }
+
+    reader_->SetStreamSelection(MF_SOURCE_READER_ALL_STREAMS, FALSE);
+    reader_->SetStreamSelection(MF_SOURCE_READER_FIRST_AUDIO_STREAM, TRUE);
+
+    ComPtr<IMFMediaType> nativeType;
+    hr = reader_->GetNativeMediaType(MF_SOURCE_READER_FIRST_AUDIO_STREAM, 0, nativeType.put());
+    if (FAILED(hr) || !nativeType) {
+      errOut = FriendlyError(hr, "No audio stream found");
+      return false;
+    }
+
+    UINT32 mfRate = 0, mfChannels = 0, mfBits = 0;
+    GUID srcSubType = GUID_NULL;
+    nativeType->GetGUID(MF_MT_SUBTYPE, &srcSubType);
+    nativeType->GetUINT32(MF_MT_AUDIO_SAMPLES_PER_SECOND, &mfRate);
+    nativeType->GetUINT32(MF_MT_AUDIO_NUM_CHANNELS, &mfChannels);
+    nativeType->GetUINT32(MF_MT_AUDIO_BITS_PER_SAMPLE, &mfBits);
+
+    bool mfLossless = false;
+    const char* mfCodec = CodecNameForMfGuid(srcSubType, mfLossless);
+
+    uint32_t srcRate = probe.valid && probe.sampleRateHz > 0 ? probe.sampleRateHz : mfRate;
+    uint32_t srcChannels = probe.valid && probe.channels > 0 ? probe.channels : mfChannels;
+    uint32_t srcBits = 0;
+    bool srcLossless = false;
+    std::string srcCodec = mfCodec;
+
+    if (probe.valid) {
+      srcLossless = probe.lossless;
+      if (!probe.codec.empty()) srcCodec = probe.codec;
+      if (probe.lossless && probe.bitDepth > 0) srcBits = probe.bitDepth;
+    } else if (mfLossless) {
+      srcLossless = true;
+      srcBits = mfBits;
+    }
+
+    isFlacStream_ = IsEqualGUID(srcSubType, MFAudioFormat_FLAC) || srcCodec == "FLAC";
+    if (isFlacStream_) {
+      if (!memoryBytes_.empty()) {
+        hasFlacSeektable_ = MemoryHasFlacSeektable(memoryBytes_);
+      } else if (!filePath_.empty() && !isHttpPath) {
+        hasFlacSeektable_ = FileHasFlacSeektable(Utf8ToWide(filePath_));
+      } else {
+        hasFlacSeektable_ = false;
+      }
+    }
+
+    if (srcRate == 0 || srcChannels == 0) {
+      errOut = "Unsupported audio stream sample rate or channel count";
+      return false;
+    }
+
+    // Request exact integer PCM from Media Foundation (no float intermediate on integer sources!)
+    bool wantFloatDecode = (probe.valid && probe.isFloat) || IsEqualGUID(srcSubType, MFAudioFormat_Float);
+    std::vector<std::pair<GUID, uint32_t>> mfTryOrder;
+    if (wantFloatDecode) {
+      mfTryOrder = {
+        {MFAudioFormat_Float, 32},
+        {MFAudioFormat_PCM, 32},
+        {MFAudioFormat_PCM, 24},
+        {MFAudioFormat_PCM, 16},
+      };
+    } else if (srcBits >= 32) {
+      mfTryOrder = {
+        {MFAudioFormat_PCM, 32},
+        {MFAudioFormat_PCM, 24},
+        {MFAudioFormat_PCM, 16},
+        {MFAudioFormat_Float, 32},
+      };
+    } else if (srcBits == 24 || srcBits == 20) {
+      mfTryOrder = {
+        {MFAudioFormat_PCM, 24},
+        {MFAudioFormat_PCM, 32},
+        {MFAudioFormat_PCM, 16},
+        {MFAudioFormat_Float, 32},
+      };
+    } else {
+      mfTryOrder = {
+        {MFAudioFormat_PCM, 16},
+        {MFAudioFormat_PCM, 24},
+        {MFAudioFormat_PCM, 32},
+        {MFAudioFormat_Float, 32},
+      };
+    }
+
+    bool typeSet = false;
+    for (const auto& req : mfTryOrder) {
+      ComPtr<IMFMediaType> pcmReq;
+      if (FAILED(MFCreateMediaType(pcmReq.put()))) continue;
+      pcmReq->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Audio);
+      pcmReq->SetGUID(MF_MT_SUBTYPE, req.first);
+      pcmReq->SetUINT32(MF_MT_AUDIO_SAMPLES_PER_SECOND, mfRate > 0 ? mfRate : srcRate);
+      pcmReq->SetUINT32(MF_MT_AUDIO_NUM_CHANNELS, mfChannels > 0 ? mfChannels : srcChannels);
+      pcmReq->SetUINT32(MF_MT_AUDIO_BITS_PER_SAMPLE, req.second);
+      if (SUCCEEDED(reader_->SetCurrentMediaType(MF_SOURCE_READER_FIRST_AUDIO_STREAM, nullptr, pcmReq.get()))) {
+        typeSet = true;
+        break;
+      }
+    }
+    if (!typeSet) {
+      errOut = "Media Foundation could not configure PCM output at the source sample rate";
+      return false;
+    }
+
+    ComPtr<IMFMediaType> curType;
+    hr = reader_->GetCurrentMediaType(MF_SOURCE_READER_FIRST_AUDIO_STREAM, curType.put());
+    if (FAILED(hr) || !curType) {
+      errOut = FriendlyError(hr, "Failed reading negotiated PCM type");
+      return false;
+    }
+
+    UINT32 pcmRate = 0, pcmChannels = 0, pcmBits = 0;
+    GUID curSub = GUID_NULL;
+    curType->GetGUID(MF_MT_SUBTYPE, &curSub);
+    curType->GetUINT32(MF_MT_AUDIO_SAMPLES_PER_SECOND, &pcmRate);
+    curType->GetUINT32(MF_MT_AUDIO_NUM_CHANNELS, &pcmChannels);
+    curType->GetUINT32(MF_MT_AUDIO_BITS_PER_SAMPLE, &pcmBits);
+
+    if (pcmRate != srcRate) {
+      errOut = "Native decoder changed sample rate; refusing hidden resampling";
+      return false;
+    }
+    if (pcmChannels != srcChannels) {
+      channelRemixed_ = true;
+    }
+
+    bool decodedFloat = IsEqualGUID(curSub, MFAudioFormat_Float);
+    if (decodedFloat && !wantFloatDecode && srcBits > 24) {
+      // Float32 intermediate cannot preserve >24-bit integer precision cleanly
+      errOut = "Decoder forced float32 intermediate on >24-bit lossless source";
+      return false;
+    }
+
+    SourceSampleFormat srcFmt = SourceSampleFormat::I16;
+    if (decodedFloat) srcFmt = SourceSampleFormat::F32;
+    else if (pcmBits >= 32) srcFmt = SourceSampleFormat::I32;
+    else if (pcmBits == 24) srcFmt = SourceSampleFormat::I24;
+    else srcFmt = SourceSampleFormat::I16;
+
+    double durationSec = 0.0;
+    PROPVARIANT durVar;
+    PropVariantInit(&durVar);
+    if (SUCCEEDED(reader_->GetPresentationAttribute(MF_SOURCE_READER_MEDIASOURCE, MF_PD_DURATION, &durVar))) {
+      if (durVar.vt == VT_UI8) durationSec = static_cast<double>(durVar.uhVal.QuadPart) / 10000000.0;
+      else if (durVar.vt == VT_I8) durationSec = static_cast<double>(durVar.hVal.QuadPart) / 10000000.0;
+    }
+    PropVariantClear(&durVar);
+
+    pcmRate_ = pcmRate;
+    pcmChannels_ = pcmChannels;
+    srcFmt_ = srcFmt;
+    pcmFrameBytes_ = static_cast<size_t>(pcmChannels_) * SourceSampleBytes(srcFmt_);
+
+    // Target ~125 ms lock-free SPSC ring buffer capacity
+    const size_t ringTargetFrames = std::max<size_t>(pcmRate_ / 8, 4096);
+    ring_.reset(pcmFrameBytes_, ringTargetFrames);
+    double ringMs = (static_cast<double>(ringTargetFrames) * 1000.0) / static_cast<double>(pcmRate_);
+
+    // Open ASIO or WASAPI Exclusive BEFORE pulling/consuming live source frames (defer live pull rule)
+    if (wantAsio) {
+      useAsio_ = true;
+      asioBackend_ = std::make_shared<AsioOutputBackend>();
+      AsioOutputBackend::OpenConfig acfg{};
+      acfg.driver = asioDriver;
+      acfg.srcRate = pcmRate_;
+      acfg.srcChannels = pcmChannels_;
+      acfg.srcFmt = srcFmt_;
+      acfg.ring = &ring_;
+      acfg.paused = &paused_;
+      acfg.stopRequested = &stopRequested_;
+      acfg.ended = &ended_;
+      acfg.deviceLost = &deviceLost_;
+      acfg.framesRendered = &framesRendered_;
+      acfg.framesAudible = &framesAudible_;
+      acfg.clockSampleQpc = &clockSampleQpc_;
+      acfg.clockFlowing = &clockFlowing_;
+      acfg.gain = &gain_;
+      acfg.errorOut = &errOut;
+
+      AsioOutputBackend::OpenResult ares{};
+      if (!asioBackend_->openAndStart(acfg, ares)) {
+        errOut = ares.error.empty() ? "ASIO initialization failed" : ares.error;
+        asioBackend_.reset();
+        return false;
+      }
+
+      if (startSec > 0.02) {
+        seekReaderAndArmSkip(startSec, pcmRate_);
+      }
+
+      resampled_ = ares.resampled;
+      channelRemixed_ = channelRemixed_ || ares.channelRemixed;
+
+      std::lock_guard<std::mutex> lk(metaMu_);
+      meta_.active = true;
+      meta_.backend = "asio";
+      meta_.deviceId = asioDriver.id;
+      meta_.deviceName = asioDriver.name;
+      meta_.driverName = asioDriver.keyName;
+      meta_.durationSec = durationSec;
+      meta_.sourceSampleRateHz = srcRate;
+      meta_.sourceBitDepth = srcLossless ? srcBits : 0;
+      meta_.sourceChannels = srcChannels;
+      meta_.sourceCodec = srcCodec;
+      meta_.sourceLossless = srcLossless;
+      meta_.outputSampleRateHz = ares.outputSampleRateHz;
+      meta_.outputBitDepth = ares.outputBitDepth;
+      meta_.outputContainerBits = ares.outputContainerBits;
+      meta_.outputChannels = ares.outputChannels;
+      meta_.wireFormat = ares.wireFormatName;
+      meta_.resampled = resampled_;
+      meta_.channelRemixed = channelRemixed_;
+      meta_.bufferFrames = ares.bufferFrames;
+      meta_.latencyMs = ares.latencyMs;
+      meta_.ringLatencyMs = ringMs;
+      meta_.trackGeneration = trackGeneration_;
+      return true;
+    }
+
+    // ---- WASAPI Exclusive path ----
     ComPtr<IMMDeviceEnumerator> enumerator;
-    HRESULT hr = CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, __uuidof(IMMDeviceEnumerator), reinterpret_cast<void**>(enumerator.put()));
-    if (FAILED(hr)) {
+    hr = CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, __uuidof(IMMDeviceEnumerator), reinterpret_cast<void**>(enumerator.put()));
+    if (FAILED(hr) || !enumerator) {
       errOut = FriendlyError(hr, "Failed to create audio device enumerator");
       return false;
     }
@@ -722,185 +1057,121 @@ class ExclusiveSession {
       }
     }
 
-    if (!memoryBytes_.empty()) {
-      memStream_.reset(SHCreateMemStream(memoryBytes_.data(), static_cast<UINT>(memoryBytes_.size())));
-      if (!memStream_) {
-        errOut = "Failed to allocate stream for native audio decode";
-        return false;
-      }
-      hr = MFCreateMFByteStreamOnStream(memStream_.get(), mfByteStream_.put());
-      if (FAILED(hr)) {
-        errOut = FriendlyError(hr, "Failed to wrap audio buffer for Media Foundation");
-        return false;
-      }
-      hr = MFCreateSourceReaderFromByteStream(mfByteStream_.get(), nullptr, reader_.put());
-    } else {
-      std::wstring wPath = Utf8ToWide(filePath_);
-      hr = MFCreateSourceReaderFromURL(wPath.c_str(), nullptr, reader_.put());
-    }
-    if (FAILED(hr) || !reader_) {
-      errOut = FriendlyError(hr, "Failed to open audio stream natively");
-      return false;
-    }
-
-    reader_->SetStreamSelection(MF_SOURCE_READER_ALL_STREAMS, FALSE);
-    reader_->SetStreamSelection(MF_SOURCE_READER_FIRST_AUDIO_STREAM, TRUE);
-
-    ComPtr<IMFMediaType> nativeType;
-    hr = reader_->GetNativeMediaType(MF_SOURCE_READER_FIRST_AUDIO_STREAM, 0, nativeType.put());
-    if (FAILED(hr) || !nativeType) {
-      errOut = FriendlyError(hr, "No audio stream found");
-      return false;
-    }
-
-    UINT32 srcRate = 0;
-    UINT32 srcChannels = 0;
-    UINT32 srcBits = 0;
-    GUID srcSubType = GUID_NULL;
-    nativeType->GetGUID(MF_MT_SUBTYPE, &srcSubType);
-    nativeType->GetUINT32(MF_MT_AUDIO_SAMPLES_PER_SECOND, &srcRate);
-    nativeType->GetUINT32(MF_MT_AUDIO_NUM_CHANNELS, &srcChannels);
-    nativeType->GetUINT32(MF_MT_AUDIO_BITS_PER_SAMPLE, &srcBits);
-    isFlacStream_ = IsEqualGUID(srcSubType, MFAudioFormat_FLAC);
-    if (isFlacStream_) {
-      if (!memoryBytes_.empty()) {
-        hasFlacSeektable_ = MemoryHasFlacSeektable(memoryBytes_);
-      } else if (!filePath_.empty() && filePath_.rfind("http://", 0) != 0 && filePath_.rfind("https://", 0) != 0) {
-        hasFlacSeektable_ = FileHasFlacSeektable(Utf8ToWide(filePath_));
-      } else {
-        hasFlacSeektable_ = false;
-      }
-    }
-
-    if (srcRate == 0 || srcChannels == 0) {
-      errOut = "Unsupported audio stream sample rate or channel count";
-      return false;
-    }
-
-    // Compressed codecs (AAC/MP3) leave native bits unset: request 16-bit or 24-bit integer PCM at the exact native sample rate.
-    uint32_t requestedBits = (srcBits == 16 || srcBits == 24 || srcBits == 32) ? srcBits : 16;
-    bool typeSet = false;
-    for (uint32_t tryBits : {requestedBits, 16u, 32u}) {
-      ComPtr<IMFMediaType> pcmReq;
-      if (FAILED(MFCreateMediaType(pcmReq.put()))) continue;
-      pcmReq->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Audio);
-      pcmReq->SetGUID(MF_MT_SUBTYPE, MFAudioFormat_PCM);
-      pcmReq->SetUINT32(MF_MT_AUDIO_SAMPLES_PER_SECOND, srcRate);
-      pcmReq->SetUINT32(MF_MT_AUDIO_NUM_CHANNELS, srcChannels);
-      pcmReq->SetUINT32(MF_MT_AUDIO_BITS_PER_SAMPLE, tryBits);
-      if (SUCCEEDED(reader_->SetCurrentMediaType(MF_SOURCE_READER_FIRST_AUDIO_STREAM, nullptr, pcmReq.get()))) {
-        typeSet = true;
-        break;
-      }
-    }
-    if (!typeSet) {
-      errOut = "Media Foundation could not configure integer PCM output at the source sample rate";
-      return false;
-    }
-
-    ComPtr<IMFMediaType> curType;
-    hr = reader_->GetCurrentMediaType(MF_SOURCE_READER_FIRST_AUDIO_STREAM, curType.put());
-    if (FAILED(hr) || !curType) {
-      errOut = FriendlyError(hr, "Failed reading negotiated PCM type");
-      return false;
-    }
-
-    UINT32 pcmRate = 0, pcmChannels = 0, pcmBits = 0;
-    curType->GetUINT32(MF_MT_AUDIO_SAMPLES_PER_SECOND, &pcmRate);
-    curType->GetUINT32(MF_MT_AUDIO_NUM_CHANNELS, &pcmChannels);
-    curType->GetUINT32(MF_MT_AUDIO_BITS_PER_SAMPLE, &pcmBits);
-
-    if (pcmRate != srcRate) {
-      errOut = "Native decoder changed sample rate; refusing hidden resampling";
-      return false;
-    }
-
-    double durationSec = 0.0;
-    PROPVARIANT durVar;
-    PropVariantInit(&durVar);
-    if (SUCCEEDED(reader_->GetPresentationAttribute(MF_SOURCE_READER_MEDIASOURCE, MF_PD_DURATION, &durVar))) {
-      if (durVar.vt == VT_UI8) durationSec = static_cast<double>(durVar.uhVal.QuadPart) / 10000000.0;
-      else if (durVar.vt == VT_I8) durationSec = static_cast<double>(durVar.hVal.QuadPart) / 10000000.0;
-    }
-    PropVariantClear(&durVar);
-
-    if (startSec > 0.02) {
-      seekReaderAndArmSkip(startSec, pcmRate);
-    }
-
-    // Activate WASAPI Exclusive client at exact pcmRate + pcmChannels.
-    hr = device_->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, reinterpret_cast<void**>(audioClient_.put()));
-    if (FAILED(hr) || !audioClient_) {
-      errOut = FriendlyError(hr, "Failed activating WASAPI audio client");
-      return false;
-    }
-
+    // Format + channel negotiation with UAC2 settle/retry & strict COM re-activation
+    WireSampleFormat chosenWireFmt = WireSampleFormat::I16;
     WAVEFORMATEXTENSIBLE chosenExt{};
     WAVEFORMATEX chosenSimple{};
     bool useSimple = false;
-    bool formatMatched = false;
-
-    for (const auto& cand : CandidateWireFormats(pcmBits)) {
-      if (cand.extensible) {
-        WAVEFORMATEXTENSIBLE wfx = MakePcmExtensible(pcmRate, pcmChannels, cand.containerBits, cand.validBits);
-        HRESULT sup = audioClient_->IsFormatSupported(AUDCLNT_SHAREMODE_EXCLUSIVE, &wfx.Format, nullptr);
-        if (sup == S_OK) {
-          chosenExt = wfx;
-          useSimple = false;
-          formatMatched = true;
-          break;
-        }
-      } else {
-        WAVEFORMATEX wfx{};
-        wfx.wFormatTag = WAVE_FORMAT_PCM;
-        wfx.nChannels = static_cast<WORD>(pcmChannels);
-        wfx.nSamplesPerSec = pcmRate;
-        wfx.wBitsPerSample = cand.containerBits;
-        wfx.nBlockAlign = static_cast<WORD>(pcmChannels * (cand.containerBits / 8));
-        wfx.nAvgBytesPerSec = pcmRate * wfx.nBlockAlign;
-        wfx.cbSize = 0;
-        HRESULT sup = audioClient_->IsFormatSupported(AUDCLNT_SHAREMODE_EXCLUSIVE, &wfx, nullptr);
-        if (sup == S_OK) {
-          chosenSimple = wfx;
-          useSimple = true;
-          formatMatched = true;
-          break;
-        }
-      }
-    }
-
-    if (!formatMatched) {
-      errOut = "DAC rejected " + std::to_string(pcmRate) + " Hz / " + std::to_string(pcmBits) + "-bit in WASAPI Exclusive mode";
-      return false;
-    }
-
-    const WAVEFORMATEX* fmtPtr = useSimple ? &chosenSimple : &chosenExt.Format;
-    REFERENCE_TIME defPeriod = 0, minPeriod = 0;
-    audioClient_->GetDevicePeriod(&defPeriod, &minPeriod);
-    REFERENCE_TIME bufferDur = std::max<REFERENCE_TIME>(minPeriod, std::max<REFERENCE_TIME>(defPeriod, 200000)); // >= 20ms
-
-    hr = audioClient_->Initialize(AUDCLNT_SHAREMODE_EXCLUSIVE, AUDCLNT_STREAMFLAGS_EVENTCALLBACK, bufferDur, bufferDur, fmtPtr, nullptr);
-    if (hr == AUDCLNT_E_BUFFER_SIZE_NOT_ALIGNED) {
-      UINT32 unalignedFrames = 0;
-      hr = audioClient_->GetBufferSize(&unalignedFrames);
-      if (SUCCEEDED(hr) && unalignedFrames > 0) {
-        audioClient_.reset();
-        REFERENCE_TIME alignedDur = static_cast<REFERENCE_TIME>((10000.0 * 1000.0 * unalignedFrames / pcmRate) + 0.5);
-        hr = device_->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, reinterpret_cast<void**>(audioClient_.put()));
-        if (SUCCEEDED(hr) && audioClient_) {
-          hr = audioClient_->Initialize(AUDCLNT_SHAREMODE_EXCLUSIVE, AUDCLNT_STREAMFLAGS_EVENTCALLBACK, alignedDur, alignedDur, fmtPtr, nullptr);
-        }
-      }
-    }
-    if (FAILED(hr)) {
-      errOut = FriendlyError(hr, "WASAPI Exclusive initialization failed");
-      return false;
-    }
-
+    uint32_t outChannels = pcmChannels_;
     UINT32 bufferFrames = 0;
-    hr = audioClient_->GetBufferSize(&bufferFrames);
-    if (FAILED(hr) || bufferFrames == 0) {
-      errOut = FriendlyError(hr, "Failed getting exclusive buffer size");
+    bool initialized = false;
+    HRESULT lastHr = E_FAIL;
+
+    std::vector<uint32_t> channelAttempts = {pcmChannels_};
+    if (pcmChannels_ > 1) channelAttempts.push_back(1);
+
+    const auto wireCandidates = CandidateWasapiWireFormats(pcmBits, decodedFloat);
+
+    for (int settleAttempt = 0; settleAttempt < 3 && !initialized && !stopRequested_.load(std::memory_order_acquire); ++settleAttempt) {
+      if (settleAttempt > 0) {
+        // USB UAC2 rate switches / AUDCLNT_E_DEVICE_IN_USE settle window
+        std::this_thread::sleep_for(std::chrono::milliseconds(35));
+      }
+
+      for (uint32_t tryCh : channelAttempts) {
+        ComPtr<IAudioClient> probeClient;
+        hr = device_->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, reinterpret_cast<void**>(probeClient.put()));
+        if (FAILED(hr) || !probeClient) {
+          lastHr = hr;
+          continue;
+        }
+
+        for (const auto& cand : wireCandidates) {
+          WAVEFORMATEXTENSIBLE wfxExt{};
+          WAVEFORMATEX wfxSimple{};
+          const WAVEFORMATEX* fmtPtr = nullptr;
+
+          if (cand.extensible) {
+            wfxExt = MakeWasapiExtensible(pcmRate_, tryCh, cand.format);
+            fmtPtr = &wfxExt.Format;
+          } else {
+            uint16_t bits = WireContainerBits(cand.format);
+            wfxSimple.wFormatTag = WAVE_FORMAT_PCM;
+            wfxSimple.nChannels = static_cast<WORD>(tryCh);
+            wfxSimple.nSamplesPerSec = pcmRate_;
+            wfxSimple.wBitsPerSample = bits;
+            wfxSimple.nBlockAlign = static_cast<WORD>(tryCh * (bits / 8));
+            wfxSimple.nAvgBytesPerSec = pcmRate_ * wfxSimple.nBlockAlign;
+            wfxSimple.cbSize = 0;
+            fmtPtr = &wfxSimple;
+          }
+
+          if (probeClient->IsFormatSupported(AUDCLNT_SHAREMODE_EXCLUSIVE, fmtPtr, nullptr) != S_OK) {
+            continue;
+          }
+
+          REFERENCE_TIME defPeriod = 0, minPeriod = 0;
+          probeClient->GetDevicePeriod(&defPeriod, &minPeriod);
+          auto periodLadder = BuildWasapiPeriodLadder(defPeriod, minPeriod);
+
+          for (REFERENCE_TIME tryDur : periodLadder) {
+            audioClient_.reset();
+            hr = device_->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, reinterpret_cast<void**>(audioClient_.put()));
+            if (FAILED(hr) || !audioClient_) {
+              lastHr = hr;
+              continue;
+            }
+
+            hr = audioClient_->Initialize(AUDCLNT_SHAREMODE_EXCLUSIVE, AUDCLNT_STREAMFLAGS_EVENTCALLBACK, tryDur, tryDur, fmtPtr, nullptr);
+            if (hr == AUDCLNT_E_BUFFER_SIZE_NOT_ALIGNED) {
+              UINT32 unalignedFrames = 0;
+              HRESULT bsHr = audioClient_->GetBufferSize(&unalignedFrames);
+              audioClient_.reset();  // Strict COM re-activation: release and re-activate fresh IAudioClient
+              if (SUCCEEDED(bsHr) && unalignedFrames > 0) {
+                REFERENCE_TIME alignedDur = static_cast<REFERENCE_TIME>(std::llround(10000000.0 * unalignedFrames / pcmRate_));
+                hr = device_->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, reinterpret_cast<void**>(audioClient_.put()));
+                if (SUCCEEDED(hr) && audioClient_) {
+                  hr = audioClient_->Initialize(AUDCLNT_SHAREMODE_EXCLUSIVE, AUDCLNT_STREAMFLAGS_EVENTCALLBACK, alignedDur, alignedDur, fmtPtr, nullptr);
+                }
+              }
+            }
+
+            if (SUCCEEDED(hr)) {
+              UINT32 gotBuf = 0;
+              if (SUCCEEDED(audioClient_->GetBufferSize(&gotBuf)) && gotBuf > 0) {
+                bufferFrames = gotBuf;
+                chosenWireFmt = cand.format;
+                chosenExt = wfxExt;
+                chosenSimple = wfxSimple;
+                useSimple = !cand.extensible;
+                outChannels = tryCh;
+                channelRemixed_ = (tryCh != srcChannels);
+                initialized = true;
+                break;
+              }
+            }
+
+            lastHr = hr;
+            audioClient_.reset();
+            if (hr == AUDCLNT_E_DEVICE_IN_USE || hr == AUDCLNT_E_EXCLUSIVE_MODE_NOT_ALLOWED) {
+              break;
+            }
+          }
+          if (initialized || lastHr == AUDCLNT_E_EXCLUSIVE_MODE_NOT_ALLOWED) break;
+        }
+        if (initialized || lastHr == AUDCLNT_E_EXCLUSIVE_MODE_NOT_ALLOWED) break;
+      }
+      if (lastHr == AUDCLNT_E_EXCLUSIVE_MODE_NOT_ALLOWED) break;
+    }
+
+    if (!initialized || !audioClient_) {
+      if (lastHr == AUDCLNT_E_DEVICE_IN_USE || lastHr == AUDCLNT_E_EXCLUSIVE_MODE_NOT_ALLOWED || lastHr == AUDCLNT_E_DEVICE_INVALIDATED) {
+        errOut = FriendlyError(lastHr, "WASAPI Exclusive initialization failed");
+      } else if (lastHr != E_FAIL) {
+        errOut = FriendlyError(lastHr, "WASAPI Exclusive initialization failed");
+      } else {
+        errOut = "DAC rejected " + std::to_string(pcmRate_) + " Hz / " + std::to_string(pcmBits) + "-bit in WASAPI Exclusive mode";
+      }
       return false;
     }
 
@@ -927,34 +1198,57 @@ class ExclusiveSession {
       if (FAILED(audioClock_->GetFrequency(&clockFreq_))) clockFreq_ = 0;
     }
 
-    pcmRate_ = pcmRate;
-    pcmChannels_ = pcmChannels;
-    pcmBytesPerSample_ = pcmBits / 8;
-    wireBytesPerSample_ = fmtPtr->wBitsPerSample / 8;
-    wireBlockAlign_ = fmtPtr->nBlockAlign;
+    wireFmt_ = chosenWireFmt;
+    outChannels_ = outChannels;
+    wireBlockAlign_ = static_cast<uint32_t>(outChannels_) * WireContainerBytes(wireFmt_);
     bufferFrames_ = bufferFrames;
-    uint32_t validBits = useSimple ? chosenSimple.wBitsPerSample : chosenExt.Samples.wValidBitsPerSample;
 
-    // 1 second PCM ring buffer so decoder runs well ahead of hardware callbacks without stalls.
-    size_t pcmFrameBytes = static_cast<size_t>(pcmChannels_) * pcmBytesPerSample_;
-    ring_.reset(pcmFrameBytes * pcmRate_);
+    // Prefill hardware buffer with silence and call Start() BEFORE pulling live source frames
+    BYTE* initData = nullptr;
+    if (SUCCEEDED(renderClient_->GetBuffer(bufferFrames_, &initData)) && initData) {
+      std::memset(initData, 0, static_cast<size_t>(bufferFrames_) * wireBlockAlign_);
+      renderClient_->ReleaseBuffer(bufferFrames_, AUDCLNT_BUFFERFLAGS_SILENT);
+    }
+
+    HRESULT startHr = audioClient_->Start();
+    if (FAILED(startHr)) {
+      errOut = FriendlyError(startHr, "Failed starting WASAPI Exclusive stream");
+      return false;
+    }
+
+    if (startSec > 0.02) {
+      seekReaderAndArmSkip(startSec, pcmRate_);
+    }
 
     {
       std::lock_guard<std::mutex> lk(metaMu_);
       meta_.active = true;
+      meta_.backend = "wasapi";
       meta_.deviceId = devId;
       meta_.deviceName = devName;
+      meta_.driverName = devName;
       meta_.durationSec = durationSec;
       meta_.sourceSampleRateHz = srcRate;
-      meta_.sourceBitDepth = srcBits > 0 ? srcBits : pcmBits;
+      meta_.sourceBitDepth = srcLossless ? srcBits : 0;
       meta_.sourceChannels = srcChannels;
-      meta_.outputSampleRateHz = pcmRate;
-      meta_.outputBitDepth = validBits;
-      meta_.outputContainerBits = fmtPtr->wBitsPerSample;
+      meta_.sourceCodec = srcCodec;
+      meta_.sourceLossless = srcLossless;
+      meta_.outputSampleRateHz = pcmRate_;
+      meta_.outputBitDepth = WirePrecisionBits(wireFmt_);
+      meta_.outputContainerBits = WireContainerBits(wireFmt_);
+      meta_.outputChannels = outChannels_;
+      meta_.wireFormat = WireFormatName(wireFmt_);
+      meta_.resampled = false;
+      meta_.channelRemixed = channelRemixed_;
       meta_.bufferFrames = bufferFrames;
-      meta_.latencyMs = (static_cast<double>(bufferFrames) * 1000.0) / static_cast<double>(pcmRate);
+      meta_.latencyMs = (static_cast<double>(bufferFrames) * 1000.0) / static_cast<double>(pcmRate_);
+      meta_.ringLatencyMs = ringMs;
+      meta_.trackGeneration = trackGeneration_;
     }
 
+    (void)chosenExt;
+    (void)chosenSimple;
+    (void)useSimple;
     return true;
   }
 
@@ -963,8 +1257,6 @@ class ExclusiveSession {
     const double clampedSec = std::max(0.0, targetSec);
     const uint64_t targetFrames = static_cast<uint64_t>(std::llround(clampedSec * static_cast<double>(pcmRate)));
 
-    // Windows MFFlacSource linearly guesses byte offsets and stamps fake sampleTs when a FLAC stream lacks
-    // a SEEKTABLE. Decode sequentially from frame 0 and count exact PCM frames instead of mis-seeking.
     if (isFlacStream_ && !hasFlacSeektable_) {
       if (readerPrimed_ || clampedSec <= 0.02) {
         PROPVARIANT zeroVar;
@@ -974,7 +1266,6 @@ class ExclusiveSession {
         reader_->SetCurrentPosition(GUID_NULL, zeroVar);
         PropVariantClear(&zeroVar);
       }
-      ring_.markEof(false);
       seqDecodedFrames_ = 0;
       skipUntilTs100ns_.store(-1, std::memory_order_release);
       seqSkipTargetFrames_.store(clampedSec > 0.02 ? static_cast<int64_t>(targetFrames) : -1, std::memory_order_release);
@@ -987,7 +1278,6 @@ class ExclusiveSession {
     }
 
     if (!readerPrimed_ && clampedSec > 0.02) {
-      // Windows MFFlacSource ignores SetCurrentPosition before the first ReadSample initializes decoder state.
       for (int i = 0; i < 4; ++i) {
         DWORD primeFlags = 0;
         ComPtr<IMFSample> primeSample;
@@ -1004,7 +1294,6 @@ class ExclusiveSession {
     posVar.hVal.QuadPart = target100ns;
     reader_->SetCurrentPosition(GUID_NULL, posVar);
     PropVariantClear(&posVar);
-    ring_.markEof(false);
     seqSkipTargetFrames_.store(-1, std::memory_order_release);
     skipUntilTs100ns_.store(clampedSec > 0.02 ? target100ns : -1, std::memory_order_release);
     framesRendered_.store(targetFrames, std::memory_order_relaxed);
@@ -1014,180 +1303,225 @@ class ExclusiveSession {
     firstSampleAligned_ = (clampedSec > 0.02);
   }
 
-  void runLoop() {
-    // Start dedicated decoder worker so WASAPI callbacks never block on file I/O or FLAC decode.
-    decoderThread_ = std::thread([this]() {
-      ComScope com;
-      std::vector<uint8_t> decodeTmp;
-      while (!stopRequested_.load(std::memory_order_acquire)) {
-        if (seekPending_.load(std::memory_order_acquire)) {
-          double target = 0.0;
-          {
-            std::lock_guard<std::mutex> lk(seekMu_);
-            target = seekTargetSec_;
-            seekPending_.store(false, std::memory_order_release);
+  void runDecoderLoop() {
+    ComScope com;
+    const uint64_t myWaitEpoch = waitEpoch_.load(std::memory_order_acquire);
+    while (!stopRequested_.load(std::memory_order_acquire) &&
+           !ring_.isStreamLost() &&
+           waitEpoch_.load(std::memory_order_acquire) == myWaitEpoch) {
+      if (ring_.isFlushPending()) {
+        double target = 0.0;
+        uint64_t req = 0;
+        {
+          std::lock_guard<std::mutex> lk(seekMu_);
+          target = seekTargetSec_;
+          req = ring_.pendingFlushEpoch();
+        }
+        seekReaderAndArmSkip(target, pcmRate_);
+        ring_.acknowledgeFlushProducer(req);
+      }
+
+      if (ring_.isDrainedAndEof()) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(15));
+        continue;
+      }
+
+      DWORD flags = 0;
+      LONGLONG sampleTs = -1;
+      ComPtr<IMFSample> sample;
+      HRESULT hr = reader_->ReadSample(
+          MF_SOURCE_READER_FIRST_AUDIO_STREAM, 0, nullptr, &flags, &sampleTs, sample.put());
+      readerPrimed_ = true;
+      if (FAILED(hr) || (flags & MF_SOURCE_READERF_ENDOFSTREAM)) {
+        skipUntilTs100ns_.store(-1, std::memory_order_release);
+        seqSkipTargetFrames_.store(-1, std::memory_order_release);
+        ring_.markEof(true);
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        continue;
+      }
+      if (!sample) continue;
+
+      ComPtr<IMFMediaBuffer> mbuf;
+      if (FAILED(sample->ConvertToContiguousBuffer(mbuf.put())) || !mbuf) continue;
+      BYTE* rawPtr = nullptr;
+      DWORD rawLen = 0;
+      if (SUCCEEDED(mbuf->Lock(&rawPtr, nullptr, &rawLen)) && rawPtr && rawLen > 0) {
+        BYTE* writePtr = rawPtr;
+        DWORD writeLen = rawLen;
+        const int64_t seqTarget = seqSkipTargetFrames_.load(std::memory_order_acquire);
+        const LONGLONG skipUntil = skipUntilTs100ns_.load(std::memory_order_acquire);
+        if (seqTarget >= 0) {
+          const size_t sampleFrames = pcmFrameBytes_ > 0 ? (static_cast<size_t>(rawLen) / pcmFrameBytes_) : 0;
+          const uint64_t startFrame = seqDecodedFrames_;
+          const uint64_t endFrame = startFrame + sampleFrames;
+          seqDecodedFrames_ = endFrame;
+          if (endFrame <= static_cast<uint64_t>(seqTarget)) {
+            mbuf->Unlock();
+            continue;
           }
-          ring_.clear();
-          seekReaderAndArmSkip(target, pcmRate_);
-        }
-
-        if (ring_.isDrainedAndEof()) {
-          std::this_thread::sleep_for(std::chrono::milliseconds(15));
-          continue;
-        }
-
-        DWORD flags = 0;
-        LONGLONG sampleTs = -1;
-        ComPtr<IMFSample> sample;
-        HRESULT hr = reader_->ReadSample(
-            MF_SOURCE_READER_FIRST_AUDIO_STREAM, 0, nullptr, &flags, &sampleTs, sample.put());
-        readerPrimed_ = true;
-        if (FAILED(hr) || (flags & MF_SOURCE_READERF_ENDOFSTREAM)) {
-          skipUntilTs100ns_.store(-1, std::memory_order_release);
+          if (startFrame < static_cast<uint64_t>(seqTarget) && sampleFrames > 0) {
+            const size_t trimFrames = static_cast<size_t>(static_cast<uint64_t>(seqTarget) - startFrame);
+            const size_t trimBytes = trimFrames * pcmFrameBytes_;
+            writePtr += trimBytes;
+            writeLen -= static_cast<DWORD>(trimBytes);
+          }
+          const uint64_t alignedFrames = static_cast<uint64_t>(seqTarget);
+          framesRendered_.store(alignedFrames, std::memory_order_relaxed);
+          framesAudible_.store(alignedFrames, std::memory_order_release);
+          needHwAnchor_.store(true, std::memory_order_release);
           seqSkipTargetFrames_.store(-1, std::memory_order_release);
-          ring_.markEof(true);
-          std::this_thread::sleep_for(std::chrono::milliseconds(20));
-          continue;
-        }
-        if (flags & (MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED | MF_SOURCE_READERF_STREAMTICK)) {
-          if (!sample) continue;
-        }
-        if (!sample) continue;
-
-        ComPtr<IMFMediaBuffer> mbuf;
-        if (FAILED(sample->ConvertToContiguousBuffer(mbuf.put())) || !mbuf) continue;
-        BYTE* rawPtr = nullptr;
-        DWORD rawLen = 0;
-        if (SUCCEEDED(mbuf->Lock(&rawPtr, nullptr, &rawLen)) && rawPtr && rawLen > 0) {
-          BYTE* writePtr = rawPtr;
-          DWORD writeLen = rawLen;
-          const int64_t seqTarget = seqSkipTargetFrames_.load(std::memory_order_acquire);
-          const LONGLONG skipUntil = skipUntilTs100ns_.load(std::memory_order_acquire);
-          if (seqTarget >= 0) {
-            const size_t pcmFrameBytes = static_cast<size_t>(pcmChannels_) * pcmBytesPerSample_;
-            const size_t sampleFrames = pcmFrameBytes > 0 ? (static_cast<size_t>(rawLen) / pcmFrameBytes) : 0;
-            const uint64_t startFrame = seqDecodedFrames_;
-            const uint64_t endFrame = startFrame + sampleFrames;
-            seqDecodedFrames_ = endFrame;
-            if (endFrame <= static_cast<uint64_t>(seqTarget)) {
-              mbuf->Unlock();
-              continue;
-            }
-            if (startFrame < static_cast<uint64_t>(seqTarget) && sampleFrames > 0) {
-              const size_t trimFrames = static_cast<size_t>(static_cast<uint64_t>(seqTarget) - startFrame);
-              const size_t trimBytes = trimFrames * pcmFrameBytes;
-              writePtr += trimBytes;
-              writeLen -= static_cast<DWORD>(trimBytes);
-            }
-            const uint64_t alignedFrames = static_cast<uint64_t>(seqTarget);
+          firstSampleAligned_ = true;
+        } else if (skipUntil >= 0 && sampleTs >= 0) {
+          const size_t sampleFrames = pcmFrameBytes_ > 0 ? (static_cast<size_t>(rawLen) / pcmFrameBytes_) : 0;
+          const LONGLONG sampleDur100ns = pcmRate_ > 0
+              ? static_cast<LONGLONG>(std::llround(static_cast<double>(sampleFrames) * 10000000.0 / pcmRate_))
+              : 0;
+          const LONGLONG sampleEnd100ns = sampleTs + sampleDur100ns;
+          if (sampleEnd100ns <= skipUntil) {
+            mbuf->Unlock();
+            continue;
+          }
+          if (sampleTs < skipUntil && sampleFrames > 0) {
+            const size_t trimFrames = std::min<size_t>(
+                sampleFrames - 1,
+                static_cast<size_t>((static_cast<double>(skipUntil - sampleTs) / 10000000.0) * pcmRate_));
+            const size_t trimBytes = trimFrames * pcmFrameBytes_;
+            writePtr += trimBytes;
+            writeLen -= static_cast<DWORD>(trimBytes);
+            const LONGLONG actualStart100ns = sampleTs
+                + static_cast<LONGLONG>(std::llround(static_cast<double>(trimFrames) * 10000000.0 / pcmRate_));
+            const uint64_t alignedFrames =
+                static_cast<uint64_t>(std::llround((static_cast<double>(actualStart100ns) / 10000000.0) * pcmRate_));
             framesRendered_.store(alignedFrames, std::memory_order_relaxed);
             framesAudible_.store(alignedFrames, std::memory_order_release);
             needHwAnchor_.store(true, std::memory_order_release);
-            seqSkipTargetFrames_.store(-1, std::memory_order_release);
-            firstSampleAligned_ = true;
-          } else if (skipUntil >= 0 && sampleTs >= 0) {
-            const size_t pcmFrameBytes = static_cast<size_t>(pcmChannels_) * pcmBytesPerSample_;
-            const size_t sampleFrames = pcmFrameBytes > 0 ? (static_cast<size_t>(rawLen) / pcmFrameBytes) : 0;
-            const LONGLONG sampleDur100ns = pcmRate_ > 0
-                ? static_cast<LONGLONG>(std::llround(static_cast<double>(sampleFrames) * 10000000.0 / pcmRate_))
-                : 0;
-            const LONGLONG sampleEnd100ns = sampleTs + sampleDur100ns;
-            if (sampleEnd100ns <= skipUntil) {
-              mbuf->Unlock();
-              continue;
-            }
-            if (sampleTs < skipUntil && sampleFrames > 0) {
-              const size_t trimFrames = std::min<size_t>(
-                  sampleFrames - 1,
-                  static_cast<size_t>((static_cast<double>(skipUntil - sampleTs) / 10000000.0) * pcmRate_));
-              const size_t trimBytes = trimFrames * pcmFrameBytes;
-              writePtr += trimBytes;
-              writeLen -= static_cast<DWORD>(trimBytes);
-              const LONGLONG actualStart100ns = sampleTs
-                  + static_cast<LONGLONG>(std::llround(static_cast<double>(trimFrames) * 10000000.0 / pcmRate_));
-              const uint64_t alignedFrames =
-                  static_cast<uint64_t>(std::llround((static_cast<double>(actualStart100ns) / 10000000.0) * pcmRate_));
-              framesRendered_.store(alignedFrames, std::memory_order_relaxed);
-              framesAudible_.store(alignedFrames, std::memory_order_release);
-              needHwAnchor_.store(true, std::memory_order_release);
-            } else {
-              const uint64_t alignedFrames =
-                  static_cast<uint64_t>(std::llround((static_cast<double>(sampleTs) / 10000000.0) * pcmRate_));
-              framesRendered_.store(alignedFrames, std::memory_order_relaxed);
-              framesAudible_.store(alignedFrames, std::memory_order_release);
-              needHwAnchor_.store(true, std::memory_order_release);
-            }
-            skipUntilTs100ns_.store(-1, std::memory_order_release);
-            firstSampleAligned_ = true;
-          } else if (!firstSampleAligned_ && sampleTs >= 0) {
-            firstSampleAligned_ = true;
-            if (sampleTs > 0 && sampleTs < 50000000) {
-              const uint64_t alignedFrames =
-                  static_cast<uint64_t>(std::llround((static_cast<double>(sampleTs) / 10000000.0) * pcmRate_));
-              framesRendered_.store(alignedFrames, std::memory_order_relaxed);
-              framesAudible_.store(alignedFrames, std::memory_order_release);
-              needHwAnchor_.store(true, std::memory_order_release);
-            }
+          } else {
+            const uint64_t alignedFrames =
+                static_cast<uint64_t>(std::llround((static_cast<double>(sampleTs) / 10000000.0) * pcmRate_));
+            framesRendered_.store(alignedFrames, std::memory_order_relaxed);
+            framesAudible_.store(alignedFrames, std::memory_order_release);
+            needHwAnchor_.store(true, std::memory_order_release);
           }
-          ring_.write(writePtr, writeLen, stopRequested_, seekPending_);
-          mbuf->Unlock();
+          skipUntilTs100ns_.store(-1, std::memory_order_release);
+          firstSampleAligned_ = true;
+        } else if (!firstSampleAligned_ && sampleTs >= 0) {
+          firstSampleAligned_ = true;
+          if (sampleTs > 0 && sampleTs < 50000000) {
+            const uint64_t alignedFrames =
+                static_cast<uint64_t>(std::llround((static_cast<double>(sampleTs) / 10000000.0) * pcmRate_));
+            framesRendered_.store(alignedFrames, std::memory_order_relaxed);
+            framesAudible_.store(alignedFrames, std::memory_order_release);
+            needHwAnchor_.store(true, std::memory_order_release);
+          }
         }
+
+        // Write into lock-free ring, yielding briefly when full and breaking immediately on seek/stop/loss.
+        size_t written = 0;
+        while (written < writeLen &&
+               !stopRequested_.load(std::memory_order_acquire) &&
+               !ring_.isStreamLost() &&
+               !ring_.isFlushPending() &&
+               waitEpoch_.load(std::memory_order_acquire) == myWaitEpoch) {
+          size_t n = ring_.writeSome(writePtr + written, writeLen - written);
+          if (n > 0) {
+            written += n;
+          } else {
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+          }
+        }
+        mbuf->Unlock();
       }
-    });
-
-    // Wait briefly so post-seek / initial PCM frames are buffered before hardware clock starts.
-    const size_t pcmFrameBytes = static_cast<size_t>(pcmChannels_) * pcmBytesPerSample_;
-    const size_t minPrefill = std::min<size_t>(pcmFrameBytes * bufferFrames_ * 2, pcmFrameBytes * pcmRate_ / 4);
-    for (int i = 0; i < 400 && !stopRequested_.load(std::memory_order_relaxed); ++i) {
-      const bool skipDone = skipUntilTs100ns_.load(std::memory_order_acquire) < 0 &&
-          seqSkipTargetFrames_.load(std::memory_order_acquire) < 0;
-      if ((skipDone && ring_.availableRead() >= minPrefill) || ring_.isDrainedAndEof()) break;
-      std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
+  }
 
-    DWORD taskIdx = 0;
-    HANDLE mmTask = AvSetMmThreadCharacteristicsW(L"Pro Audio", &taskIdx);
+  void runLoop() {
+    decoderThread_ = std::thread([this]() { runDecoderLoop(); });
 
-    BYTE* initData = nullptr;
-    if (SUCCEEDED(renderClient_->GetBuffer(bufferFrames_, &initData)) && initData) {
-      std::memset(initData, 0, static_cast<size_t>(bufferFrames_) * wireBlockAlign_);
-      renderClient_->ReleaseBuffer(bufferFrames_, AUDCLNT_BUFFERFLAGS_SILENT);
-    }
-
-    HRESULT startHr = audioClient_->Start();
-    if (FAILED(startHr)) {
-      {
-        std::lock_guard<std::mutex> lk(metaMu_);
-        meta_.error = FriendlyError(startHr, "Failed starting WASAPI Exclusive stream");
+    if (useAsio_) {
+      // ASIO callback thread pulls directly from lock-free ring; monitor stop/disconnect/reset here.
+      while (!stopRequested_.load(std::memory_order_acquire)) {
+        if (asioBackend_ && asioBackend_->isResetRequested()) {
+          {
+            std::lock_guard<std::mutex> lk(metaMu_);
+            meta_.error = "ASIO driver requested reset or changed sample rate";
+          }
+          ring_.markStreamLost();
+          deviceLost_.store(true, std::memory_order_release);
+          break;
+        }
+        if (deviceLost_.load(std::memory_order_acquire)) {
+          {
+            std::lock_guard<std::mutex> lk(metaMu_);
+            if (meta_.error.empty()) meta_.error = "ASIO device disconnected";
+          }
+          ring_.markStreamLost();
+          break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
       }
       stopRequested_.store(true, std::memory_order_release);
-      if (decoderThread_.joinable()) decoderThread_.join();
-      if (mmTask) AvRevertMmThreadCharacteristics(mmTask);
+      ring_.markStreamLost();
+      if (decoderThread_.joinable()) {
+        if (g_processExiting.load(std::memory_order_acquire)) decoderThread_.detach();
+        else decoderThread_.join();
+      }
       return;
     }
 
-    std::vector<uint8_t> pcmScratch(static_cast<size_t>(bufferFrames_) * pcmFrameBytes);
+    // WASAPI Exclusive real-time event loop (zero locks in RT path)
+    DWORD taskIdx = 0;
+    HANDLE mmTask = AvSetMmThreadCharacteristicsW(L"Pro Audio", &taskIdx);
+
+    std::vector<uint8_t> pcmScratch(static_cast<size_t>(bufferFrames_) * pcmFrameBytes_);
     bool hwAnchorSet = false;
     UINT64 hwAnchorDevPos = 0;
     uint64_t hwAnchorTrackFrames = 0;
+    int consecutiveTimeouts = 0;
 
     while (!stopRequested_.load(std::memory_order_acquire)) {
-      DWORD waitRes = WaitForSingleObject(wakeEvent_, 250);
+      DWORD waitRes = WaitForSingleObject(wakeEvent_, 200);
       if (stopRequested_.load(std::memory_order_acquire)) break;
-      if (waitRes != WAIT_OBJECT_0 && waitRes != WAIT_TIMEOUT) break;
 
-      // In exclusive event-driven mode, bufferFrames_ is the period buffer ready on wake.
+      if (waitRes == WAIT_TIMEOUT) {
+        ring_.serviceFlushWhenIdle();
+        if (++consecutiveTimeouts >= 10) {
+          {
+            std::lock_guard<std::mutex> lk(metaMu_);
+            meta_.error = "Audio device stalled (hardware clock stopped)";
+          }
+          ring_.markStreamLost();
+          deviceLost_.store(true, std::memory_order_release);
+          break;
+        }
+        continue;
+      }
+      if (waitRes != WAIT_OBJECT_0) {
+        {
+          std::lock_guard<std::mutex> lk(metaMu_);
+          meta_.error = "Audio event wait failed";
+        }
+        ring_.markStreamLost();
+        deviceLost_.store(true, std::memory_order_release);
+        break;
+      }
+      consecutiveTimeouts = 0;
+
+      // Full-period write without GetCurrentPadding() (required for USB DACs like JadeAudio JA11)
       BYTE* outData = nullptr;
       HRESULT hr = renderClient_->GetBuffer(bufferFrames_, &outData);
       if (hr == AUDCLNT_E_DEVICE_INVALIDATED) {
-        deviceLost_.store(true, std::memory_order_relaxed);
-        std::lock_guard<std::mutex> lk(metaMu_);
-        meta_.error = "External audio device was disconnected";
+        {
+          std::lock_guard<std::mutex> lk(metaMu_);
+          meta_.error = "External audio device was disconnected";
+        }
+        ring_.markStreamLost();
+        deviceLost_.store(true, std::memory_order_release);
         break;
       }
       if (FAILED(hr) || !outData) continue;
 
-      if (paused_.load(std::memory_order_relaxed) || seekPending_.load(std::memory_order_relaxed)) {
+      if (paused_.load(std::memory_order_acquire) || ring_.isFlushPending()) {
+        ring_.serviceFlushWhenIdle();
         std::memset(outData, 0, static_cast<size_t>(bufferFrames_) * wireBlockAlign_);
         renderClient_->ReleaseBuffer(bufferFrames_, AUDCLNT_BUFFERFLAGS_SILENT);
         clockFlowing_.store(false, std::memory_order_release);
@@ -1195,25 +1529,28 @@ class ExclusiveSession {
         continue;
       }
 
-      const size_t wantedBytes = static_cast<size_t>(bufferFrames_) * pcmFrameBytes;
+      const size_t wantedBytes = static_cast<size_t>(bufferFrames_) * pcmFrameBytes_;
       size_t gotBytes = ring_.read(pcmScratch.data(), wantedBytes);
-      uint32_t gotFrames = static_cast<uint32_t>(gotBytes / pcmFrameBytes);
+      uint32_t gotFrames = static_cast<uint32_t>(gotBytes / pcmFrameBytes_);
 
       if (gotFrames == 0 && ring_.isDrainedAndEof()) {
         std::memset(outData, 0, static_cast<size_t>(bufferFrames_) * wireBlockAlign_);
         renderClient_->ReleaseBuffer(bufferFrames_, AUDCLNT_BUFFERFLAGS_SILENT);
         clockFlowing_.store(false, std::memory_order_release);
-        ended_.store(true, std::memory_order_relaxed);
+        ended_.store(true, std::memory_order_release);
         continue;
       }
 
       if (gotFrames > 0) {
-        ConvertPcmToWire(
+        ConvertInterleavedFrames(
             pcmScratch.data(),
             outData,
-            gotFrames * pcmChannels_,
-            pcmBytesPerSample_,
-            wireBytesPerSample_);
+            gotFrames,
+            pcmChannels_,
+            srcFmt_,
+            outChannels_,
+            wireFmt_,
+            gain_.load(std::memory_order_relaxed));
       }
       if (gotFrames < bufferFrames_) {
         std::memset(
@@ -1224,7 +1561,12 @@ class ExclusiveSession {
 
       HRESULT relHr = renderClient_->ReleaseBuffer(bufferFrames_, gotFrames == 0 ? AUDCLNT_BUFFERFLAGS_SILENT : 0);
       if (relHr == AUDCLNT_E_DEVICE_INVALIDATED) {
-        deviceLost_.store(true, std::memory_order_relaxed);
+        {
+          std::lock_guard<std::mutex> lk(metaMu_);
+          meta_.error = "External audio device was disconnected";
+        }
+        ring_.markStreamLost();
+        deviceLost_.store(true, std::memory_order_release);
         break;
       }
       if (gotFrames > 0) {
@@ -1235,7 +1577,7 @@ class ExclusiveSession {
         if (audioClock_ && clockFreq_ > 0 && pcmRate_ > 0) {
           UINT64 devPos = 0;
           if (SUCCEEDED(audioClock_->GetPosition(&devPos, nullptr))) {
-            LARGE_INTEGER nowQpc;
+            LARGE_INTEGER nowQpc{};
             QueryPerformanceCounter(&nowQpc);
             if (!hwAnchorSet) {
               hwAnchorSet = true;
@@ -1262,13 +1604,21 @@ class ExclusiveSession {
       }
     }
 
-    audioClient_->Stop();
+    if (audioClient_) audioClient_->Stop();
     stopRequested_.store(true, std::memory_order_release);
-    if (decoderThread_.joinable()) decoderThread_.join();
+    ring_.markStreamLost();
+    if (decoderThread_.joinable()) {
+      if (g_processExiting.load(std::memory_order_acquire)) decoderThread_.detach();
+      else decoderThread_.join();
+    }
     if (mmTask) AvRevertMmThreadCharacteristics(mmTask);
   }
 
-  void cleanupResources() {
+  void cleanupResources(bool processExiting) {
+    if (asioBackend_) {
+      asioBackend_->close(processExiting);
+      asioBackend_.reset();
+    }
     audioClock_.reset();
     renderClient_.reset();
     audioClient_.reset();
@@ -1286,6 +1636,7 @@ class ExclusiveSession {
   std::string filePath_;
   std::vector<uint8_t> memoryBytes_;
   std::string requestedDeviceId_;
+  std::string requestedBackend_;
 
   ComPtr<IMMDevice> device_;
   ComPtr<IAudioClient> audioClient_;
@@ -1298,18 +1649,27 @@ class ExclusiveSession {
   ComPtr<IMFSourceReader> reader_;
   HANDLE wakeEvent_ = nullptr;
 
+  std::shared_ptr<AsioOutputBackend> asioBackend_;
+  bool useAsio_ = false;
+
   uint32_t pcmRate_ = 0;
   uint32_t pcmChannels_ = 0;
-  uint32_t pcmBytesPerSample_ = 0;
-  uint32_t wireBytesPerSample_ = 0;
-  uint32_t wireBlockAlign_ = 0;
+  uint32_t outChannels_ = 0;
+  SourceSampleFormat srcFmt_ = SourceSampleFormat::I16;
+  WireSampleFormat wireFmt_ = WireSampleFormat::I16;
+  size_t pcmFrameBytes_ = 4;
+  uint32_t wireBlockAlign_ = 4;
   UINT32 bufferFrames_ = 0;
+  bool channelRemixed_ = false;
+  bool resampled_ = false;
+  uint32_t trackGeneration_ = 0;
 
-  PcmRingBuffer ring_;
+  LockFreePcmRingBuffer ring_;
   std::thread engineThread_;
   std::thread decoderThread_;
 
   std::atomic<bool> stopRequested_{false};
+  std::atomic<bool> hardwareOwned_{false};
   std::atomic<bool> paused_{false};
   std::atomic<bool> ended_{false};
   std::atomic<bool> deviceLost_{false};
@@ -1318,6 +1678,9 @@ class ExclusiveSession {
   std::atomic<LONGLONG> clockSampleQpc_{0};
   std::atomic<bool> clockFlowing_{false};
   std::atomic<bool> needHwAnchor_{true};
+  std::atomic<double> gain_{1.0};
+  std::atomic<uint64_t> waitEpoch_{0};
+
   bool firstSampleAligned_ = false;
   bool readerPrimed_ = false;
   bool isFlacStream_ = false;
@@ -1328,13 +1691,34 @@ class ExclusiveSession {
 
   std::mutex seekMu_;
   double seekTargetSec_ = 0.0;
-  std::atomic<bool> seekPending_{false};
 
   std::mutex metaMu_;
   ExclusiveStateSnapshot meta_;
 };
 
-static ExclusiveSession g_session;
+struct AddonInstance {
+  std::unique_ptr<ExclusiveSession> session = std::make_unique<ExclusiveSession>();
+};
+
+static AddonInstance* GetAddonInstance(napi_env env) {
+  void* data = nullptr;
+  if (napi_get_instance_data(env, &data) == napi_ok && data) {
+    return static_cast<AddonInstance*>(data);
+  }
+  return nullptr;
+}
+
+static void CleanupHook(void* arg) {
+  auto* inst = static_cast<AddonInstance*>(arg);
+  if (!inst) return;
+  AsioOutputBackend::beginShutdownPanels();
+  if (inst->session) {
+    inst->session->stop(g_processExiting.load(std::memory_order_acquire));
+  }
+  if (!g_processExiting.load(std::memory_order_acquire)) {
+    delete inst;
+  }
+}
 
 static napi_value MakeString(napi_env env, const std::string& s) {
   napi_value v = nullptr;
@@ -1382,6 +1766,16 @@ static double GetDoubleProp(napi_env env, napi_value obj, const char* key, doubl
   return out;
 }
 
+static uint32_t GetUint32Prop(napi_env env, napi_value obj, const char* key, uint32_t fallback) {
+  napi_value val = nullptr;
+  if (napi_get_named_property(env, obj, key, &val) != napi_ok || !val) return fallback;
+  napi_valuetype type = napi_undefined;
+  if (napi_typeof(env, val, &type) != napi_ok || type != napi_number) return fallback;
+  uint32_t out = fallback;
+  napi_get_value_uint32(env, val, &out);
+  return out;
+}
+
 static bool GetBoolProp(napi_env env, napi_value obj, const char* key, bool fallback) {
   napi_value val = nullptr;
   if (napi_get_named_property(env, obj, key, &val) != napi_ok || !val) return fallback;
@@ -1392,70 +1786,10 @@ static bool GetBoolProp(napi_env env, napi_value obj, const char* key, bool fall
   return out;
 }
 
-static napi_value SnapshotToJs(napi_env env, const ExclusiveStateSnapshot& s) {
-  napi_value obj = nullptr;
-  napi_create_object(env, &obj);
-  napi_set_named_property(env, obj, "active", MakeBool(env, s.active));
-  napi_set_named_property(env, obj, "paused", MakeBool(env, s.paused));
-  napi_set_named_property(env, obj, "ended", MakeBool(env, s.ended));
-  napi_set_named_property(env, obj, "deviceLost", MakeBool(env, s.deviceLost));
-  napi_set_named_property(env, obj, "clockFlowing", MakeBool(env, s.clockFlowing));
-  napi_set_named_property(env, obj, "deviceId", MakeString(env, s.deviceId));
-  napi_set_named_property(env, obj, "deviceName", MakeString(env, s.deviceName));
-  napi_set_named_property(env, obj, "currentTimeSec", MakeDouble(env, s.currentTimeSec));
-  napi_set_named_property(env, obj, "durationSec", MakeDouble(env, s.durationSec));
-  napi_set_named_property(env, obj, "sourceSampleRateHz", MakeUint32(env, s.sourceSampleRateHz));
-  napi_set_named_property(env, obj, "sourceBitDepth", MakeUint32(env, s.sourceBitDepth));
-  napi_set_named_property(env, obj, "sourceChannels", MakeUint32(env, s.sourceChannels));
-  napi_set_named_property(env, obj, "outputSampleRateHz", MakeUint32(env, s.outputSampleRateHz));
-  napi_set_named_property(env, obj, "outputBitDepth", MakeUint32(env, s.outputBitDepth));
-  napi_set_named_property(env, obj, "outputContainerBits", MakeUint32(env, s.outputContainerBits));
-  napi_set_named_property(env, obj, "bufferFrames", MakeUint32(env, s.bufferFrames));
-  napi_set_named_property(env, obj, "latencyMs", MakeDouble(env, s.latencyMs));
-  napi_set_named_property(env, obj, "error", MakeString(env, s.error));
-  return obj;
-}
-
-static napi_value ListDevicesJs(napi_env env, napi_callback_info) {
-  auto devices = EnumerateOutputDevices();
-  napi_value arr = nullptr;
-  napi_create_array_with_length(env, devices.size(), &arr);
-  for (size_t i = 0; i < devices.size(); ++i) {
-    const auto& d = devices[i];
-    napi_value item = nullptr;
-    napi_create_object(env, &item);
-    napi_set_named_property(env, item, "id", MakeString(env, d.id));
-    napi_set_named_property(env, item, "name", MakeString(env, d.name));
-    napi_set_named_property(env, item, "kind", MakeString(env, d.kind));
-    napi_set_named_property(env, item, "enumerator", MakeString(env, d.enumerator));
-    napi_set_named_property(env, item, "isDefault", MakeBool(env, d.isDefault));
-    napi_set_named_property(env, item, "isExternal", MakeBool(env, d.isExternal));
-    napi_set_named_property(env, item, "isBluetooth", MakeBool(env, d.isBluetooth));
-    napi_set_named_property(env, item, "defaultSampleRateHz", MakeUint32(env, d.defaultSampleRateHz));
-    napi_set_named_property(env, item, "defaultChannels", MakeUint32(env, d.defaultChannels));
-    napi_set_named_property(env, item, "defaultBitDepth", MakeUint32(env, d.defaultBitDepth));
-    napi_set_element(env, arr, static_cast<uint32_t>(i), item);
-  }
-  return arr;
-}
-
-static napi_value StartJs(napi_env env, napi_callback_info info) {
-  size_t argc = 1;
-  napi_value argv[1]{};
-  napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
-  if (argc < 1) {
-    napi_throw_type_error(env, nullptr, "Expected options object");
-    return nullptr;
-  }
-
-  std::string path = GetStringProp(env, argv[0], "path");
-  std::string deviceId = GetStringProp(env, argv[0], "deviceId");
-  double startSec = GetDoubleProp(env, argv[0], "startSec", 0.0);
-  bool paused = GetBoolProp(env, argv[0], "paused", false);
-
+static std::vector<uint8_t> ExtractBytesProp(napi_env env, napi_value obj) {
   std::vector<uint8_t> memBytes;
   napi_value bytesVal = nullptr;
-  if (napi_get_named_property(env, argv[0], "bytes", &bytesVal) == napi_ok && bytesVal) {
+  if (napi_get_named_property(env, obj, "bytes", &bytesVal) == napi_ok && bytesVal) {
     bool isBuf = false;
     bool isTyped = false;
     napi_is_buffer(env, bytesVal, &isBuf);
@@ -1478,26 +1812,173 @@ static napi_value StartJs(napi_env env, napi_callback_info info) {
       }
     }
   }
+  return memBytes;
+}
 
+static napi_value SnapshotToJs(napi_env env, const ExclusiveStateSnapshot& s) {
+  napi_value obj = nullptr;
+  napi_create_object(env, &obj);
+  napi_set_named_property(env, obj, "active", MakeBool(env, s.active));
+  napi_set_named_property(env, obj, "paused", MakeBool(env, s.paused));
+  napi_set_named_property(env, obj, "ended", MakeBool(env, s.ended));
+  napi_set_named_property(env, obj, "deviceLost", MakeBool(env, s.deviceLost));
+  napi_set_named_property(env, obj, "clockFlowing", MakeBool(env, s.clockFlowing));
+  napi_set_named_property(env, obj, "backend", MakeString(env, s.backend));
+  napi_set_named_property(env, obj, "deviceId", MakeString(env, s.deviceId));
+  napi_set_named_property(env, obj, "deviceName", MakeString(env, s.deviceName));
+  napi_set_named_property(env, obj, "driverName", MakeString(env, s.driverName));
+  napi_set_named_property(env, obj, "currentTimeSec", MakeDouble(env, s.currentTimeSec));
+  napi_set_named_property(env, obj, "durationSec", MakeDouble(env, s.durationSec));
+  napi_set_named_property(env, obj, "sourceSampleRateHz", MakeUint32(env, s.sourceSampleRateHz));
+  napi_set_named_property(env, obj, "sourceBitDepth", MakeUint32(env, s.sourceBitDepth));
+  napi_set_named_property(env, obj, "sourceChannels", MakeUint32(env, s.sourceChannels));
+  napi_set_named_property(env, obj, "sourceCodec", MakeString(env, s.sourceCodec));
+  napi_set_named_property(env, obj, "sourceLossless", MakeBool(env, s.sourceLossless));
+  napi_set_named_property(env, obj, "outputSampleRateHz", MakeUint32(env, s.outputSampleRateHz));
+  napi_set_named_property(env, obj, "outputBitDepth", MakeUint32(env, s.outputBitDepth));
+  napi_set_named_property(env, obj, "outputContainerBits", MakeUint32(env, s.outputContainerBits));
+  napi_set_named_property(env, obj, "outputChannels", MakeUint32(env, s.outputChannels));
+  napi_set_named_property(env, obj, "wireFormat", MakeString(env, s.wireFormat));
+  napi_set_named_property(env, obj, "resampled", MakeBool(env, s.resampled));
+  napi_set_named_property(env, obj, "channelRemixed", MakeBool(env, s.channelRemixed));
+  napi_set_named_property(env, obj, "bufferFrames", MakeUint32(env, s.bufferFrames));
+  napi_set_named_property(env, obj, "latencyMs", MakeDouble(env, s.latencyMs));
+  napi_set_named_property(env, obj, "ringLatencyMs", MakeDouble(env, s.ringLatencyMs));
+  napi_set_named_property(env, obj, "trackGeneration", MakeUint32(env, s.trackGeneration));
+  napi_set_named_property(env, obj, "error", MakeString(env, s.error));
+  return obj;
+}
+
+static napi_value ListDevicesJs(napi_env env, napi_callback_info info) {
+  auto* inst = GetAddonInstance(env);
+  bool forceRefresh = false;
+  size_t argc = 1;
+  napi_value argv[1]{};
+  napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
+  if (argc >= 1) {
+    napi_valuetype t = napi_undefined;
+    if (napi_typeof(env, argv[0], &t) == napi_ok && t == napi_object) {
+      forceRefresh = GetBoolProp(env, argv[0], "refresh", false);
+    } else if (t == napi_boolean) {
+      napi_get_value_bool(env, argv[0], &forceRefresh);
+    }
+  }
+  bool busy = inst && inst->session && inst->session->isHardwareBusy();
+  auto devices = EnumerateOutputDevices(forceRefresh, busy);
+  napi_value arr = nullptr;
+  napi_create_array_with_length(env, devices.size(), &arr);
+  for (size_t i = 0; i < devices.size(); ++i) {
+    const auto& d = devices[i];
+    napi_value item = nullptr;
+    napi_create_object(env, &item);
+    napi_set_named_property(env, item, "id", MakeString(env, d.id));
+    napi_set_named_property(env, item, "name", MakeString(env, d.name));
+    napi_set_named_property(env, item, "backend", MakeString(env, d.backend));
+    napi_set_named_property(env, item, "kind", MakeString(env, d.kind));
+    napi_set_named_property(env, item, "enumerator", MakeString(env, d.enumerator));
+    napi_set_named_property(env, item, "isDefault", MakeBool(env, d.isDefault));
+    napi_set_named_property(env, item, "isExternal", MakeBool(env, d.isExternal));
+    napi_set_named_property(env, item, "isBluetooth", MakeBool(env, d.isBluetooth));
+    napi_set_named_property(env, item, "supportsControlPanel", MakeBool(env, d.supportsControlPanel));
+    napi_set_named_property(env, item, "defaultSampleRateHz", MakeUint32(env, d.defaultSampleRateHz));
+    napi_set_named_property(env, item, "defaultChannels", MakeUint32(env, d.defaultChannels));
+    napi_set_named_property(env, item, "defaultBitDepth", MakeUint32(env, d.defaultBitDepth));
+    napi_set_element(env, arr, static_cast<uint32_t>(i), item);
+  }
+  return arr;
+}
+
+static napi_value OpenControlPanelJs(napi_env env, napi_callback_info info) {
+  auto* inst = GetAddonInstance(env);
+  size_t argc = 1;
+  napi_value argv[1]{};
+  napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
+
+  std::string deviceId;
+  if (argc >= 1) {
+    napi_valuetype t = napi_undefined;
+    if (napi_typeof(env, argv[0], &t) == napi_ok && t == napi_object) {
+      deviceId = TrimAscii(GetStringProp(env, argv[0], "deviceId"));
+    } else if (t == napi_string) {
+      size_t len = 0;
+      napi_get_value_string_utf8(env, argv[0], nullptr, 0, &len);
+      deviceId.assign(len, '\0');
+      napi_get_value_string_utf8(env, argv[0], deviceId.data(), len + 1, &len);
+      deviceId = TrimAscii(deviceId);
+    }
+  }
+
+  AsioDriverRecord drv{};
   std::string err;
-  bool ok = g_session.start(path, std::move(memBytes), deviceId, startSec, paused, err);
+  bool found = false;
+  if (!deviceId.empty()) {
+    found = AsioDiscoveryCache::findById(deviceId, drv, false) || AsioDiscoveryCache::findById(deviceId, drv, true);
+  } else {
+    auto all = AsioDiscoveryCache::list(false, false);
+    if (all.empty()) all = AsioDiscoveryCache::list(true, false);
+    if (!all.empty()) {
+      drv = all.front();
+      found = true;
+    }
+  }
+
+  bool ok = false;
+  if (!found) {
+    err = "No matching ASIO driver found";
+  } else {
+    AsioOutputBackend* activeAsio = (inst && inst->session) ? inst->session->activeAsioBackend() : nullptr;
+    ok = AsioOutputBackend::openControlPanel(drv, activeAsio, err);
+  }
 
   napi_value res = nullptr;
   napi_create_object(env, &res);
   napi_set_named_property(env, res, "ok", MakeBool(env, ok));
   napi_set_named_property(env, res, "error", MakeString(env, err));
-  napi_set_named_property(env, res, "state", SnapshotToJs(env, g_session.state()));
+  return res;
+}
+
+static napi_value StartJs(napi_env env, napi_callback_info info) {
+  auto* inst = GetAddonInstance(env);
+  size_t argc = 1;
+  napi_value argv[1]{};
+  napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
+  if (argc < 1 || !inst || !inst->session) {
+    napi_throw_type_error(env, nullptr, "Expected options object");
+    return nullptr;
+  }
+
+  std::string path = GetStringProp(env, argv[0], "path");
+  std::string deviceId = GetStringProp(env, argv[0], "deviceId");
+  std::string backend = GetStringProp(env, argv[0], "backend");
+  double startSec = GetDoubleProp(env, argv[0], "startSec", 0.0);
+  bool paused = GetBoolProp(env, argv[0], "paused", false);
+  double volume = GetDoubleProp(env, argv[0], "volume", 1.0);
+  uint32_t gen = GetUint32Prop(env, argv[0], "trackGeneration", 0);
+  auto memBytes = ExtractBytesProp(env, argv[0]);
+
+  std::string err;
+  bool ok = inst->session->start(path, std::move(memBytes), deviceId, backend, startSec, paused, volume, gen, err);
+
+  napi_value res = nullptr;
+  napi_create_object(env, &res);
+  napi_set_named_property(env, res, "ok", MakeBool(env, ok));
+  napi_set_named_property(env, res, "error", MakeString(env, err));
+  napi_set_named_property(env, res, "state", SnapshotToJs(env, inst->session->state()));
   return res;
 }
 
 struct StartAsyncWork {
   napi_async_work work = nullptr;
   napi_deferred deferred = nullptr;
+  AddonInstance* inst = nullptr;
   std::string path;
   std::vector<uint8_t> bytes;
   std::string deviceId;
+  std::string backend;
   double startSec = 0.0;
   bool paused = false;
+  double volume = 1.0;
+  uint32_t trackGeneration = 0;
   bool ok = false;
   std::string error;
   ExclusiveStateSnapshot state;
@@ -1505,8 +1986,14 @@ struct StartAsyncWork {
 
 static void ExecuteStartAsync(napi_env, void* data) {
   auto* w = static_cast<StartAsyncWork*>(data);
-  w->ok = g_session.start(w->path, std::move(w->bytes), w->deviceId, w->startSec, w->paused, w->error);
-  w->state = g_session.state();
+  if (!w->inst || !w->inst->session) {
+    w->ok = false;
+    w->error = "Audio session uninitialized";
+    return;
+  }
+  w->ok = w->inst->session->start(
+      w->path, std::move(w->bytes), w->deviceId, w->backend, w->startSec, w->paused, w->volume, w->trackGeneration, w->error);
+  w->state = w->inst->session->state();
 }
 
 static void CompleteStartAsync(napi_env env, napi_status, void* data) {
@@ -1522,44 +2009,25 @@ static void CompleteStartAsync(napi_env env, napi_status, void* data) {
 }
 
 static napi_value StartAsyncJs(napi_env env, napi_callback_info info) {
+  auto* inst = GetAddonInstance(env);
   size_t argc = 1;
   napi_value argv[1]{};
   napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
-  if (argc < 1) {
+  if (argc < 1 || !inst) {
     napi_throw_type_error(env, nullptr, "Expected options object");
     return nullptr;
   }
 
   auto* w = new StartAsyncWork();
+  w->inst = inst;
   w->path = GetStringProp(env, argv[0], "path");
   w->deviceId = GetStringProp(env, argv[0], "deviceId");
+  w->backend = GetStringProp(env, argv[0], "backend");
   w->startSec = GetDoubleProp(env, argv[0], "startSec", 0.0);
   w->paused = GetBoolProp(env, argv[0], "paused", false);
-
-  napi_value bytesVal = nullptr;
-  if (napi_get_named_property(env, argv[0], "bytes", &bytesVal) == napi_ok && bytesVal) {
-    bool isBuf = false;
-    bool isTyped = false;
-    napi_is_buffer(env, bytesVal, &isBuf);
-    napi_is_typedarray(env, bytesVal, &isTyped);
-    if (isBuf) {
-      void* data = nullptr;
-      size_t len = 0;
-      if (napi_get_buffer_info(env, bytesVal, &data, &len) == napi_ok && data && len > 0) {
-        const auto* p = static_cast<const uint8_t*>(data);
-        w->bytes.assign(p, p + len);
-      }
-    } else if (isTyped) {
-      napi_typedarray_type ttype;
-      size_t len = 0;
-      void* data = nullptr;
-      if (napi_get_typedarray_info(env, bytesVal, &ttype, &len, &data, nullptr, nullptr) == napi_ok &&
-          ttype == napi_uint8_array && data && len > 0) {
-        const auto* p = static_cast<const uint8_t*>(data);
-        w->bytes.assign(p, p + len);
-      }
-    }
-  }
+  w->volume = GetDoubleProp(env, argv[0], "volume", 1.0);
+  w->trackGeneration = GetUint32Prop(env, argv[0], "trackGeneration", 0);
+  w->bytes = ExtractBytesProp(env, argv[0]);
 
   napi_value promise = nullptr;
   napi_create_promise(env, &w->deferred, &promise);
@@ -1572,10 +2040,14 @@ static napi_value StartAsyncJs(napi_env env, napi_callback_info info) {
 struct StopAsyncWork {
   napi_async_work work = nullptr;
   napi_deferred deferred = nullptr;
+  AddonInstance* inst = nullptr;
 };
 
-static void ExecuteStopAsync(napi_env, void*) {
-  g_session.stop();
+static void ExecuteStopAsync(napi_env, void* data) {
+  auto* w = static_cast<StopAsyncWork*>(data);
+  if (w->inst && w->inst->session) {
+    w->inst->session->stop(false);
+  }
 }
 
 static void CompleteStopAsync(napi_env env, napi_status, void* data) {
@@ -1588,7 +2060,9 @@ static void CompleteStopAsync(napi_env env, napi_status, void* data) {
 }
 
 static napi_value StopAsyncJs(napi_env env, napi_callback_info) {
+  auto* inst = GetAddonInstance(env);
   auto* w = new StopAsyncWork();
+  w->inst = inst;
   napi_value promise = nullptr;
   napi_create_promise(env, &w->deferred, &promise);
   napi_value name = MakeString(env, "wasapi_stop");
@@ -1598,58 +2072,83 @@ static napi_value StopAsyncJs(napi_env env, napi_callback_info) {
 }
 
 static napi_value PauseJs(napi_env env, napi_callback_info) {
-  g_session.pause();
-  napi_value u = nullptr;
-  napi_get_undefined(env, &u);
-  return u;
+  auto* inst = GetAddonInstance(env);
+  if (inst && inst->session) inst->session->pause();
+  napi_value undef = nullptr;
+  napi_get_undefined(env, &undef);
+  return undef;
 }
 
 static napi_value ResumeJs(napi_env env, napi_callback_info) {
-  g_session.resume();
-  napi_value u = nullptr;
-  napi_get_undefined(env, &u);
-  return u;
+  auto* inst = GetAddonInstance(env);
+  if (inst && inst->session) inst->session->resume();
+  napi_value undef = nullptr;
+  napi_get_undefined(env, &undef);
+  return undef;
+}
+
+static napi_value SetVolumeJs(napi_env env, napi_callback_info info) {
+  auto* inst = GetAddonInstance(env);
+  size_t argc = 1;
+  napi_value argv[1]{};
+  napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
+  double vol = 1.0;
+  if (argc >= 1) napi_get_value_double(env, argv[0], &vol);
+  if (inst && inst->session) inst->session->setVolume(vol);
+  napi_value undef = nullptr;
+  napi_get_undefined(env, &undef);
+  return undef;
 }
 
 static napi_value SeekJs(napi_env env, napi_callback_info info) {
+  auto* inst = GetAddonInstance(env);
   size_t argc = 1;
   napi_value argv[1]{};
   napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
   double sec = 0.0;
   if (argc >= 1) napi_get_value_double(env, argv[0], &sec);
-  g_session.seek(sec);
-  napi_value u = nullptr;
-  napi_get_undefined(env, &u);
-  return u;
+  if (inst && inst->session) inst->session->seek(sec);
+  napi_value undef = nullptr;
+  napi_get_undefined(env, &undef);
+  return undef;
 }
 
 static napi_value StopJs(napi_env env, napi_callback_info) {
-  g_session.stop();
-  napi_value u = nullptr;
-  napi_get_undefined(env, &u);
-  return u;
+  auto* inst = GetAddonInstance(env);
+  if (inst && inst->session) inst->session->stop(false);
+  napi_value undef = nullptr;
+  napi_get_undefined(env, &undef);
+  return undef;
 }
 
 static napi_value GetStateJs(napi_env env, napi_callback_info) {
-  return SnapshotToJs(env, g_session.state());
+  auto* inst = GetAddonInstance(env);
+  if (!inst || !inst->session) return SnapshotToJs(env, ExclusiveStateSnapshot{});
+  return SnapshotToJs(env, inst->session->state());
 }
 
 static napi_value Init(napi_env env, napi_value exports) {
-  napi_property_descriptor props[] = {
+  auto* inst = new AddonInstance();
+  napi_set_instance_data(env, inst, nullptr, nullptr);
+  napi_add_env_cleanup_hook(env, CleanupHook, inst);
+
+  napi_property_descriptor descs[] = {
     {"listDevices", nullptr, ListDevicesJs, nullptr, nullptr, nullptr, napi_default, nullptr},
+    {"openControlPanel", nullptr, OpenControlPanelJs, nullptr, nullptr, nullptr, napi_default, nullptr},
     {"start", nullptr, StartJs, nullptr, nullptr, nullptr, napi_default, nullptr},
     {"startAsync", nullptr, StartAsyncJs, nullptr, nullptr, nullptr, napi_default, nullptr},
     {"pause", nullptr, PauseJs, nullptr, nullptr, nullptr, napi_default, nullptr},
     {"resume", nullptr, ResumeJs, nullptr, nullptr, nullptr, napi_default, nullptr},
+    {"setVolume", nullptr, SetVolumeJs, nullptr, nullptr, nullptr, napi_default, nullptr},
     {"seek", nullptr, SeekJs, nullptr, nullptr, nullptr, napi_default, nullptr},
     {"stop", nullptr, StopJs, nullptr, nullptr, nullptr, napi_default, nullptr},
     {"stopAsync", nullptr, StopAsyncJs, nullptr, nullptr, nullptr, napi_default, nullptr},
     {"getState", nullptr, GetStateJs, nullptr, nullptr, nullptr, napi_default, nullptr},
   };
-  napi_define_properties(env, exports, sizeof(props) / sizeof(props[0]), props);
+  napi_define_properties(env, exports, sizeof(descs) / sizeof(descs[0]), descs);
   return exports;
 }
 
 }  // namespace
 
-NAPI_MODULE(wasapi_exclusive, Init)
+NAPI_MODULE(NODE_GYP_MODULE_NAME, Init)

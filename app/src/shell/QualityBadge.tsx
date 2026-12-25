@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import { useUpgrades } from '@/addons/upgrade';
-import { getCachedExclusiveCapabilities } from '@/desktop';
-import { usePlayer } from '@/state/player';
+import { desktop, useDesktopSettings, useExclusiveCapabilities } from '@/desktop';
+import { evaluatePipelineBitPerfect } from '@/shell/audioPipeline';
+import { getAudioPipelineRuntime, usePlayer } from '@/state/player';
 import { useUi } from '@/state/ui';
 import { qualityLabel, qualityOf } from './quality';
 
@@ -264,8 +265,28 @@ export function QualityBadge({
   const stream = usePlayer((s) => s.nowPlaying?.stream ?? null);
   const videoId = usePlayer((s) => s.nowPlaying?.videoId ?? null);
   const mixing = usePlayer((s) => (preserveDuringMix ? false : s.mixing));
+  const volume = usePlayer((s) => s.volume);
+  const muted = usePlayer((s) => s.muted);
   const exclusive = usePlayer((s) => s.exclusiveState);
-  const bitPerfect = !mixing && Boolean(exclusive?.active);
+  const pureFromMs = usePlayer((s) => s.pureFromMs);
+  const desktopSettings = useDesktopSettings();
+  const exclusiveCaps = useExclusiveCapabilities();
+  const volumeLocked = Boolean(desktop?.exclusiveAudio && desktopSettings.data?.bitPerfectLockVolume);
+  const runtime = getAudioPipelineRuntime();
+  const verdict = evaluatePipelineBitPerfect({
+    stream,
+    runtime: {
+      ...runtime,
+      exclusive: exclusive?.active ? exclusive : runtime.exclusive,
+      pureFromMs,
+    },
+    volume,
+    muted,
+    mixing,
+    volumeLocked,
+  });
+  const bitPerfect = verdict.bitPerfect;
+  const dspBypassed = verdict.state === 'dsp-bypassed';
   const upgrading = useUpgrades((s) => !!videoId && s.upgrading.includes(videoId));
   const quality = mixing ? null : qualityOf(stream, upgrading);
 
@@ -292,26 +313,39 @@ export function QualityBadge({
   }, [bitPerfect, videoId]);
 
   // Only the measured Lossless, Hi-Res Lossless and Dolby Atmos tiers get a badge (the phone's
-  // LosslessOrStats); Bit-Perfect is the output mode's own state, not a stream tier. An
-  // upgrade in flight is still announced: its wave draws itself while the addons are looked at.
-  const label = bitPerfect ? 'Bit-Perfect' : quality === 'upgrading' ? 'Upgrading quality' : qualityLabel(quality);
+  // LosslessOrStats); Bit-Perfect / DSP bypassed reflect the output mode's verified state.
+  // An upgrade in flight is still announced while the addons are looked at.
+  const shortReason = verdict.bitPerfectBlock ? ` (${verdict.bitPerfectBlock})` : '';
+  const label = bitPerfect
+    ? 'Bit-Perfect'
+    : dspBypassed
+      ? `DSP bypassed${shortReason}`
+      : quality === 'upgrading'
+        ? 'Upgrading quality'
+        : qualityLabel(quality);
   if (!label) return null;
   const confirmed = bitPerfect || quality === 'dolby' || quality === 'hi-res' || quality === 'lossless';
-  const upgradingWave = !bitPerfect && quality === 'upgrading';
+  const upgradingWave = !bitPerfect && !dspBypassed && quality === 'upgrading';
 
-  const iconClass = compact
-    ? confirmed || upgradingWave
-      ? 'text-primary/75'
-      : 'text-secondary'
-    : confirmed || upgradingWave
-      ? 'text-white/75'
-      : 'text-white/45';
+  const iconClass = bitPerfect
+    ? compact
+      ? 'text-emerald-400'
+      : 'text-emerald-300'
+    : dspBypassed
+      ? 'text-amber-300/95'
+      : compact
+        ? confirmed || upgradingWave
+          ? 'text-primary/75'
+          : 'text-secondary'
+        : confirmed || upgradingWave
+          ? 'text-white/75'
+          : 'text-white/45';
 
   const glyph =
-    bitPerfect ? (
+    bitPerfect || dspBypassed ? (
       <BitPerfectMark
         className={iconClass}
-        animateOnEnter={animateBitPerfectEntry}
+        animateOnEnter={bitPerfect && animateBitPerfectEntry}
         trackKey={videoId}
       />
     ) : quality === 'dolby' ? (
@@ -325,9 +359,17 @@ export function QualityBadge({
     useUi.getState().setAudioPipelineOpen(true);
   };
 
+  const activeBackendLabel =
+    exclusive?.backend === 'asio'
+      ? 'ASIO'
+      : (exclusiveCaps.data?.backendLabel ?? 'WASAPI Exclusive');
+  const deviceTag = exclusive?.driverName || exclusive?.deviceName;
+  const fullReasons = verdict.reasons.length > 0 ? verdict.reasons.join('; ') : '';
   const pipelineTitle = bitPerfect
-    ? `Bit-Perfect · ${getCachedExclusiveCapabilities().backendLabel}${exclusive?.deviceName ? ` (${exclusive.deviceName})` : ''} — Audio Pipeline`
-    : `${label} — Audio Pipeline`;
+    ? `Bit-Perfect · ${activeBackendLabel}${deviceTag ? ` (${deviceTag})` : ''}${verdict.paddingLabel ? ` · ${verdict.paddingLabel}` : ''} — Audio Pipeline`
+    : dspBypassed
+      ? `DSP bypassed (${fullReasons}) · ${activeBackendLabel}${deviceTag ? ` (${deviceTag})` : ''} — Audio Pipeline`
+      : `${label}${fullReasons ? ` (${fullReasons})` : ''} — Audio Pipeline`;
 
   if (compact) {
     return (
@@ -348,14 +390,20 @@ export function QualityBadge({
     <button
       type="button"
       onClick={openPipeline}
-      className={`pointer-events-auto inline-flex animate-enter motion-reduce:animate-none cursor-pointer items-center gap-1 rounded-xs whitespace-nowrap transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/40 active:scale-[0.98] ${className}`}
+      className={`pointer-events-auto inline-flex max-w-full animate-enter motion-reduce:animate-none cursor-pointer items-center gap-1 rounded-xs whitespace-nowrap transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/40 active:scale-[0.98] ${className}`}
       title={pipelineTitle}
       aria-label={pipelineTitle}
       aria-haspopup="dialog"
     >
       {glyph}
-      <span key={bitPerfect ? 'bit-perfect' : (quality ?? 'quality')} className="inline-block animate-morph motion-reduce:animate-none">
-        {confirmed ? (
+      <span key={bitPerfect ? 'bit-perfect' : dspBypassed ? 'dsp-bypassed' : (quality ?? 'quality')} className="inline-block max-w-full truncate animate-morph motion-reduce:animate-none">
+        {bitPerfect ? (
+          <span className="animate-badge-shine text-emerald-300" style={shine}>
+            {label}
+          </span>
+        ) : dspBypassed ? (
+          <span className="text-amber-300/95">{label}</span>
+        ) : confirmed ? (
           <span className="animate-badge-shine" style={shine}>
             {label}
           </span>

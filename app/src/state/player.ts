@@ -24,7 +24,15 @@ import {
 import { pickNextPrefetchEntry, PREFETCH_GRACE_MS } from '@/playback/queue/prefetch';
 import { summary } from '@/addons/format';
 import type { ResolvedAddonStream } from '@/addons/resolve';
-import { desktop, exclusiveDevicesKey, getCachedDesktopSettings, isBitPerfectEligibleDevice, type ExclusiveAudioState } from '@/desktop';
+import {
+  desktop,
+  exclusiveDevicesKey,
+  getCachedDesktopSettings,
+  isBitPerfectEligibleDevice,
+  resolveExclusivePreviewDevice,
+  type ExclusiveAudioState,
+} from '@/desktop';
+import { computeDrainWindowMs } from '@/playback/bitPerfectCheck';
 import { getExclusiveFallbackReason } from '@/playback/exclusiveTransport';
 import { toast } from '@/state/toast';
 import { equalPowerCrossfade } from '@/playback/equalPowerFade';
@@ -66,6 +74,8 @@ export interface AudioPipelineRuntime {
   deckGain: number;
   exclusive?: ExclusiveAudioState | null;
   exclusiveFallbackReason?: string | null;
+  pureFromMs?: number | null;
+  sleepTimerFading?: boolean;
 }
 
 export type PlayerStatus = 'idle' | 'loading' | 'playing' | 'paused' | 'buffering' | 'error';
@@ -115,6 +125,8 @@ interface PlayerState extends Settings {
   radioActive: boolean;
   /** Live native Bit-Perfect state when exclusive hardware pass-through is driving playback. */
   exclusiveState: ExclusiveAudioState | null;
+  /** Epoch timestamp (ms) until which pre-bypass buffered PCM is still draining across DAC + ring buffers. */
+  pureFromMs: number | null;
 
   /** Plays [tracks] as the context (an album, a playlist), from [startIndex]. */
   playTracks: (tracks: Track[], startIndex: number, source: QueueSource) => void;
@@ -353,6 +365,8 @@ export function getAudioPipelineRuntime(): AudioPipelineRuntime {
     deckGain: exclusiveActive ? 1 : (deck?.gain ?? 1),
     exclusive: exclusiveActive ? exclusive : null,
     exclusiveFallbackReason: exclusiveActive ? null : getExclusiveFallbackReason(),
+    pureFromMs: usePlayer.getState().pureFromMs,
+    sleepTimerFading: sleepGain < 0.999,
   };
 }
 
@@ -442,25 +456,66 @@ export function pauseForSleep(): void {
   else if (status === 'loading') usePlayer.setState({ status: 'paused' });
 }
 
-/** Bit-Perfect has no gain to turn down: Mute holds the hardware while the player still reads as playing. */
-let exclusiveMuteHold = false;
+/** True when Bit-Perfect is enabled and software volume lock at 100% unity is turned on. */
+export function isBitPerfectVolumeLocked(): boolean {
+  const s = getCachedDesktopSettings();
+  return Boolean(desktop?.exclusiveAudio && s?.bitPerfectAudio && s?.bitPerfectLockVolume);
+}
 
-function applyVolumes() {
-  const { volume, muted, status } = usePlayer.getState();
-  const front = decks?.[active];
-  if (front?.engine.isExclusiveActive()) {
-    // True bit-perfect pass-through: keep gain bypassed at 1.0; only hardware silence on Mute.
-    if (muted && status === 'playing' && !front.engine.isPaused()) {
-      exclusiveMuteHold = true;
-      front.engine.pauseControl();
-    } else if (!muted && exclusiveMuteHold) {
-      exclusiveMuteHold = false;
-      if (status === 'playing' && front.engine.isPaused()) void front.engine.playControl();
-    }
+let prevExclusiveGain: number | null = null;
+let pureFromTimer: ReturnType<typeof setTimeout> | null = null;
+
+function schedulePureDrainHoldback(latencyMs?: number | null, ringLatencyMs?: number | null) {
+  const drainMs = computeDrainWindowMs(latencyMs, ringLatencyMs);
+  if (pureFromTimer) {
+    clearTimeout(pureFromTimer);
+    pureFromTimer = null;
+  }
+  if (drainMs <= 0) {
+    usePlayer.setState({ pureFromMs: null });
     return;
   }
-  exclusiveMuteHold = false;
+  const until = Date.now() + drainMs;
+  usePlayer.setState({ pureFromMs: until });
+  pureFromTimer = setTimeout(() => {
+    pureFromTimer = null;
+    usePlayer.setState({ pureFromMs: null });
+  }, drainMs + 10);
+}
+
+/** Forces unity 100% gain when the user enables Lock volume at 100%. */
+export function snapBitPerfectUnityVolume(): void {
+  const before = usePlayer.getState();
+  const wasAttenuated = before.muted || before.volume !== 1.0 || sleepGain < 0.999;
+  usePlayer.setState({ volume: 1.0, muted: false });
+  saveSettings(usePlayer.getState());
+  const st = before.exclusiveState;
+  if (st?.active && wasAttenuated) {
+    schedulePureDrainHoldback(st.latencyMs, st.ringLatencyMs);
+  }
+  applyVolumes();
+}
+
+function applyVolumes() {
+  const { volume, muted } = usePlayer.getState();
+  const front = decks?.[active];
+  if (front?.engine.isExclusiveActive()) {
+    const locked = isBitPerfectVolumeLocked();
+    const clampedVol = Math.min(1, Math.max(0, volume));
+    const level = locked ? 1.0 : (muted ? 0 : clampedVol) * sleepGain;
+    if (prevExclusiveGain !== null && prevExclusiveGain < 1.0 && level === 1.0) {
+      const st = usePlayer.getState().exclusiveState;
+      if (st?.active) schedulePureDrainHoldback(st.latencyMs, st.ringLatencyMs);
+    }
+    prevExclusiveGain = level;
+    front.engine.setExclusiveVolume(level);
+    return;
+  }
+  prevExclusiveGain = null;
   const level = (muted ? 0 : Math.min(1, Math.max(0, volume))) * sleepGain;
+  for (const deck of decks ?? []) {
+    deck.engine.setExclusiveVolume(isBitPerfectVolumeLocked() ? 1.0 : Math.min(1, Math.max(0, volume)));
+  }
   if (graph) {
     // Routed through Web Audio: the elements stay at 1 and the graph carries volume and the fade.
     const now = graph.ctx.currentTime;
@@ -927,6 +982,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
   mixing: false,
   radioActive: false,
   exclusiveState: null,
+  pureFromMs: null,
 
   playTracks(tracks, startIndex, source) {
     if (!tracks.length) return;
@@ -1184,17 +1240,13 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
       // A stopped, restored, or failed track starts again from where it was.
       const fallbackStart = restoredPositionSec ?? audio?.currentTime ?? 0;
       void startAt(index, { startSec: audio && prefetchedVideoId === nowPlaying.videoId ? audio.currentTime : fallbackStart });
-    } else if (exclusive && exclusiveMuteHold) {
-      // Muted Bit-Perfect is already silent at the hardware: this press is a pause.
-      exclusiveMuteHold = false;
-      set({ status: 'paused' });
     } else if (paused) {
       if (!exclusive && prefetchedVideoId === nowPlaying.videoId && getCachedDesktopSettings()?.bitPerfectAudio) {
         prefetchedVideoId = null;
         void startAt(index, { startSec: audio.currentTime, autoplay: true });
       } else if (exclusive) {
-        if (get().muted) exclusiveMuteHold = true;
-        else void front!.engine.playControl();
+        void front!.engine.playControl();
+        applyVolumes();
         set({ status: 'playing' });
       } else {
         decks?.[active]?.engine.promotePrefetched();
@@ -1303,6 +1355,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
   setVolume(volume) {
     const r = remote();
     if (r) return r.setVolume(Math.min(1, Math.max(0, volume)));
+    if (isBitPerfectVolumeLocked()) return;
     set({ volume: Math.min(1, Math.max(0, volume)), muted: false });
     applyVolumes();
     saveSettings(get());
@@ -1311,6 +1364,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
   toggleMute() {
     const r = remote();
     if (r) return r.toggleMute();
+    if (isBitPerfectVolumeLocked()) return;
     set({ muted: !get().muted });
     applyVolumes();
     saveSettings(get());
@@ -2383,16 +2437,23 @@ function bindExclusiveEvents() {
   if (exclusiveBound || !desktop?.exclusiveAudio?.onStateChange) return;
   exclusiveBound = true;
   desktop.exclusiveAudio.onStateChange((st) => {
+    const front = decks?.[active] ?? null;
+    if (
+      typeof st.trackGeneration === 'number' &&
+      st.trackGeneration > 0 &&
+      front &&
+      st.trackGeneration !== front.engine.currentTrackGeneration()
+    ) {
+      return;
+    }
     usePlayer.setState({ exclusiveState: st });
     if (remote()) return;
-    const front = decks?.[active] ?? null;
     if (front?.engine.isExclusiveActive()) {
       front.engine.syncExclusiveSnapshot(st);
       if (st.deviceLost) {
         const atSec = front.engine.currentTimeSec();
-        exclusiveMuteHold = false;
         front.engine.clearExclusiveSession(true);
-        toast('External DAC disconnected — switched to system output');
+        toast(st.error || 'Audio device disconnected — switched to system output');
         void rebindAudioOutputMode(atSec);
         return;
       }
@@ -2406,7 +2467,7 @@ function bindExclusiveEvents() {
         return;
       }
       lastExclusiveEndedKey = null;
-      const nextStatus: PlayerStatus = st.paused && !exclusiveMuteHold ? 'paused' : 'playing';
+      const nextStatus: PlayerStatus = st.paused ? 'paused' : 'playing';
       if (!holding && !prefetching && !front.engine.isLoading() && usePlayer.getState().status !== nextStatus) {
         usePlayer.setState({ status: nextStatus });
       }
@@ -2425,25 +2486,24 @@ function bindExclusiveEvents() {
       deviceChangeTimer = setTimeout(() => {
         deviceChangeTimer = null;
         void (async () => {
-          void queryClient.invalidateQueries({ queryKey: exclusiveDevicesKey });
           const settings = getCachedDesktopSettings();
-          if (!settings?.bitPerfectAudio || !desktop?.exclusiveAudio) return;
           const { status, nowPlaying } = usePlayer.getState();
           const front = decks?.[active];
+          // Do not re-enumerate WASAPI/ASIO while active exclusive/ASIO holds the hardware; rely on deviceLost or explicit user Refresh.
+          if (front?.engine.isExclusiveActive()) return;
+          void queryClient.invalidateQueries({ queryKey: exclusiveDevicesKey });
+          if (!settings?.bitPerfectAudio || !desktop?.exclusiveAudio) return;
           if (!nowPlaying || status === 'idle' || front?.engine.isLoading()) return;
-          const devices = await desktop.exclusiveAudio.listDevices().catch(() => []);
+          const devices = await desktop.exclusiveAudio.listDevices({ refresh: true }).catch(() => []);
           const currentState = usePlayer.getState().exclusiveState;
           const reqId = settings.bitPerfectDeviceId?.trim() || null;
           const eligible = devices.filter(isBitPerfectEligibleDevice);
           const target = reqId
-            ? eligible.find((d) => d.id === reqId) ?? null
-            : eligible.find((d) => d.isDefault) ??
-              eligible.find((d) => /usb/i.test(d.enumerator)) ??
-              eligible[0] ??
-              null;
+            ? eligible.find((d) => d.id.toLowerCase() === reqId.toLowerCase()) ?? null
+            : resolveExclusivePreviewDevice(devices, reqId, settings.bitPerfectBackend);
 
           const activeId = currentState?.active ? currentState.deviceId : null;
-          if ((target?.id ?? null) !== activeId && (front?.engine.isExclusiveActive() || target !== null)) {
+          if ((target?.id ?? null) !== activeId && target !== null) {
             await rebindAudioOutputMode();
           }
         })();
@@ -2452,8 +2512,14 @@ function bindExclusiveEvents() {
   }
 }
 
+/** Drops any pre-staged gapless next track when Bit-Perfect output settings change. */
+export function invalidateBitPerfectPrefetch(): void {
+  cancelNextPrefetch(true);
+}
+
 /** Re-loads the active track cleanly so changes to Bit-Perfect settings take effect immediately at the current position. */
 export async function rebindAudioOutputMode(atSecOverride?: number): Promise<void> {
+  invalidateBitPerfectPrefetch();
   const { index, nowPlaying, status } = usePlayer.getState();
   if (!nowPlaying || index < 0 || status === 'idle') {
     await desktop?.exclusiveAudio?.stop().catch(() => {});
@@ -2680,7 +2746,11 @@ export const connectPlayer = {
   },
   /** Puts this computer's own settings back after mirroring a phone. */
   restoreSettings(settings: Pick<Settings, 'volume' | 'muted' | 'repeat' | 'shuffle'>): void {
-    usePlayer.setState(settings);
+    const locked = isBitPerfectVolumeLocked();
+    usePlayer.setState({
+      ...settings,
+      ...(locked ? { volume: 1.0, muted: false } : {}),
+    });
     applyVolumes();
   },
   play: partyPlayer.play,
@@ -2706,7 +2776,6 @@ export const connectPlayer = {
         }
       }
     }
-    exclusiveMuteHold = false;
     if (!remote() && usePlayer.getState().status !== 'idle') {
       usePlayer.setState({ status: 'paused' });
     }
