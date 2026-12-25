@@ -91,3 +91,51 @@ describe('SettingsPage colophon', () => {
     expect(host.querySelector('footer')).toBeNull();
   });
 });
+
+describe('SettingsPage search', () => {
+  const renderAndSearch = (term: string) => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    act(() => {
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <MemoryRouter>
+            <SettingsPage />
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+    });
+    const input = host.querySelector('input[aria-label="Search settings"]') as HTMLInputElement;
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+      setter.call(input, term);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    return Array.from(host.querySelectorAll('a')).map((a) => a.textContent ?? '');
+  };
+
+  it.each([
+    ['crossfade', 'Playback'],
+    ['Automix', 'Playback'],
+    ['karaoke', 'Playback'],
+    ['Spotify', 'Account & Integrations'],
+    ['discord', 'Account & Integrations'],
+    ['Last.fm', 'Account & Integrations'],
+    ['scrobbling', 'Account & Integrations'],
+    ['theme', 'Appearance'],
+    ['lyrics', 'Appearance'],
+    ['lyrics', 'Downloads'],
+    ['offline', 'Downloads'],
+    ['music only', 'Content Preference'],
+    ['party', 'Listen Together'],
+  ])('matches "%s" to %s', (term, expectedRow) => {
+    const labels = renderAndSearch(term);
+    expect(labels.some((text) => text.includes(expectedRow))).toBe(true);
+    expect(host.textContent).not.toContain('No settings match');
+  });
+
+  it('shows empty state when no settings match', () => {
+    const labels = renderAndSearch('xyznonexistent');
+    expect(labels).toEqual([]);
+    expect(host.textContent).toContain('No settings match “xyznonexistent”');
+  });
+});

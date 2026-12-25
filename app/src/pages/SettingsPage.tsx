@@ -78,18 +78,68 @@ export default function SettingsPage() {
   const [query, setQuery] = useState('');
   const q = query.trim().toLowerCase();
   const match = (title: string) => !q || title.toLowerCase().includes(q);
-  const accountMatch = match('Accounts') || match('Account & Integrations');
-  const listenTogetherMatch = match('Listen Together');
-  const addonsMatch = config.desktop && (match('Addons') || match('Sources'));
-  const desktopMatch = config.desktop && (match('Desktop') || match('Tray') || match('Menu Bar'));
-  const playbackMatch =
-    match('Playback') || (config.desktop && (match('Bit-Perfect') || match('Bit Perfect') || match('DAC') || match('WASAPI')));
+  const matchesAny = (...terms: string[]) => terms.some(match);
+  const accountMatch = matchesAny(
+    'Accounts',
+    'Account & Integrations',
+    'YouTube Music',
+    'Spotify',
+    'Discord',
+    'Rich Presence',
+    'Scrobbling',
+    'Last.fm',
+    'ListenBrainz',
+    'Canvas',
+    'Share Listening Activity',
+    'YouTube Premium Audio',
+    ...(!config.desktop ? ['BitChord Extension'] : []),
+  );
+  const listenTogetherMatch = matchesAny('Listen Together', 'Party');
+  const connectMatch =
+    config.desktop && matchesAny('Connect to Phone', 'Pair', 'Wi-Fi', 'Hotspot', 'USB');
+  const addonsMatch =
+    config.desktop &&
+    matchesAny('Addons', 'Sources', 'Play From Addons', 'Direct Source Stream', 'Track Length Tolerance');
+  const downloadsMatch = matchesAny(
+    'Downloads',
+    'Offline playback',
+    'Download Quality',
+    'Lossless',
+    'FLAC',
+    'Download Lyrics',
+    'Download animated song art',
+  );
+  const playbackMatch = matchesAny(
+    'Playback',
+    'AutoPlay',
+    'Crossfade',
+    'Automix',
+    'Blend Length',
+    'Mix Album Tracks',
+    'Karaoke',
+    'Show Stats for Nerds',
+    'Sync Song',
+    ...(config.desktop ? ['Bit-Perfect', 'Bit Perfect', 'DAC', 'WASAPI'] : []),
+  );
+  const contentMatch = matchesAny('Content Preference', 'Prefer Music Only', 'Music-only playback', 'Music videos');
+  const appearanceMatch = matchesAny(
+    'Appearance',
+    'Theme',
+    'Dark',
+    'Light',
+    'Animated Artwork',
+    'Full Screen Theme',
+    'Glassy',
+    'Artist Signatures',
+    'Lyric Sources',
+    'Lyrics',
+    'Prefer syllable timing',
+  );
+  const desktopMatch =
+    config.desktop &&
+    matchesAny('Desktop', 'Tray', 'System Tray', 'Menu Bar', 'Keep in System Tray When Closed', 'Keep in Menu Bar When Closed');
   const generalMatch =
-    addonsMatch ||
-    desktopMatch ||
-    playbackMatch ||
-    ['Downloads', 'Content Preference', 'Appearance'].some((title) => match(title));
-  const connectMatch = config.desktop && match('Connect to Phone');
+    addonsMatch || downloadsMatch || playbackMatch || contentMatch || appearanceMatch || desktopMatch;
   const anyMatch = accountMatch || listenTogetherMatch || connectMatch || generalMatch;
 
   return (
@@ -142,16 +192,16 @@ export default function SettingsPage() {
         {generalMatch && (
           <Card>
             {addonsMatch && <AddonsLinkRow />}
-            {match('Downloads') && (
+            {downloadsMatch && (
               <LinkRow to="/settings/downloads" icon={<Download size={20} />} title="Downloads" value="Offline playback" />
             )}
             {playbackMatch && (
               <LinkRow to="/settings/playback" icon={<PlayCircle size={20} />} title="Playback" value="Autoplay, crossfade, Automix, Karaoke" />
             )}
-            {match('Content Preference') && (
+            {contentMatch && (
               <LinkRow to="/settings/content" icon={<Video size={20} />} title="Content Preference" value="Music-only playback" />
             )}
-            {match('Appearance') && (
+            {appearanceMatch && (
               <LinkRow to="/settings/appearance" icon={<Palette size={20} />} title="Appearance" value="Theme and artwork" />
             )}
             {desktopMatch && (
