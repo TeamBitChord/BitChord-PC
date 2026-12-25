@@ -2776,7 +2776,6 @@ export const connectPlayer = {
         }
       }
     }
-    exclusiveMuteHold = false;
     if (!remote() && usePlayer.getState().status !== 'idle') {
       usePlayer.setState({ status: 'paused' });
     }

@@ -287,10 +287,8 @@ export function QualityBadge({
   });
   const bitPerfect = verdict.bitPerfect;
   const dspBypassed = verdict.state === 'dsp-bypassed';
-  const bitPerfectPreferred = Boolean(desktopSettings.data?.bitPerfectAudio) && (exclusiveCaps.data?.supported ?? true);
   const upgrading = useUpgrades((s) => !!videoId && s.upgrading.includes(videoId));
   const quality = mixing ? null : qualityOf(stream, upgrading);
-  const upgradingToBitPerfect = !bitPerfect && !dspBypassed && quality === 'upgrading' && bitPerfectPreferred;
 
   const [animateBitPerfectEntry, setAnimateBitPerfectEntry] = useState(() => {
     if (!bitPerfect || !videoId) return false;
@@ -322,11 +320,9 @@ export function QualityBadge({
     ? 'Bit-Perfect'
     : dspBypassed
       ? `DSP bypassed${shortReason}`
-      : upgradingToBitPerfect
-        ? 'Upgrading To Bit-Perfect'
-        : quality === 'upgrading'
-          ? 'Upgrading quality'
-          : qualityLabel(quality);
+      : quality === 'upgrading'
+        ? 'Upgrading quality'
+        : qualityLabel(quality);
   if (!label) return null;
   const confirmed = bitPerfect || quality === 'dolby' || quality === 'hi-res' || quality === 'lossless';
   const upgradingWave = !bitPerfect && !dspBypassed && quality === 'upgrading';
@@ -346,10 +342,9 @@ export function QualityBadge({
           : 'text-white/45';
 
   const glyph =
-    bitPerfect || upgradingToBitPerfect || dspBypassed ? (
+    bitPerfect || dspBypassed ? (
       <BitPerfectMark
         className={iconClass}
-        animated={upgradingToBitPerfect}
         animateOnEnter={bitPerfect && animateBitPerfectEntry}
         trackKey={videoId}
       />
@@ -401,7 +396,7 @@ export function QualityBadge({
       aria-haspopup="dialog"
     >
       {glyph}
-      <span key={bitPerfect ? 'bit-perfect' : dspBypassed ? 'dsp-bypassed' : upgradingToBitPerfect ? 'upgrading-bit-perfect' : (quality ?? 'quality')} className="inline-block max-w-full truncate animate-morph motion-reduce:animate-none">
+      <span key={bitPerfect ? 'bit-perfect' : dspBypassed ? 'dsp-bypassed' : (quality ?? 'quality')} className="inline-block max-w-full truncate animate-morph motion-reduce:animate-none">
         {bitPerfect ? (
           <span className="animate-badge-shine text-emerald-300" style={shine}>
             {label}
