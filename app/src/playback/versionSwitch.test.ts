@@ -1,5 +1,15 @@
-import { describe, expect, it } from 'vitest';
-import { parseVersions, VersionTimeMap } from './versionSwitch';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Track } from '@/data/music/types';
+
+const apiMocks = vi.hoisted(() => ({
+  fetchWatchNext: vi.fn(),
+  searchSongs: vi.fn(),
+  searchVideos: vi.fn(),
+}));
+
+vi.mock('@/data/music/api', () => apiMocks);
+
+import { audioVersionOf, parseVersions, VersionTimeMap } from './versionSwitch';
 
 const row = (videoId: string, type: string, byline: string[]) => ({
   videoId,
@@ -59,5 +69,49 @@ describe('parseVersions', () => {
     expect(info.isVideo).toBe(false);
     expect(info.official).toBe(null);
     expect(info.self?.artists.map((a) => a.name)).toEqual(['Artist']);
+  });
+});
+
+const track = (videoId: string, title = 'Track', album: Track['album'] = null): Track => ({
+  videoId,
+  title,
+  artists: [{ name: 'Artist', id: null }],
+  album,
+  durationSec: 300,
+  explicit: false,
+  thumbnail: null,
+  index: null,
+  plays: null,
+});
+
+describe('audioVersionOf', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('returns null when the track is already a catalogue song', async () => {
+    apiMocks.fetchWatchNext.mockResolvedValue({ contents: [{ playlistPanelVideoRenderer: SONG }] });
+    await expect(audioVersionOf(track('song1', 'Song', { name: 'Album', id: 'MPRE1' }))).resolves.toBeNull();
+    expect(apiMocks.searchSongs).not.toHaveBeenCalled();
+  });
+
+  it('returns the paired catalogue song for a music video', async () => {
+    apiMocks.fetchWatchNext.mockResolvedValue(response);
+    const cut = await audioVersionOf(track('video1', 'Title video1'));
+    expect(cut?.videoId).toBe('song1');
+    expect(cut?.video).toBe(false);
+    expect(apiMocks.searchSongs).not.toHaveBeenCalled();
+  });
+
+  it('falls back to searchSongs without penalizing video duration drift', async () => {
+    apiMocks.fetchWatchNext.mockResolvedValue({
+      contents: [{ playlistPanelVideoRenderer: row('video2', 'MUSIC_VIDEO_TYPE_OMV', ['Artist', ' • ', '1M views']) }],
+    });
+    apiMocks.searchSongs.mockResolvedValue([
+      { ...track('song2', 'Unpaired Track', { name: 'Album', id: 'MPRE2' }), durationSec: 180 },
+    ]);
+    const cut = await audioVersionOf(track('video2', 'Unpaired Track'));
+    expect(cut?.videoId).toBe('song2');
+    expect(cut?.video).toBe(false);
   });
 });
