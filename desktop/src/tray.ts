@@ -14,6 +14,7 @@ import {
 import { join } from 'node:path';
 import { FileStorage } from './storage';
 import { configSet } from './configStore';
+import { getWidgetSettings, setWidgetEdge, setWidgetMode, setWidgetTheme, toggleWidgetVisibility } from './widget';
 
 /**
  * Closing the window can keep BitChord running in the system tray (the menu
@@ -286,6 +287,41 @@ export function buildTrayMenuTemplate(
   if (callbacks.windowVisible) {
     items.push({ label: 'Minimize to Tray', click: callbacks.onHide });
   }
+
+  const widget = getWidgetSettings();
+  items.push(
+    { type: 'separator' },
+    {
+      label: 'Desktop Widget',
+      submenu: [
+        { label: 'Show Widget', type: 'checkbox', checked: widget.visible, click: () => toggleWidgetVisibility() },
+        { type: 'separator' },
+        {
+          label: 'Mode',
+          submenu: [
+            { label: 'Sliding Edge', type: 'radio', checked: widget.mode === 'edge', click: () => setWidgetMode('edge') },
+            { label: 'Free Position', type: 'radio', checked: widget.mode === 'free', click: () => setWidgetMode('free') },
+          ],
+        },
+        {
+          label: 'Edge',
+          enabled: widget.mode === 'edge',
+          submenu: [
+            { label: 'Right', type: 'radio', checked: widget.edge === 'right', click: () => setWidgetEdge('right') },
+            { label: 'Left', type: 'radio', checked: widget.edge === 'left', click: () => setWidgetEdge('left') },
+          ],
+        },
+        {
+          label: 'Theme',
+          submenu: [
+            { label: 'Dark', type: 'radio', checked: widget.theme === 'dark', click: () => setWidgetTheme('dark') },
+            { label: 'System', type: 'radio', checked: widget.theme === 'system', click: () => setWidgetTheme('system') },
+            { label: 'Light', type: 'radio', checked: widget.theme === 'light', click: () => setWidgetTheme('light') },
+          ],
+        },
+      ],
+    },
+  );
 
   items.push(
     { type: 'separator' },

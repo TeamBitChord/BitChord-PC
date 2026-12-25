@@ -1,0 +1,484 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="color-scheme" content="dark" />
+    <title>BitChord Widget</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&display=swap"
+    />
+    <style>
+      * {
+        box-sizing: border-box;
+        user-select: none;
+        -webkit-user-drag: none;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 480px;
+        height: 68px;
+        background: transparent;
+        overflow: hidden;
+        font-family: 'DM Sans', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+        color: rgba(255, 255, 255, 0.92);
+        -webkit-font-smoothing: antialiased;
+      }
+
+      .shell {
+        display: flex;
+        align-items: center;
+        width: 100%;
+        height: 100%;
+        gap: 6px;
+        padding: 4px 0;
+      }
+
+      .shell.edge-left {
+        flex-direction: row-reverse;
+      }
+
+      .shell.mode-free .handle {
+        display: none;
+      }
+
+      .shell.mode-free .card {
+        -webkit-app-region: drag;
+      }
+
+      .shell.mode-free .btn,
+      .shell.mode-free .art-wrap {
+        -webkit-app-region: no-drag;
+      }
+
+      .handle {
+        width: 12px;
+        height: 40px;
+        flex: none;
+        border-radius: 999px;
+        background: rgba(24, 24, 28, 0.88);
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        display: grid;
+        place-items: center;
+        cursor: ns-resize;
+        transition: background 0.16s ease, border-color 0.16s ease;
+      }
+
+      .handle:hover {
+        background: rgba(38, 38, 44, 0.95);
+        border-color: rgba(255, 255, 255, 0.3);
+      }
+
+      .handle-bar {
+        width: 3px;
+        height: 16px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.45);
+      }
+
+      .card {
+        position: relative;
+        flex: 1;
+        height: 58px;
+        border-radius: 999px;
+        overflow: hidden;
+        isolation: isolate;
+        transform: translateZ(0);
+        background: rgba(24, 24, 28, 0.45);
+        backdrop-filter: blur(24px) saturate(1.6);
+        border: 1px solid rgba(255, 255, 255, 0.22);
+        box-shadow:
+          inset 0 0.5px 0 rgba(255, 255, 255, 0.24),
+          0 8px 24px rgba(0, 0, 0, 0.45);
+      }
+
+      .glow {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        opacity: 0;
+        filter: blur(24px) saturate(1.8) brightness(0.7);
+        transform: scale(1.25);
+        pointer-events: none;
+        transition: opacity 0.25s ease;
+      }
+
+      .glow.visible {
+        opacity: 0.22;
+      }
+
+      .surface {
+        position: relative;
+        z-index: 1;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 0 14px;
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0.01) 50%, rgba(0, 0, 0, 0.12) 100%);
+      }
+
+      .left-controls,
+      .right-controls {
+        display: flex;
+        align-items: center;
+        gap: 2px;
+        flex: none;
+      }
+
+      .track {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        padding: 0 4px;
+      }
+
+      .art-wrap {
+        width: 36px;
+        height: 36px;
+        flex: none;
+        border-radius: 6px;
+        overflow: hidden;
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+        padding: 0;
+      }
+
+      .art-wrap img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: none;
+      }
+
+      .art-wrap img.visible {
+        display: block;
+      }
+
+      .art-placeholder {
+        width: 16px;
+        height: 16px;
+        opacity: 0.45;
+      }
+
+      .meta {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 1px;
+      }
+
+      .title {
+        font-size: 12.5px;
+        font-weight: 600;
+        line-height: 1.25;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        color: rgba(255, 255, 255, 0.95);
+      }
+
+      .artist {
+        font-size: 11px;
+        font-weight: 400;
+        line-height: 1.2;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        color: rgba(255, 255, 255, 0.56);
+      }
+
+      .track-line {
+        margin-top: 3px;
+        height: 2px;
+        width: 100%;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.14);
+      }
+
+      .btn {
+        appearance: none;
+        border: 0;
+        background: transparent;
+        color: rgba(255, 255, 255, 0.78);
+        width: 26px;
+        height: 26px;
+        border-radius: 999px;
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+        padding: 0;
+        transition: background 0.14s ease, color 0.14s ease, transform 0.1s ease;
+      }
+
+      .btn:hover {
+        background: rgba(255, 255, 255, 0.12);
+        color: #fff;
+      }
+
+      .btn:active {
+        transform: scale(0.9);
+      }
+
+      .btn.play {
+        width: 30px;
+        height: 30px;
+        color: #fff;
+      }
+
+      .btn.active {
+        color: #fa586a;
+      }
+
+      svg {
+        width: 15px;
+        height: 15px;
+        fill: currentColor;
+      }
+
+      .btn.play svg {
+        width: 18px;
+        height: 18px;
+      }
+
+      /* Theme: Frosted Light */
+      .shell.theme-light .card {
+        background: rgba(246, 246, 250, 0.48);
+        backdrop-filter: blur(24px) saturate(1.6);
+        border: 1px solid rgba(255, 255, 255, 0.55);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 8px 24px rgba(0, 0, 0, 0.18);
+      }
+
+      .shell.theme-light .surface {
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.6) 0%, rgba(240, 240, 246, 0.3) 100%);
+      }
+
+      .shell.theme-light .title {
+        color: rgba(18, 18, 22, 0.94);
+      }
+
+      .shell.theme-light .artist {
+        color: rgba(18, 18, 22, 0.58);
+      }
+
+      .shell.theme-light .track-line {
+        background: rgba(0, 0, 0, 0.12);
+      }
+
+      .shell.theme-light .btn {
+        color: rgba(18, 18, 22, 0.78);
+      }
+
+      .shell.theme-light .btn:hover {
+        background: rgba(0, 0, 0, 0.08);
+        color: #000;
+      }
+
+      .shell.theme-light .btn.play {
+        color: #000;
+      }
+
+      .shell.theme-light .handle {
+        background: rgba(246, 246, 250, 0.9);
+        border-color: rgba(0, 0, 0, 0.16);
+      }
+
+      .shell.theme-light .handle-bar {
+        background: rgba(0, 0, 0, 0.35);
+      }
+    </style>
+  </head>
+  <body>
+    <div id="shell" class="shell edge-right theme-dark">
+      <div id="handle" class="handle" title="Arrastra verticalmente para ajustar">
+        <div class="handle-bar"></div>
+      </div>
+
+      <div class="card">
+        <img id="glow" class="glow" alt="" />
+        <div class="surface">
+          <div class="left-controls">
+            <button id="shuffleBtn" class="btn" title="Aleatorio">
+              <svg viewBox="0 0 24 24"><path d="M10.59 9.17 5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z" /></svg>
+            </button>
+            <button id="prevBtn" class="btn" title="Anterior">
+              <svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z" /></svg>
+            </button>
+            <button id="playBtn" class="btn play" title="Reproducir / Pausar">
+              <svg id="playIcon" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg>
+              <svg id="pauseIcon" viewBox="0 0 24 24" style="display:none"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" /></svg>
+            </button>
+            <button id="nextBtn" class="btn" title="Siguiente">
+              <svg viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z" /></svg>
+            </button>
+            <button id="repeatBtn" class="btn" title="Repetir">
+              <svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z" /></svg>
+            </button>
+          </div>
+
+          <div class="track">
+            <button id="artBtn" class="art-wrap" title="Abrir BitChord">
+              <img id="art" alt="" />
+              <svg id="artPlaceholder" class="art-placeholder" viewBox="0 0 24 24">
+                <path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z" />
+              </svg>
+            </button>
+            <div class="meta">
+              <div id="title" class="title">BitChord</div>
+              <div id="artist" class="artist">Sin reproducción</div>
+              <div class="track-line"></div>
+            </div>
+          </div>
+
+          <div class="right-controls">
+            <button id="likeBtn" class="btn" title="Me gusta">
+              <svg viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" /></svg>
+            </button>
+            <button id="muteBtn" class="btn" title="Silenciar">
+              <svg id="volIcon" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z" /></svg>
+              <svg id="muteIcon" viewBox="0 0 24 24" style="display:none"><path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3 3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4 9.91 6.09 12 8.18V4z" /></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      const shell = document.getElementById('shell');
+      const glow = document.getElementById('glow');
+      const art = document.getElementById('art');
+      const artPlaceholder = document.getElementById('artPlaceholder');
+      const titleEl = document.getElementById('title');
+      const artistEl = document.getElementById('artist');
+      const playIcon = document.getElementById('playIcon');
+      const pauseIcon = document.getElementById('pauseIcon');
+      const volIcon = document.getElementById('volIcon');
+      const muteIcon = document.getElementById('muteIcon');
+      const shuffleBtn = document.getElementById('shuffleBtn');
+      const repeatBtn = document.getElementById('repeatBtn');
+      const likeBtn = document.getElementById('likeBtn');
+      const handle = document.getElementById('handle');
+
+      let collapseTimer = null;
+      let draggingY = false;
+      let lastScreenY = 0;
+
+      function cancelCollapse() {
+        if (collapseTimer) {
+          clearTimeout(collapseTimer);
+          collapseTimer = null;
+        }
+      }
+
+      document.body.addEventListener('mouseenter', () => {
+        cancelCollapse();
+        window.bitchordWidget.expand();
+      });
+
+      document.body.addEventListener('mouseleave', () => {
+        if (draggingY) return;
+        cancelCollapse();
+        collapseTimer = setTimeout(() => {
+          window.bitchordWidget.collapse();
+        }, 280);
+      });
+
+      handle.addEventListener('mousedown', (e) => {
+        if (e.button !== 0) return;
+        draggingY = true;
+        lastScreenY = e.screenY;
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        if (!draggingY) return;
+        const deltaY = e.screenY - lastScreenY;
+        if (deltaY !== 0) {
+          lastScreenY = e.screenY;
+          window.bitchordWidget.moveY(deltaY);
+        }
+      });
+
+      window.addEventListener('mouseup', () => {
+        draggingY = false;
+      });
+
+      document.getElementById('artBtn').addEventListener('click', () => window.bitchordWidget.sendAction('show'));
+      shuffleBtn.addEventListener('click', () => window.bitchordWidget.sendAction('toggleShuffle'));
+      document.getElementById('prevBtn').addEventListener('click', () => window.bitchordWidget.sendAction('previous'));
+      document.getElementById('playBtn').addEventListener('click', () => window.bitchordWidget.sendAction('togglePlay'));
+      document.getElementById('nextBtn').addEventListener('click', () => window.bitchordWidget.sendAction('next'));
+      repeatBtn.addEventListener('click', () => window.bitchordWidget.sendAction('cycleRepeat'));
+      likeBtn.addEventListener('click', () => window.bitchordWidget.sendAction('toggleLike'));
+      document.getElementById('muteBtn').addEventListener('click', () => window.bitchordWidget.sendAction('toggleMute'));
+
+      function render(state) {
+        if (!state) return;
+        shell.classList.toggle('edge-left', state.edge === 'left');
+        shell.classList.toggle('edge-right', state.edge !== 'left');
+        shell.classList.toggle('mode-free', state.mode === 'free');
+        shell.classList.remove('theme-dark', 'theme-light');
+        shell.classList.add('theme-' + (state.resolvedTheme || 'dark'));
+
+        const pb = state.playback;
+        if (!pb || !pb.hasTrack) {
+          titleEl.textContent = 'BitChord';
+          artistEl.textContent = 'Sin reproducción';
+          art.classList.remove('visible');
+          glow.classList.remove('visible');
+          artPlaceholder.style.display = 'block';
+          playIcon.style.display = 'block';
+          pauseIcon.style.display = 'none';
+          volIcon.style.display = 'block';
+          muteIcon.style.display = 'none';
+          shuffleBtn.classList.remove('active');
+          repeatBtn.classList.remove('active');
+          likeBtn.classList.remove('active');
+          return;
+        }
+
+        titleEl.textContent = pb.title || 'Sin título';
+        artistEl.textContent = pb.artist || 'Artista desconocido';
+
+        if (pb.artworkUrl) {
+          if (art.src !== pb.artworkUrl) {
+            art.src = pb.artworkUrl;
+            glow.src = pb.artworkUrl;
+          }
+          art.classList.add('visible');
+          glow.classList.add('visible');
+          artPlaceholder.style.display = 'none';
+        } else {
+          art.classList.remove('visible');
+          glow.classList.remove('visible');
+          artPlaceholder.style.display = 'block';
+        }
+
+        playIcon.style.display = pb.playing ? 'none' : 'block';
+        pauseIcon.style.display = pb.playing ? 'block' : 'none';
+        volIcon.style.display = pb.muted ? 'none' : 'block';
+        muteIcon.style.display = pb.muted ? 'block' : 'none';
+        shuffleBtn.classList.toggle('active', Boolean(pb.shuffle));
+        repeatBtn.classList.toggle('active', pb.repeat && pb.repeat !== 'off');
+        likeBtn.classList.toggle('active', Boolean(pb.liked));
+      }
+
+      window.bitchordWidget.getState().then(render);
+      window.bitchordWidget.onState(render);
+    </script>
+  </body>
+</html>

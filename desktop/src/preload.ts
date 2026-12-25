@@ -29,6 +29,10 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
     get: () => ipcRenderer.invoke('bitchord-desktop:settings'),
     set: (change: unknown) => ipcRenderer.invoke('bitchord-desktop:set-settings', change),
   },
+  widget: {
+    get: () => ipcRenderer.invoke('bitchord-widget:get-settings'),
+    set: (change: unknown) => ipcRenderer.invoke('bitchord-widget:set-settings', change),
+  },
   paths: {
     root: () => ipcRenderer.invoke('bitchord-app:get-root'),
   },
