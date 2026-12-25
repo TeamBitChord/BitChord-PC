@@ -203,18 +203,11 @@ export async function versionsOf(track: Track): Promise<VersionInfo> {
 
 const artistLine = (track: Track) => track.artists.map((a) => a.name).join(', ');
 
-/**
- * The other cut of [track]: YouTube's pair, else the best search match
- * (resolveAudio / resolveVideo). Null when there is none. A searched pair has
- * no time map: the switch keeps the position.
- */
-export async function otherVersionOf(track: Track): Promise<{ track: Track; isVideo: boolean; map: VersionTimeMap | null } | null> {
-  const info = await versionsOf(track);
-  // The other cut carries its shape, so the queue and Up Next draw it as what it is.
-  if (info.official) {
-    return { track: { ...info.official.track, video: !info.isVideo }, isVideo: !info.isVideo, map: info.official.map };
-  }
-  const wantVideo = !info.isVideo;
+async function searchVersion(
+  track: Track,
+  info: VersionInfo,
+  wantVideo: boolean,
+): Promise<Track | null> {
   // A queue row from a top-result card can carry no credits; YouTube's own row for it always does.
   const artist = artistLine(track) || (info.self ? artistLine(info.self) : '');
   if (!artist) {
@@ -233,11 +226,39 @@ export async function otherVersionOf(track: Track): Promise<{ track: Track; isVi
     if (best) {
       trackLog.d(`versions: no official pair; '${track.title}' -> '${best.title}' (${best.track.videoId}) by search`, track.videoId);
       rememberPair(track, info.isVideo, best.track, null);
-      return { track: { ...best.track, video: wantVideo }, isVideo: wantVideo, map: null };
+      return best.track;
     }
   }
   trackLog.w(`versions: no ${wantVideo ? 'video' : 'song'} version of '${track.title}'`, track.videoId);
   return null;
+}
+
+/**
+ * The other cut of [track]: YouTube's pair, else the best search match
+ * (resolveAudio / resolveVideo). Null when there is none. A searched pair has
+ * no time map: the switch keeps the position.
+ */
+export async function otherVersionOf(track: Track): Promise<{ track: Track; isVideo: boolean; map: VersionTimeMap | null } | null> {
+  const info = await versionsOf(track);
+  // The other cut carries its shape, so the queue and Up Next draw it as what it is.
+  if (info.official) {
+    return { track: { ...info.official.track, video: !info.isVideo }, isVideo: !info.isVideo, map: info.official.map };
+  }
+  const wantVideo = !info.isVideo;
+  const found = await searchVersion(track, info, wantVideo);
+  return found ? { track: { ...found, video: wantVideo }, isVideo: wantVideo, map: null } : null;
+}
+
+/**
+ * The catalogue (audio) cut of [track] for Prefer Music Only. Returns null
+ * when [track] is already a song or no audio cut can be found.
+ */
+export async function audioVersionOf(track: Track): Promise<Track | null> {
+  const info = await versionsOf(track);
+  if (!info.isVideo) return null;
+  if (info.official) return { ...info.official.track, video: false };
+  const found = await searchVersion(track, info, false);
+  return found ? { ...found, video: false } : null;
 }
 
 // ── State the menu reads ─────────────────────────────────────────────────────────────

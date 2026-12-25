@@ -749,12 +749,12 @@ function musicOnlyActive(): boolean {
   return usePlayer.getState().preferMusicOnly && !partyHooks?.inParty();
 }
 
-/** The catalogue cut of [videoId], through the same cached lookup the player menu uses. */
-function musicOnlyCut(videoId: string): Promise<Track | null> {
+/** The catalogue cut of [track], through the same version-pair lookup Convert to Audio uses. */
+function musicOnlyCut(track: Track): Promise<Track | null> {
   return Promise.race([
     queryClient.fetchQuery({
-      queryKey: ['music', 'audio-version', videoId],
-      queryFn: async () => (await import('@/data/music/api')).fetchAudioVersion(videoId),
+      queryKey: ['music', 'audio-version', track.videoId],
+      queryFn: async () => (await import('@/playback/versionSwitch')).audioVersionOf(track),
       staleTime: Infinity,
       retry: 0,
     }),
@@ -784,7 +784,7 @@ function convertMusicOnly(at: number): Promise<void> {
   if (running) return running;
   const run = (async () => {
     try {
-      const cut = await musicOnlyCut(videoId);
+      const cut = await musicOnlyCut(entry.track);
       if (!cut || cut.videoId === videoId) {
         musicOnlyAnswered.add(videoId);
         console.warn('[music-only] no audio version for', videoId);
