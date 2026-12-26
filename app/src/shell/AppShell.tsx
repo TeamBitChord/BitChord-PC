@@ -8,6 +8,7 @@ import { startLivePresence } from '@/playback/livePresence';
 import { Outlet, useNavigate } from 'react-router';
 import { PrefetchLink } from '@/components/PrefetchLink';
 import { config } from '@/config';
+import { loadDesktopSettings } from '@/desktop';
 import { useExtension } from '@/extension/useExtension';
 import { isMobileBrowser } from '@/lib/platform';
 import { useUi } from '@/state/ui';
@@ -45,6 +46,9 @@ function FullScreenHost() {
   );
 }
 export function AppShell() {
+  useEffect(() => {
+    void loadDesktopSettings();
+  }, []);
   const navigate = useNavigate();
   useKeyboardShortcuts();
   useDiscordPresence();
@@ -144,6 +148,7 @@ export function AppShell() {
       <div ref={canvasRef} className="relative min-h-0 overflow-hidden">
         <div
           ref={depthRef}
+          data-shell-surface
           className="absolute inset-0 origin-center overflow-hidden bg-page [contain:strict]"
           style={{
             transform: 'translate3d(0, 0, 0) scale(1)',

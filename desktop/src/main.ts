@@ -13,7 +13,7 @@ import { LYRIC_ORIGINS } from '../../extension/lib/lyricHosts';
 import { installRules } from '../../extension/lib/rules';
 import { installEngine, type RequestContext } from './dnr';
 import { releaseMemoryWhileHidden } from './memory';
-import { attachTrayWindow, closeToTray, flushDesktopSettings, onSessionEnd, resolveTrayRpc, settingsNow, setUpTray, updateTrayPlayback } from './tray';
+import { attachTrayWindow, closeToTray, flushDesktopSettings, onSessionEnd, resolveTrayRpc, settingsNow, setUpTray, updateTrayPlayback, type WindowTransparency } from './tray';
 import { setUpThumbar, type ThumbarController } from './thumbar';
 import { ensureAppFolders } from './appPaths';
 import { detectDesktopLogHeading } from './deviceInfo';
@@ -254,7 +254,24 @@ function serveBridge(): void {
 
 // ---- The window ------------------------------------------------------------------
 
+function applyWindowTransparency(win: BrowserWindow | null, mode: WindowTransparency | undefined): void {
+  if (!win || win.isDestroyed() || process.platform !== 'win32') return;
+  const resolved: WindowTransparency = mode === 'acrylic' || mode === 'mica' ? mode : 'solid';
+  try {
+    if (resolved === 'solid') {
+      win.setBackgroundMaterial('none');
+      win.setBackgroundColor('#000000');
+    } else {
+      win.setBackgroundColor('#00000000');
+      win.setBackgroundMaterial(resolved);
+    }
+  } catch (error) {
+    console.warn(`BitChord: failed applying window transparency (${resolved})`, error);
+  }
+}
+
 function createMainWindow(): void {
+  const initialTransparency = settingsNow().transparency;
   mainWindow = new BrowserWindow({
     width: 1280,
     height: 820,
@@ -262,7 +279,8 @@ function createMainWindow(): void {
     minHeight: 560,
     title: 'BitChord',
     show: false,
-    backgroundColor: '#000000',
+    backgroundColor: initialTransparency === 'solid' ? '#000000' : '#00000000',
+    ...(process.platform === 'win32' && initialTransparency !== 'solid' && { backgroundMaterial: initialTransparency }),
     autoHideMenuBar: true,
     frame: false,
     titleBarStyle: 'hidden',
@@ -349,9 +367,12 @@ async function serveDesktopSettings(): Promise<void> {
   const update = await setUpTray(() => mainWindow, createMainWindow);
   const deviceHeading = detectDesktopLogHeading(app.getVersion());
   ipcMain.handle('bitchord-desktop:settings', (event) => (fromPage(event) ? settingsNow() : null));
-  ipcMain.handle('bitchord-desktop:set-settings', (event, change: unknown) =>
-    fromPage(event) && change && typeof change === 'object' ? update(change) : null,
-  );
+  ipcMain.handle('bitchord-desktop:set-settings', async (event, change: unknown) => {
+    if (!fromPage(event) || !change || typeof change !== 'object') return null;
+    const next = await update(change);
+    if ('transparency' in change) applyWindowTransparency(mainWindow, next.transparency);
+    return next;
+  });
   ipcMain.handle('bitchord-desktop:device-heading', (event) => (fromPage(event) ? deviceHeading : null));
 }
 

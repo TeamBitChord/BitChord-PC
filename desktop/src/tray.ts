@@ -21,8 +21,12 @@ import { configSet } from './configStore';
  * default; the site's Settings page turns it off (app/src/desktop.ts).
  */
 
+export type WindowTransparency = 'solid' | 'acrylic' | 'mica';
+
 export interface DesktopSettings {
   closeToTray: boolean;
+  transparency: WindowTransparency;
+  transparencyOpacity: number;
   bitPerfectAudio: boolean;
   bitPerfectDeviceId: string | null;
   bitPerfectAutoExternalOnly: boolean;
@@ -79,6 +83,8 @@ const DEFAULT_PLAYBACK: TrayPlaybackState = {
 
 const DEFAULTS: DesktopSettings = {
   closeToTray: true,
+  transparency: 'solid',
+  transparencyOpacity: 62,
   bitPerfectAudio: false,
   bitPerfectDeviceId: null,
   bitPerfectAutoExternalOnly: true,
@@ -568,6 +574,12 @@ export async function setUpTray(
     current = {
       ...current,
       ...(typeof change.closeToTray === 'boolean' && { closeToTray: change.closeToTray }),
+      ...((change.transparency === 'solid' || change.transparency === 'acrylic' || change.transparency === 'mica') && {
+        transparency: change.transparency,
+      }),
+      ...(typeof change.transparencyOpacity === 'number' && Number.isFinite(change.transparencyOpacity) && {
+        transparencyOpacity: Math.min(100, Math.max(20, Math.round(change.transparencyOpacity))),
+      }),
       ...(typeof change.bitPerfectAudio === 'boolean' && { bitPerfectAudio: change.bitPerfectAudio }),
       ...(typeof change.bitPerfectAutoExternalOnly === 'boolean' && {
         bitPerfectAutoExternalOnly: change.bitPerfectAutoExternalOnly,

@@ -692,6 +692,21 @@
     animation: pill-catch 0.44s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
+  /* Windows 11 Acrylic / Mica backdrop transparency: let Electron's window material show through
+     only the outer shell surface, keeping --pageBG solid for popups, menus, dialogs, player bar, and lyrics. */
+  :root[data-transparency='acrylic'],
+  :root[data-transparency='mica'],
+  :root[data-transparency='acrylic'] body,
+  :root[data-transparency='mica'] body {
+    background: transparent !important;
+  }
+  :root[data-transparency='acrylic'] [data-shell-surface] {
+    background-color: rgba(var(--pageBG-rgb), var(--transparency-alpha, 0.62)) !important;
+  }
+  :root[data-transparency='mica'] [data-shell-surface] {
+    background-color: rgba(var(--pageBG-rgb), var(--transparency-alpha, 0.74)) !important;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     *,
     *::before,

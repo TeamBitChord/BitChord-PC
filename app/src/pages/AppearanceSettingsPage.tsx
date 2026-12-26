@@ -1,6 +1,7 @@
 ﻿import { lazy, Suspense, useEffect, useState } from 'react';
-import { AudioLines, ChevronRight, Gauge, Layers, Link2, Palette, PenTool, Quote, ShieldCheck } from 'lucide-react';
+import { AudioLines, Blend, ChevronRight, Gauge, Layers, Link2, Palette, PenTool, Quote, ShieldCheck } from 'lucide-react';
 import { config } from '@/config';
+import { desktop, useDesktopSettings, useSetDesktopSettings, type WindowTransparency } from '@/desktop';
 import { PageHeader } from '@/components/PageHeader';
 import { useAppleSettings, type MotionQuality } from '@/data/apple/motionArt';
 import {
@@ -22,6 +23,12 @@ const THEME_OPTIONS: { value: ThemePreference; label: string }[] = [
   { value: 'dark', label: 'Dark' },
   { value: 'system', label: 'System' },
   { value: 'light', label: 'Light' },
+];
+
+const TRANSPARENCY_OPTIONS: { value: WindowTransparency; label: string }[] = [
+  { value: 'solid', label: 'Solid' },
+  { value: 'acrylic', label: 'Acrylic' },
+  { value: 'mica', label: 'Mica' },
 ];
 
 const FULLSCREEN_THEME_OPTIONS: { value: FullScreenTheme; label: string }[] = [
@@ -193,6 +200,22 @@ export default function AppearanceSettingsPage() {
   const motionQuality = useAppleSettings((s) => s.motionQuality);
   const setMotionQuality = useAppleSettings((s) => s.setMotionQuality);
   const { preferSyllables, setPreferSyllables } = useLyricsSettings();
+  const desktopSettings = useDesktopSettings();
+  const setDesktopSettings = useSetDesktopSettings();
+  const transparency: WindowTransparency = desktopSettings.data?.transparency ?? 'solid';
+  const savedOpacity = desktopSettings.data?.transparencyOpacity ?? 62;
+  const [opacityDraft, setOpacityDraft] = useState(savedOpacity);
+  const supportsTransparency = desktop?.platform === 'win32';
+
+  useEffect(() => {
+    setOpacityDraft(savedOpacity);
+  }, [savedOpacity]);
+
+  useEffect(() => {
+    document.documentElement.style.setProperty('--transparency-alpha', String(opacityDraft / 100));
+    if (transparency === 'solid') delete document.documentElement.dataset.transparency;
+    else document.documentElement.dataset.transparency = transparency;
+  }, [transparency, opacityDraft]);
 
   return (
     <div className={settingsUi.centered}>
@@ -204,6 +227,53 @@ export default function AppearanceSettingsPage() {
             <span className={settingsUi.rowLabel}>Theme</span>
             <SegmentedPills label="Theme" value={theme} options={THEME_OPTIONS} onChange={setTheme} />
           </div>
+          {supportsTransparency && (
+            <div className={`${settingsUi.row} gap-4`}>
+              <span className={settingsUi.rowIcon} aria-hidden="true"><Blend size={18} /></span>
+              <span className={settingsUi.rowText}>
+                <span>Transparency</span>
+                <span className={settingsUi.rowDetail}>Window backdrop material on Windows 11.</span>
+              </span>
+              <SegmentedPills
+                label="Transparency"
+                value={transparency}
+                options={TRANSPARENCY_OPTIONS}
+                onChange={(mode) => {
+                  if (mode === 'solid') delete document.documentElement.dataset.transparency;
+                  else document.documentElement.dataset.transparency = mode;
+                  setDesktopSettings.mutate({ transparency: mode });
+                }}
+              />
+            </div>
+          )}
+          {supportsTransparency && transparency !== 'solid' && (
+            <div className={`${settingsUi.row} gap-4`}>
+              <span className={settingsUi.rowIcon} aria-hidden="true"><Blend size={18} /></span>
+              <span className={settingsUi.rowText}>
+                <span>Opacity</span>
+                <span className={settingsUi.rowDetail}>Adjust how see-through the window background is.</span>
+              </span>
+              <div className="flex flex-none items-center gap-3">
+                <input
+                  type="range"
+                  min={20}
+                  max={100}
+                  step={1}
+                  value={opacityDraft}
+                  aria-label="Transparency opacity"
+                  onChange={(e) => {
+                    const next = Number(e.target.value);
+                    setOpacityDraft(next);
+                    document.documentElement.style.setProperty('--transparency-alpha', String(next / 100));
+                  }}
+                  onPointerUp={() => setDesktopSettings.mutate({ transparencyOpacity: opacityDraft })}
+                  onKeyUp={() => setDesktopSettings.mutate({ transparencyOpacity: opacityDraft })}
+                  className="w-32 accent-[var(--keyColor)]"
+                />
+                <span className="w-10 text-right type-callout text-secondary tabular-nums">{opacityDraft}%</span>
+              </div>
+            </div>
+          )}
         </section>
 
         <section className={`${settingsUi.group} mt-3`}>
