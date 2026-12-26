@@ -4,6 +4,7 @@ import {
   CheckSquare,
   Download,
   FolderOpen,
+  GripVertical,
   Headphones,
   LayoutGrid,
   List,
@@ -50,8 +51,57 @@ import { toast } from '@/state/toast';
 import { detailFooter, seeAllGrid } from './pageStyles';
 
 export type DownloadsTab = 'songs' | 'artists' | 'albums';
-export type DownloadsSort = 'recent' | 'title' | 'artist' | 'album' | 'largest';
+export type DownloadsSort = 'custom' | 'recent' | 'title' | 'artist' | 'album' | 'largest';
 export type DownloadsView = 'list' | 'grid';
+
+const DOWNLOADS_ORDER_KEY = 'bitchord:downloads:order';
+const DOWNLOADS_SORT_KEY = 'bitchord:downloads:sort';
+
+function loadSavedOrder(): string[] {
+  try {
+    const raw = localStorage.getItem(DOWNLOADS_ORDER_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveCustomOrder(ids: string[]): void {
+  try {
+    localStorage.setItem(DOWNLOADS_ORDER_KEY, JSON.stringify(ids));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function loadSavedSort(): DownloadsSort {
+  try {
+    const raw = localStorage.getItem(DOWNLOADS_SORT_KEY);
+    if (
+      raw === 'custom' ||
+      raw === 'recent' ||
+      raw === 'title' ||
+      raw === 'artist' ||
+      raw === 'album' ||
+      raw === 'largest'
+    ) {
+      return raw;
+    }
+  } catch {
+    // ignore
+  }
+  return 'recent';
+}
+
+function saveSort(sort: DownloadsSort): void {
+  try {
+    localStorage.setItem(DOWNLOADS_SORT_KEY, sort);
+  } catch {
+    // ignore
+  }
+}
 
 export interface DownloadedEntry {
   videoId: string;
@@ -84,6 +134,7 @@ export interface DownloadedArtistGroup {
 }
 
 const SORT_OPTIONS: { value: DownloadsSort; label: string }[] = [
+  { value: 'custom', label: 'Custom order' },
   { value: 'recent', label: 'Recently downloaded' },
   { value: 'title', label: 'Title (A to Z)' },
   { value: 'artist', label: 'Artist' },
@@ -164,9 +215,24 @@ export function buildDownloadedEntries(
   });
 }
 
-export function sortDownloadedEntries(entries: DownloadedEntry[], sort: DownloadsSort): DownloadedEntry[] {
+export function sortDownloadedEntries(
+  entries: DownloadedEntry[],
+  sort: DownloadsSort,
+  customOrder: string[] = [],
+): DownloadedEntry[] {
   const copy = [...entries];
   switch (sort) {
+    case 'custom': {
+      const rank = new Map(customOrder.map((id, idx) => [id, idx]));
+      return copy.sort((a, b) => {
+        const ra = rank.get(a.videoId);
+        const rb = rank.get(b.videoId);
+        if (ra !== undefined && rb !== undefined) return ra - rb;
+        if (ra !== undefined) return -1;
+        if (rb !== undefined) return 1;
+        return b.downloadedAt - a.downloadedAt || a.track.title.localeCompare(b.track.title);
+      });
+    }
     case 'recent':
       return copy.sort((a, b) => b.downloadedAt - a.downloadedAt || a.track.title.localeCompare(b.track.title));
     case 'title':
@@ -458,8 +524,18 @@ export default function DownloadsPage() {
   const meta = useDownloads((s) => s.meta);
 
   const [tab, setTab] = useState<DownloadsTab>('songs');
-  const [sort, setSort] = useState<DownloadsSort>('recent');
+  const [sort, setSortState] = useState<DownloadsSort>(() => loadSavedSort());
+  const [customOrder, setCustomOrder] = useState<string[]>(() => loadSavedOrder());
+  const [draggedId, setDraggedId] = useState<string | null>(null);
+  const [dragOverId, setDragOverId] = useState<string | null>(null);
+  const [dragOverPos, setDragOverPos] = useState<'above' | 'below'>('below');
+  const dragHandleIdRef = useRef<string | null>(null);
   const [view, setView] = useState<DownloadsView>('list');
+
+  const setSort = useCallback((next: DownloadsSort) => {
+    setSortState(next);
+    saveSort(next);
+  }, []);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selecting, setSelecting] = useState(false);
@@ -516,8 +592,28 @@ export default function DownloadsPage() {
             e.ext.toLowerCase().includes(normalizedQuery)
           );
         });
-    return sortDownloadedEntries(matching, sort);
-  }, [allEntries, normalizedQuery, sort]);
+    return sortDownloadedEntries(matching, sort, customOrder);
+  }, [allEntries, normalizedQuery, sort, customOrder]);
+
+  const canReorder = tab === 'songs' && view === 'list' && !selecting && !normalizedQuery;
+
+  const handleDropReorder = useCallback(
+    (sourceId: string, targetId: string, position: 'above' | 'below') => {
+      if (sourceId === targetId) return;
+      const ids = filteredEntries.map((e) => e.videoId);
+      const fromIdx = ids.indexOf(sourceId);
+      const toIdx = ids.indexOf(targetId);
+      if (fromIdx === -1 || toIdx === -1) return;
+      ids.splice(fromIdx, 1);
+      const adjustedTarget = ids.indexOf(targetId);
+      const insertIdx = position === 'above' ? adjustedTarget : adjustedTarget + 1;
+      ids.splice(insertIdx, 0, sourceId);
+      setCustomOrder(ids);
+      saveCustomOrder(ids);
+      if (sort !== 'custom') setSort('custom');
+    },
+    [filteredEntries, sort, setSort],
+  );
 
   const filteredTracks = useMemo(() => filteredEntries.map((e) => e.track), [filteredEntries]);
   const albumGroups = useMemo(() => groupDownloadedAlbums(filteredEntries), [filteredEntries]);
@@ -939,18 +1035,63 @@ export default function DownloadsPage() {
               const isCurrent = isTrackRowCurrent(nowPlaying, activeSource, entry.track, { source: DOWNLOADS_SOURCE });
               const isPlaying = isCurrent && playerPlaying;
               const checked = selectedIds.has(entry.videoId);
+              const isDragging = draggedId === entry.videoId;
+              const isDragTarget = dragOverId === entry.videoId && draggedId !== null && draggedId !== entry.videoId;
               return (
                 <div
                   key={entry.videoId}
                   role="row"
                   data-current={isCurrent || undefined}
+                  draggable={canReorder}
+                  onDragStart={(e) => {
+                    if (!canReorder || dragHandleIdRef.current !== entry.videoId) {
+                      e.preventDefault();
+                      return;
+                    }
+                    setDraggedId(entry.videoId);
+                    e.dataTransfer.effectAllowed = 'move';
+                    e.dataTransfer.setData('text/plain', entry.videoId);
+                  }}
+                  onDragOver={(e) => {
+                    if (!canReorder || !draggedId || draggedId === entry.videoId) return;
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = 'move';
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    const pos = e.clientY < rect.top + rect.height / 2 ? 'above' : 'below';
+                    setDragOverId(entry.videoId);
+                    setDragOverPos(pos);
+                  }}
+                  onDragLeave={() => {
+                    if (dragOverId === entry.videoId) setDragOverId(null);
+                  }}
+                  onDrop={(e) => {
+                    if (!canReorder) return;
+                    e.preventDefault();
+                    const sourceId = draggedId ?? e.dataTransfer.getData('text/plain');
+                    if (sourceId) handleDropReorder(sourceId, entry.videoId, dragOverPos);
+                    setDraggedId(null);
+                    setDragOverId(null);
+                  }}
+                  onDragEnd={() => {
+                    dragHandleIdRef.current = null;
+                    setDraggedId(null);
+                    setDragOverId(null);
+                  }}
                   onClick={() => {
                     if (selecting) toggleSelectId(entry.videoId);
                   }}
                   onDoubleClick={() => {
                     if (!selecting) (isCurrent ? togglePlay() : playList(filteredTracks, idx, DOWNLOADS_CONTEXT));
                   }}
-                  className={`group/row relative grid h-[56px] items-center rounded-row px-2 transition-colors hover:bg-tracklist-hover data-current:bg-[color-mix(in_srgb,var(--systemPrimary)_12%,transparent)] ${DOWNLOADS_TABLE_COLS} before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:border-t-[0.5px] before:border-t-divider first:before:border-t-transparent`}
+                  className={`group/row relative grid h-[56px] items-center rounded-row px-2 transition-colors hover:bg-tracklist-hover data-current:bg-[color-mix(in_srgb,var(--systemPrimary)_12%,transparent)] ${
+                    isDragging ? 'opacity-40' : ''
+                  } ${
+                    isDragTarget
+                      ? dragOverPos === 'above'
+                        ? 'shadow-[inset_0_2px_0_0_var(--keyColor)]'
+                        : 'shadow-[inset_0_-2px_0_0_var(--keyColor)]'
+                      : ''
+                  } ${DOWNLOADS_TABLE_COLS} before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:border-t-[0.5px] before:border-t-divider first:before:border-t-transparent`}
                 >
                   <div className={`${DOWNLOADS_SONG_CELL} pe-3`}>
                     {selecting ? (
@@ -968,6 +1109,20 @@ export default function DownloadsPage() {
                       >
                         <Check size={12} strokeWidth={3} />
                       </button>
+                    ) : canReorder ? (
+                      <span
+                        title="Drag to reorder"
+                        aria-hidden="true"
+                        onMouseDown={() => {
+                          dragHandleIdRef.current = entry.videoId;
+                        }}
+                        onMouseUp={() => {
+                          dragHandleIdRef.current = null;
+                        }}
+                        className="-ml-1 flex w-4 shrink-0 cursor-grab items-center justify-center text-tertiary opacity-0 transition-opacity group-hover/row:opacity-100 active:cursor-grabbing"
+                      >
+                        <GripVertical size={14} strokeWidth={2} />
+                      </span>
                     ) : null}
                     <div className="relative grid size-10 shrink-0 place-items-center overflow-hidden rounded-artwork-sm artwork-stroke">
                       <Artwork src={entry.track.thumbnail} displayWidth={40} radius="var(--radius-artwork-small)" />
