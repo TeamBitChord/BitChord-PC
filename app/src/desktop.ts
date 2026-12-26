@@ -9,9 +9,15 @@ import { queryClient } from '@/lib/queryClient';
  * the site runs there. The bridge itself goes through window messages, as
  * with the extension; this is just the app's window behaviour.
  */
+export type WindowTransparency = 'solid' | 'acrylic' | 'mica';
+
 export interface DesktopSettings {
   /** Closing the window keeps BitChord running in the system tray (the menu bar on macOS). */
   closeToTray: boolean;
+  /** Windows window backdrop material: solid, acrylic, or mica. */
+  transparency?: WindowTransparency;
+  /** Surface opacity percentage (20-100) when Acrylic or Mica transparency is active. */
+  transparencyOpacity?: number;
   /** Experimental Windows WASAPI Exclusive direct pass-through for external DACs / speakers. */
   bitPerfectAudio?: boolean;
   /** Specific WASAPI endpoint id, or null for automatic external output selection. */
@@ -322,6 +328,9 @@ export async function warmDesktopLogHeading(api: DesktopApi | null = desktop): P
 if (desktop?.deviceHeading) {
   void warmDesktopLogHeading(desktop);
 }
+if (desktop?.settings) {
+  void loadDesktopSettings();
+}
 
 /** Returns `[BITCHORD DESKTOP ...]` for copied logs on desktop, or null in plain web browsers. */
 export function getDesktopLogHeading(api: DesktopApi | null = desktop): string | null {
@@ -361,7 +370,21 @@ function withHiddenFeatures(settings: DesktopSettings | null): DesktopSettings |
   return settings && BIT_PERFECT_HIDDEN ? { ...settings, bitPerfectAudio: false } : settings;
 }
 
-const fetchDesktopSettings = async () => withHiddenFeatures(await desktop!.settings.get());
+function applyTransparencyAttribute(settings: DesktopSettings | null): void {
+  if (typeof document === 'undefined' || !settings) return;
+  const mode = settings.transparency;
+  const opacity = typeof settings.transparencyOpacity === 'number' ? settings.transparencyOpacity : 62;
+  const clamped = Math.min(100, Math.max(20, opacity));
+  document.documentElement.style.setProperty('--transparency-alpha', String(clamped / 100));
+  if (mode === 'acrylic' || mode === 'mica') document.documentElement.dataset.transparency = mode;
+  else delete document.documentElement.dataset.transparency;
+}
+
+const fetchDesktopSettings = async () => {
+  const next = withHiddenFeatures(await desktop!.settings.get());
+  applyTransparencyAttribute(next);
+  return next;
+};
 
 export function useDesktopSettings() {
   return useQuery({ queryKey: settingsKey, queryFn: fetchDesktopSettings, enabled: !!desktop, staleTime: Infinity });
