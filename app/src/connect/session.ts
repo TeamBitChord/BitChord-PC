@@ -205,6 +205,8 @@ function leaveRemote(play: boolean) {
   if (localSettings) connectPlayer.restoreSettings(localSettings);
   localSettings = null;
   const queue = device?.queue;
+  // Nothing sounds here until the load below, which not every track gets: left "playing", it would scrobble.
+  connectPlayer.pause();
   if (!device || !queue || !queue.tracks[queue.index]) return;
   const { tracks, index } = portable(queue.tracks, queue.index);
   if (index < 0) {
