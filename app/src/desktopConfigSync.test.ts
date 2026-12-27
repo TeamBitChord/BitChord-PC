@@ -2,8 +2,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 let resolveGet: (saved: Record<string, unknown>) => void;
-let configGet: ReturnType<typeof vi.fn>;
-let configSet: ReturnType<typeof vi.fn>;
+let configGet: ReturnType<typeof vi.fn<() => Promise<Record<string, unknown>>>>;
+let configSet: ReturnType<typeof vi.fn<(patch: Record<string, unknown>) => Promise<Record<string, unknown>>>>;
 
 vi.mock('./desktop', () => ({
   desktop: {
@@ -49,7 +49,10 @@ describe('desktopConfigSync', () => {
     expect(useHomeLayout.getState().layout.sections).toEqual(savedSections);
 
     const patches = configSet.mock.calls.map(([patch]) => patch);
-    expect(patches.some((p) => p.player?.hideTopPicks === true && p.player?.hideRecents === true)).toBe(true);
+    expect(patches.some((p) => {
+      const player = p.player as Record<string, unknown> | undefined;
+      return player?.hideTopPicks === true && player?.hideRecents === true;
+    })).toBe(true);
     expect(patches.some((p) => JSON.stringify(p.homeLayout) === JSON.stringify({ sections: savedSections }))).toBe(true);
 
     // A later toggle is pushed back to the config file.
@@ -63,7 +66,7 @@ describe('desktopConfigSync', () => {
     configGet.mockRejectedValueOnce(new Error('missing'));
     const off = startConfigSync();
     await actFlush(() => {});
-    expect(configSet.mock.calls.some(([p]) => p.player?.hideTopPicks === false)).toBe(true);
+    expect(configSet.mock.calls.some(([p]) => (p.player as Record<string, unknown> | undefined)?.hideTopPicks === false)).toBe(true);
     off?.();
   });
 });

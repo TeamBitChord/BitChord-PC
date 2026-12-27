@@ -107,7 +107,7 @@ describe('selectArtists', () => {
   it('does not repeat artists across two builds while fresh ones remain', () => {
     const ranked = [...Array(8)].map((_, i) => ({ name: `Artist ${i + 1}`, id: `UC_${i + 1}` }));
     const first = selectArtists(ranked, 3, new Set(), () => 0.5);
-    const shown = new Set(first.map((a) => a.id));
+    const shown = new Set(first.map((a) => a.id!));
     const second = selectArtists(ranked, 3, shown, () => 0.5);
     expect(second.every((a) => !shown.has(a.id!))).toBe(true);
   });
@@ -115,7 +115,7 @@ describe('selectArtists', () => {
 
 describe('onePerArtist', () => {
   it('keeps the first card per artist and drops later duplicates', () => {
-    const pick = (kind: 'ARTIST_AND_SIMILAR' | 'FEATURED_ARTIST' | 'MOOD', artist?: string) => ({
+    const pick = (kind: 'ARTIST_AND_SIMILAR' | 'FEATURED_ARTIST' | 'MOOD' | 'NEW_RELEASE_MIX', artist?: string) => ({
       kind,
       title: '',
       subtitle: '',
