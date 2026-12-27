@@ -9,6 +9,7 @@ import {
   type BrowserFamily,
   type Capability,
 } from '@bitchord/shared/bridge';
+import { affectsSession } from './cookieChanges';
 import * as discord from './discord';
 import { grantedOrigins, lyricsFetch, requestOrigins } from './lyricsFetch';
 import * as spotify from './spotify';
@@ -154,11 +155,12 @@ export function createDispatcher(host: DispatchHost): (request: BridgeRequest) =
  * tells the open pages. Signing in sets several cookies in a burst; this
  * answers the last one.
  */
-export function createCookieWatcher(broadcast: (event: BridgeEvent) => void): (cookie: Browser.cookies.Cookie) => void {
+export function createCookieWatcher(broadcast: (event: BridgeEvent) => void): (cookie?: Browser.cookies.Cookie | null) => void {
   let cookieTimer: ReturnType<typeof setTimeout> | undefined;
   let spotifyCookieTimer: ReturnType<typeof setTimeout> | undefined;
   return (cookie) => {
-    if (spotify.isSessionCookie(cookie)) {
+    const change = cookie ? { cookie } : null;
+    if (affectsSession(change, spotify.isSessionCookie)) {
       spotify.invalidateSession();
       clearTimeout(spotifyCookieTimer);
       spotifyCookieTimer = setTimeout(() => {
@@ -167,9 +169,8 @@ export function createCookieWatcher(broadcast: (event: BridgeEvent) => void): (c
           .then((data) => broadcast({ event: 'spotify.authState', data }))
           .catch((error: unknown) => console.warn('BitChord: reading the Spotify session failed', error));
       }, 1000);
-      return;
     }
-    if (!isSessionCookie(cookie)) return;
+    if (!affectsSession(change, isSessionCookie)) return;
     invalidateAccounts();
     clearTimeout(cookieTimer);
     cookieTimer = setTimeout(() => {
