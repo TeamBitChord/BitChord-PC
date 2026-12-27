@@ -116,6 +116,25 @@ describe('HomeLayoutDialog', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it('reorders live while dragging a handle', () => {
+    const onClose = vi.fn();
+    renderDialog(onClose);
+    const d = dialog()!;
+    const handle = d.querySelector('[aria-label="Drag to reorder"]')!;
+    const pointer = (type: string, clientY: number) =>
+      new PointerEvent(type, { bubbles: true, button: 0, pointerId: 1, clientY });
+    act(() => handle.dispatchEvent(pointer('pointerdown', 100)));
+    expect(d.textContent).toContain('Top Picks for You');
+    // A 70px drag past the row threshold swaps the row down live, before pointerup.
+    act(() => handle.dispatchEvent(pointer('pointermove', 170)));
+    expect(useHomeLayout.getState().layout.sections.slice(0, 2).map((s) => s.key)).toEqual([
+      shelfKey('Quick picks'),
+      'top_picks',
+    ]);
+    act(() => handle.dispatchEvent(pointer('pointerup', 170)));
+    expect(dialog()).not.toBeNull();
+  });
+
   it('Restore Default resets the layout but keeps the dialog open', () => {
     const onClose = vi.fn();
     renderDialog(onClose);
