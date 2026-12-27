@@ -1370,7 +1370,7 @@ function insertUser(tracks: Track[], source: QueueSource | null, isNext: boolean
 /** Loads queue[at] into the deck in front and plays it. `auto` marks a move the player made on its own. */
 async function startAt(
   at: number,
-  { startSec = 0, auto = false, autoplay = true, preserveDisplay = false } = {},
+  { startSec = 0, auto = false, autoplay = true, preserveDisplay = false, allowExclusive = true } = {},
 ): Promise<void> {
   if (remote()) return;
   const state = usePlayer.getState();
@@ -1426,7 +1426,7 @@ async function startAt(
     all[1 - active]!.engine.stop().catch(() => {});
     deck.gain = 1;
     applyVolumes();
-    const track = await deck.engine.load(entry.track.videoId, { startSec, autoplay, meta: metaOf(entry.track), inParty: inParty() });
+    const track = await deck.engine.load(entry.track.videoId, { startSec, autoplay, meta: metaOf(entry.track), inParty: inParty(), allowExclusive });
     if (token !== loadToken || remote()) {
       if (remote()) void deck.engine.stop().catch(() => {});
       return;
@@ -2376,7 +2376,8 @@ function bindExclusiveEvents() {
         exclusiveMuteHold = false;
         front.engine.clearExclusiveSession(true);
         toast('External DAC disconnected — switched to system output');
-        void rebindAudioOutputMode(atSec);
+        // Shared for this track: a device that is still listed but won't play would fail again, for good.
+        void rebindAudioOutputMode(atSec, false);
         return;
       }
       if (st.ended) {
@@ -2436,7 +2437,7 @@ function bindExclusiveEvents() {
 }
 
 /** Re-loads the active track cleanly so changes to Bit-Perfect settings take effect immediately at the current position. */
-export async function rebindAudioOutputMode(atSecOverride?: number): Promise<void> {
+export async function rebindAudioOutputMode(atSecOverride?: number, allowExclusive = true): Promise<void> {
   const { index, nowPlaying, status } = usePlayer.getState();
   if (!nowPlaying || index < 0 || status === 'idle') {
     await desktop?.exclusiveAudio?.stop().catch(() => {});
@@ -2445,7 +2446,7 @@ export async function rebindAudioOutputMode(atSecOverride?: number): Promise<voi
   const front = decks?.[active];
   const atSec = atSecOverride ?? front?.engine.currentTimeSec() ?? getPlayhead()?.sec ?? 0;
   const shouldPlay = status === 'playing' || status === 'buffering';
-  await startAt(index, { startSec: atSec, autoplay: shouldPlay, preserveDisplay: true });
+  await startAt(index, { startSec: atSec, autoplay: shouldPlay, preserveDisplay: true, allowExclusive });
 }
 
 /** The elements' own events are the source of truth for play state; only the deck in front speaks. */
