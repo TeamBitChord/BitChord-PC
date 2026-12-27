@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { line, type LyricLine } from '@/lyrics/model';
 import { toBeautifulLyrics } from './convert';
 import { romanizationTarget } from './languages';
-import { romanizeLyrics } from './romanize';
+import { dictionaryPath as dictionaryPathFor, romanizeLyrics } from './romanize';
 
 const word = (text: string, startMs: number, endMs: number) => ({ text, startMs, endMs, syllables: [] });
 const splitWord = (text: string, startMs: number, pieceMs: number, pieces: string[]) => {
@@ -20,6 +20,12 @@ const splitWord = (text: string, startMs: number, pieceMs: number, pieces: strin
 const dictionaryPath = fileURLToPath(new URL('../../../public/kuromoji/', import.meta.url));
 
 describe('Beautiful Lyrics romanization', () => {
+  it('resolves the dictionary from the origin root on nested app routes', () => {
+    expect(dictionaryPathFor('http://localhost:5173/home')).toBe('/kuromoji/');
+    expect(dictionaryPathFor('http://localhost:5173/album/MPREb_123')).toBe('/kuromoji/');
+    expect(dictionaryPathFor('app://bitchord/playlist/VLLM')).toBe('/kuromoji/');
+  });
+
   it('picks Japanese, then Korean, then Chinese, by language or script', () => {
     expect(romanizationTarget('こんにちは', 'und')).toBe('Japanese');
     expect(romanizationTarget('東京', 'jpn')).toBe('Japanese');

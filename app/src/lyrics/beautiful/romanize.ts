@@ -60,11 +60,20 @@ const DICTIONARY_FILES = [
   'unk_invoke.dat.gz',
 ] as const;
 
+/**
+ * Root-relative so it works on nested SPA routes (/album/..., /playlist/...),
+ * in Vite, and under the packaged app:// origin. Resolving against
+ * `document.baseURI` without the leading slash would put the dictionary under
+ * the current route's directory, where the SPA fallback answers with HTML.
+ */
+export function dictionaryPath(baseUri: string): string {
+  return new URL('/kuromoji/', baseUri).pathname;
+}
+
 function dictionaryUrl(override?: string): string {
   if (override) return override;
   if (typeof document !== 'undefined') {
-    // Root-relative so it works both in Vite and under the packaged app:// origin.
-    return new URL('kuromoji/', document.baseURI).pathname;
+    return dictionaryPath(document.baseURI);
   }
   throw new Error('Kuromoji dictionary path is unavailable outside a browser');
 }
@@ -90,6 +99,10 @@ async function fetchDictionaryFile(dicPath: string, name: string): Promise<Array
   const url = `${dicPath.replace(/\/+$/, '')}/${name}`;
   const response = await fetch(url);
   if (!response.ok) throw new Error(`Kuromoji dictionary ${name} failed (${response.status})`);
+  // A single-page-app fallback can answer a missing file with 200 HTML.
+  if (response.headers.get('content-type')?.toLowerCase().includes('text/html')) {
+    throw new Error(`Kuromoji dictionary ${name} resolved to HTML at ${url}`);
+  }
   return decodeDictionary(new Uint8Array(await response.arrayBuffer()));
 }
 
