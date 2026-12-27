@@ -2,7 +2,8 @@
  * Horizontal shelves (report §2). Each kind sets its column count per
  * breakpoint, and the list lays out as
  *   grid-auto-columns: calc((100% - (n - 1) * gap) / n)
- * Below 1000px columns have a fixed width and the shelf scrolls by touch.
+ * Below 1000px columns have a fixed width and the shelf scrolls by touch,
+ * or by its arrows with a mouse.
  */
 
 /** What a shelf holds, named after it (Apple's letters in the comments). */
@@ -37,3 +38,16 @@ export const shelfKinds: Record<ShelfKind, string> = {
   // H
   circle: '[--rows:1] [--row-gap:24px] [--xs-width:118px] [--cols-s:6] [--cols-m:8] [--cols-l:10] [--cols-xl:10]',
 };
+
+/**
+ * How far an arrow scrolls, given each item's edges measured from the start of
+ * the view: to the item cut off on that side, so none is skipped unseen. The
+ * 1px slack is for fractional column widths.
+ */
+export function pageOffset(items: { left: number; right: number }[], view: number, direction: 1 | -1): number {
+  if (direction === 1) return items.find((item) => item.left > 1 && item.right > view + 1)?.left ?? view;
+  const cut = items.findLast((item) => item.left < -1);
+  if (!cut) return -view;
+  const first = items.find((item) => cut.right - item.left <= view + 1) ?? cut;
+  return Math.min(first.left, cut.left);
+}
