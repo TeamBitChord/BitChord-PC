@@ -90,4 +90,31 @@ describe('SettingsPage colophon', () => {
     });
     expect(host.querySelector('footer')).toBeNull();
   });
+
+  it('links to Content Preferences from Settings root without a Customize Home control there', () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    act(() => {
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <MemoryRouter>
+            <SettingsPage />
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+    });
+    const links = Array.from(host.querySelectorAll('a'));
+    expect(links.some((a) => a.getAttribute('href') === '/settings/content' && a.textContent?.includes('Content Preferences'))).toBe(true);
+    expect(host.textContent).not.toContain('Customize Home');
+
+    // Android's Content Preferences rows stay searchable from Settings.
+    for (const query of ['customize home', 'recents', 'top picks', 'hide home moods', 'music video']) {
+      const input = host.querySelector('input[aria-label="Search settings"]') as HTMLInputElement;
+      act(() => {
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+        setter.call(input, query);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      expect(Array.from(host.querySelectorAll('a')).some((a) => a.getAttribute('href') === '/settings/content')).toBe(true);
+    }
+  });
 });

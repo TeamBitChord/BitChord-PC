@@ -5,6 +5,7 @@ import { startConnect } from '@/connect/session';
 import { useDiscordPresence } from '@/playback/discordPresence';
 import { startHistoryReporting } from '@/playback/historyReporting';
 import { startLivePresence } from '@/playback/livePresence';
+import { startTasteReporting } from '@/state/localTaste';
 import { Outlet, useNavigate } from 'react-router';
 import { PrefetchLink } from '@/components/PrefetchLink';
 import { config } from '@/config';
@@ -55,6 +56,8 @@ export function AppShell() {
   }, []);
   // Plays into the account's YouTube Music history (Settings › Share Listening Activity).
   useEffect(() => startHistoryReporting(), []);
+  // Counts every track played in this tab toward local taste for Top Picks.
+  useEffect(() => startTasteReporting(), []);
   // Counts this tab in the "listening now" figure beside the phone and PC apps.
   useEffect(() => startLivePresence(), []);
   // Desktop app: mirror settings into the user's Music folder config file.

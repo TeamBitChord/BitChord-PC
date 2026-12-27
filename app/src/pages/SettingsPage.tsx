@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState, type ComponentType, type ReactNode } from 'react';
-import { ChevronRight, Download, Laptop, Monitor, Palette, PlayCircle, Puzzle, Search, Sliders, User, Users, Video, X } from 'lucide-react';
+import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
+import { ChevronRight, Download, Laptop, Monitor, Palette, PlayCircle, Puzzle, Search, User, Users, Video, X } from 'lucide-react';
 import { ensureAddonsLoaded, useAddons } from '@/addons/store';
 import { config } from '@/config';
 import { desktop } from '@/desktop';
@@ -9,11 +9,6 @@ import { useParty } from '@/party/useParty';
 import { useConnect } from '@/connect/session';
 import { useSoftwareUpdate } from '@/shell/softwareUpdate';
 import { VersionNotesDialog } from '@/shell/VersionNotesDialog';
-import { useHome } from '@/data/music/queries';
-import { HomeLayoutDialog } from '@/components/HomeLayoutDialog';
-import { useHomeLayout } from '@/data/homeLayout';
-import type { HomeSectionPref } from '@/data/homeLayout';
-import { keyForShelf } from '@/data/homeLayout';
 import { settingsUi } from './settingsStyles';
 
 export function Glyph({ Icon, color, ink }: { Icon: ComponentType<{ size?: number }>; color: string; ink?: string }) {
@@ -80,42 +75,32 @@ export default function SettingsPage() {
   // The desktop app's own version (from the main process); null on the web.
   const appVersion = useSoftwareUpdate()?.currentVersion ?? null;
   const [notesOpen, setNotesOpen] = useState(false);
-  const [customizeHomeOpen, setCustomizeHomeOpen] = useState(false);
   const [query, setQuery] = useState('');
   const q = query.trim().toLowerCase();
   const match = (title: string) => !q || title.toLowerCase().includes(q);
+  /** Android's Content Preferences rows are searchable from Settings by their keywords. */
+  const contentKeywords = [
+    'content preferences', 'customize home', 'home', 'feed', 'sections', 'reorder', 'layout',
+    'prefer music only', 'video', 'audio', 'music video', 'convert', 'song', 'replace', 'track',
+    'hide recents', 'recents', 'recent', 'history',
+    'hide top picks', 'top picks', 'recommendations',
+    'hide home moods', 'mood', 'moods', 'find your mood',
+  ];
   const accountMatch = match('Accounts') || match('Account & Integrations');
   const listenTogetherMatch = match('Listen Together');
   const addonsMatch = config.desktop && (match('Addons') || match('Sources'));
   const desktopMatch = config.desktop && (match('Desktop') || match('Tray') || match('Menu Bar'));
   const playbackMatch =
     match('Playback') || (config.desktop && (match('Bit-Perfect') || match('Bit Perfect') || match('DAC') || match('WASAPI')));
-  const customizeHomeMatch = match('Customize Home') || match('home') || match('feed') || match('sections') || match('reorder') || match('layout');
+  const contentMatch = match('Content Preferences') || (!q ? false : contentKeywords.some((word) => word.includes(q) || q.includes(word)));
   const generalMatch =
     addonsMatch ||
     desktopMatch ||
     playbackMatch ||
-    customizeHomeMatch ||
-    ['Downloads', 'Content Preference', 'Appearance'].some((title) => match(title));
+    contentMatch ||
+    ['Downloads', 'Appearance'].some((title) => match(title));
   const connectMatch = config.desktop && match('Connect to Phone');
   const anyMatch = accountMatch || listenTogetherMatch || connectMatch || generalMatch;
-
-  // The home feed's shelves, to offer the feed's own order in the editor.
-  const home = useHome();
-  const shelves = home.data?.pages.flatMap((page) => page.data) ?? [];
-  const natural = useMemo(
-    () => {
-      const sections: HomeSectionPref[] = [];
-      sections.push({ key: 'top_picks', title: 'Top Picks for You', visible: true });
-      shelves.forEach((shelf, index) => {
-        sections.push({ key: keyForShelf(shelf.title), title: shelf.title, visible: true });
-        if (index === 0) sections.push({ key: 'find_your_mood', title: 'Find Your Mood', visible: true });
-      });
-      if (shelves.length === 0) sections.push({ key: 'find_your_mood', title: 'Find Your Mood', visible: true });
-      return sections;
-    },
-    [shelves],
-  );
 
   return (
     <div className={settingsUi.centered}>
@@ -173,26 +158,11 @@ export default function SettingsPage() {
             {playbackMatch && (
               <LinkRow to="/settings/playback" icon={<PlayCircle size={20} />} title="Playback" value="Autoplay, crossfade, Automix" />
             )}
-            {match('Content Preference') && (
-              <LinkRow to="/settings/content" icon={<Video size={20} />} title="Content Preference" value="Music-only playback" />
+            {contentMatch && (
+              <LinkRow to="/settings/content" icon={<Video size={20} />} title="Content Preferences" value="Home sections, music-only playback" />
             )}
             {match('Appearance') && (
               <LinkRow to="/settings/appearance" icon={<Palette size={20} />} title="Appearance" value="Theme and artwork" />
-            )}
-            {customizeHomeMatch && (
-              <button
-                type="button"
-                className={`${settingsUi.controlRow} cursor-pointer`}
-                onClick={() => setCustomizeHomeOpen(true)}
-              >
-                <span className={settingsUi.rowIcon}>
-                  <Sliders size={20} />
-                </span>
-                <span className={settingsUi.rowText}>
-                  <span className="type-title-3-emphasized">Customize Home</span>
-                  <span className={settingsUi.rowDetail}>Reorder and show/hide Home sections</span>
-                </span>
-              </button>
             )}
             {desktopMatch && (
               <LinkRow to="/settings/desktop" icon={<Monitor size={20} />} title="Desktop" value={DESKTOP_DETAIL} />
@@ -242,9 +212,6 @@ export default function SettingsPage() {
         )}
       </div>
       {notesOpen && appVersion && <VersionNotesDialog version={appVersion} onClose={() => setNotesOpen(false)} />}
-      {customizeHomeOpen && (
-        <HomeLayoutDialog natural={natural} onClose={() => setCustomizeHomeOpen(false)} />
-      )}
     </div>
   );
 }

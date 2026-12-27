@@ -1,10 +1,10 @@
 /**
  * Customize Home: drag sections by their handle to reorder, toggle each
  * section's visibility, and Restore Default puts the feed's own order back.
- * Done closes the dialog and persists the layout.
+ * Every reorder and toggle persists immediately, as on the phone.
  */
 
-import { useCallback, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Dialog, DialogButton } from '@/components/Dialog';
 import { LiquidSwitch } from '@/components/LiquidSwitch';
 import { GripVertical } from 'lucide-react';
@@ -14,6 +14,8 @@ import { editableSections } from '@/data/homeLayout';
 
 const row = 'flex items-center justify-between gap-3 px-4 py-[12px] type-title-3';
 const handle = 'grid size-6 place-items-center text-secondary cursor-grab active:cursor-grabbing select-none';
+/** Approximate height of one row; a drag past half a row trades places. */
+const ROW_PITCH = 46;
 
 /** A row the listener can toggle on or off; reordering is driven by the
  *  up/down buttons beside it and by dragging its handle. */
@@ -28,7 +30,7 @@ function LayoutRow({
   index: number;
   total: number;
   onToggle: (key: string) => void;
-  onMove: (key: string, by: -1 | 1) => void;
+  onMove: (key: string, from: number, to: number) => void;
 }) {
   const [dragging, setDragging] = useState(false);
   const dragRef = useRef<{ startIndex: number; startY: number; total: number } | null>(null);
@@ -50,9 +52,9 @@ function LayoutRow({
     dragRef.current = null;
     setDragging(false);
     if (!d) return;
-    const threshold = 24;
-    if (d.total < -threshold && d.startIndex > 0) onMove(section.key, -1);
-    else if (d.total > threshold && d.startIndex < total - 1) onMove(section.key, 1);
+    const slots = Math.trunc(d.total / (ROW_PITCH * 0.6));
+    const target = Math.max(0, Math.min(total - 1, d.startIndex + slots));
+    if (target !== d.startIndex) onMove(section.key, d.startIndex, target);
   };
 
   return (
@@ -79,7 +81,7 @@ function LayoutRow({
           type="button"
           className="grid size-6 place-items-center rounded-full text-secondary disabled:opacity-30"
           disabled={index === 0}
-          onClick={() => onMove(section.key, -1)}
+          onClick={() => onMove(section.key, index, index - 1)}
           aria-label={`Move ${section.title} up`}
         >
           &#9650;
@@ -88,12 +90,12 @@ function LayoutRow({
           type="button"
           className="grid size-6 place-items-center rounded-full text-secondary disabled:opacity-30"
           disabled={index === total - 1}
-          onClick={() => onMove(section.key, 1)}
+          onClick={() => onMove(section.key, index, index + 1)}
           aria-label={`Move ${section.title} down`}
         >
           &#9660;
         </button>
-        <LiquidSwitch checked={section.visible} onChange={(next) => onToggle(section.key)} />
+        <LiquidSwitch checked={section.visible} onChange={() => onToggle(section.key)} />
       </div>
     </div>
   );
@@ -110,31 +112,23 @@ export function HomeLayoutDialog({
 }) {
   const { layout, setLayout, reset } = useHomeLayout();
   const editable = editableSections(layout, natural);
-  const [order, setOrder] = useState(editable);
-
-  const onToggle = (key: string) => {
-    setOrder((prev: HomeSectionPref[]) =>
-      prev.map((s: HomeSectionPref) => (s.key === key ? { ...s, visible: !s.visible } : s)),
-    );
-  };
-
-  const onMove = (key: string, by: -1 | 1) => {
-    setOrder((prev: HomeSectionPref[]) => {
-      const at = prev.findIndex((s: HomeSectionPref) => s.key === key);
-      const to = at + by;
-      if (at < 0 || to < 0 || to >= prev.length) return prev;
-      const next = [...prev];
-      [next[at], next[to]] = [next[to]!, next[at]!];
-      return next;
-    });
-  };
-
-  const onSave = () => {
-    setLayout(order);
-    onClose();
-  };
-
   const canReset = !layout.isDefault;
+
+  // Read the whole list afresh: a reorder may have saved one since this row's
+  // callback was made.
+  const onToggle = (key: string) => {
+    const current = editableSections(useHomeLayout.getState().layout, natural);
+    setLayout(current.map((s) => (s.key === key ? { ...s, visible: !s.visible } : s)));
+  };
+
+  const onMove = (key: string, from: number, to: number) => {
+    const current = editableSections(useHomeLayout.getState().layout, natural);
+    const next = [...current];
+    const [entry] = next.splice(from, 1);
+    if (!entry || to < 0 || to >= current.length) return;
+    next.splice(to, 0, entry);
+    setLayout(next);
+  };
 
   return (
     <Dialog
@@ -143,10 +137,10 @@ export function HomeLayoutDialog({
       onClose={onClose}
       actions={
         <>
-          <DialogButton onClick={() => { reset(); onClose(); }} disabled={!canReset}>
+          <DialogButton onClick={reset} disabled={!canReset}>
             Restore Default
           </DialogButton>
-          <DialogButton tone="primary" onClick={onSave} autoFocus>
+          <DialogButton tone="primary" onClick={onClose} autoFocus>
             Done
           </DialogButton>
         </>

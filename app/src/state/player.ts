@@ -90,6 +90,12 @@ interface Settings {
   showNerdStats: boolean;
   /** Play a music video as its catalogue song (the phone's "Prefer music-only version"). */
   preferMusicOnly: boolean;
+  /** Hide Home's Recents shelf. */
+  hideRecents: boolean;
+  /** Hide Home's Top Picks for You shelf. */
+  hideTopPicks: boolean;
+  /** Hide Home's Find Your Mood shelf. Explore's moods are a page the listener opened, so they stay. */
+  hideHomeMoods: boolean;
   /** Sync the last played song across Desktop and Mobile signed in with the same YouTube account. */
   syncSong: boolean;
 }
@@ -155,6 +161,11 @@ interface PlayerState extends Settings {
   setAutomixBars: (bars: number) => void;
   setShowNerdStats: (on: boolean) => void;
   setPreferMusicOnly: (on: boolean) => void;
+  setHideRecents: (on: boolean) => void;
+  setHideTopPicks: (on: boolean) => void;
+  setHideHomeMoods: (on: boolean) => void;
+  /** Fold saved desktop-config settings into the store without writing them back. */
+  hydrateSettings: (saved: Record<string, unknown>) => void;
   setSyncSong: (on: boolean) => void;
 }
 
@@ -172,23 +183,43 @@ const DEFAULT_SETTINGS: Settings = {
   automixBars: 16,
   showNerdStats: false,
   preferMusicOnly: false,
+  hideRecents: false,
+  hideTopPicks: false,
+  hideHomeMoods: false,
   syncSong: true,
 };
 
+/** Only known settings are read back, so a stale config can't smuggle in junk. */
+function pickSettings(saved: Partial<Settings>): Partial<Settings> {
+  const out: Partial<Settings> = {};
+  for (const key of Object.keys(DEFAULT_SETTINGS) as (keyof Settings)[]) {
+    if (key in saved && typeof saved[key] === typeof DEFAULT_SETTINGS[key]) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (out as any)[key] = saved[key];
+    }
+  }
+  return out;
+}
+
 function loadSettings(): Settings {
   try {
-    return { ...DEFAULT_SETTINGS, ...(JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') as Partial<Settings>) };
+    return { ...DEFAULT_SETTINGS, ...pickSettings(JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') as Partial<Settings>) };
   } catch {
     return DEFAULT_SETTINGS;
   }
 }
 
 function saveSettings(state: Settings) {
-  const { shuffle, repeat, autoplay, volume, muted, crossfadeSec, automix, automixBars, showNerdStats, preferMusicOnly, syncSong } =
-    state;
+  const {
+    shuffle, repeat, autoplay, volume, muted, crossfadeSec, automix, automixBars, showNerdStats,
+    preferMusicOnly, hideRecents, hideTopPicks, hideHomeMoods, syncSong,
+  } = state;
   localStorage.setItem(
     SETTINGS_KEY,
-    JSON.stringify({ shuffle, repeat, autoplay, volume, muted, crossfadeSec, automix, automixBars, showNerdStats, preferMusicOnly, syncSong }),
+    JSON.stringify({
+      shuffle, repeat, autoplay, volume, muted, crossfadeSec, automix, automixBars, showNerdStats,
+      preferMusicOnly, hideRecents, hideTopPicks, hideHomeMoods, syncSong,
+    }),
   );
 }
 
@@ -1342,6 +1373,25 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
 
   setSyncSong(syncSong) {
     set({ syncSong });
+    saveSettings(get());
+  },
+
+  hydrateSettings(saved) {
+    set(pickSettings(saved as Partial<Settings>));
+  },
+
+  setHideRecents(hideRecents) {
+    set({ hideRecents });
+    saveSettings(get());
+  },
+
+  setHideTopPicks(hideTopPicks) {
+    set({ hideTopPicks });
+    saveSettings(get());
+  },
+
+  setHideHomeMoods(hideHomeMoods) {
+    set({ hideHomeMoods });
     saveSettings(get());
   },
 

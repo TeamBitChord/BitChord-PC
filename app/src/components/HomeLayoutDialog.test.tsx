@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HomeLayoutDialog } from './HomeLayoutDialog';
 import type { HomeSectionPref } from '@/data/homeLayout';
-import { shelfKey } from '@/data/homeLayout';
+import { shelfKey, useHomeLayout } from '@/data/homeLayout';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -20,6 +20,7 @@ const natural: HomeSectionPref[] = [
 
 beforeEach(() => {
   localStorage.clear();
+  useHomeLayout.getState().reset();
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -40,6 +41,10 @@ const renderDialog = (onClose: () => void) => {
 
 const dialog = () => document.querySelector('[role=dialog]');
 
+function setChecked(input: HTMLInputElement, checked: boolean) {
+  if (input.checked !== checked) input.click();
+}
+
 describe('HomeLayoutDialog', () => {
   it('renders all natural sections with visibility on', () => {
     const onClose = vi.fn();
@@ -58,10 +63,7 @@ describe('HomeLayoutDialog', () => {
     const d = dialog()!;
     const switchInput = d.querySelector('input[type=checkbox]') as HTMLInputElement;
     expect(switchInput.checked).toBe(true);
-    act(() => {
-      switchInput.checked = false;
-      switchInput.dispatchEvent(new Event('change', { bubbles: true }));
-    });
+    act(() => setChecked(switchInput, false));
     expect(switchInput.checked).toBe(false);
   });
 
@@ -93,5 +95,39 @@ describe('HomeLayoutDialog', () => {
     const d = dialog()!;
     const handle = d.querySelector('[aria-label="Drag to reorder"]');
     expect(handle).not.toBeNull();
+  });
+
+  it('persists a toggle and a reorder immediately, without waiting for Done', () => {
+    const onClose = vi.fn();
+    renderDialog(onClose);
+    const d = dialog()!;
+    const firstSwitch = d.querySelector('input[type=checkbox]') as HTMLInputElement;
+    act(() => setChecked(firstSwitch, false));
+    expect(useHomeLayout.getState().layout.sections[0]?.key).toBe('top_picks');
+    expect(useHomeLayout.getState().layout.sections[0]?.visible).toBe(false);
+    expect(localStorage.getItem('bitchord:home-layout')).toContain('"visible":false');
+
+    const down = Array.from(d.querySelectorAll('button')).find((b) => b.textContent === '\u25BC')!;
+    act(() => down.click());
+    expect(useHomeLayout.getState().layout.sections.slice(0, 2).map((s) => s.key)).toEqual([
+      shelfKey('Quick picks'),
+      'top_picks',
+    ]);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('Restore Default resets the layout but keeps the dialog open', () => {
+    const onClose = vi.fn();
+    renderDialog(onClose);
+    const d = dialog()!;
+    const restore = Array.from(d.querySelectorAll('button')).find((b) => b.textContent === 'Restore Default') as HTMLButtonElement;
+    expect(restore.disabled).toBe(true);
+    const firstSwitch = d.querySelector('input[type=checkbox]') as HTMLInputElement;
+    act(() => setChecked(firstSwitch, false));
+    expect(restore.disabled).toBe(false);
+    act(() => restore.click());
+    expect(useHomeLayout.getState().layout.isDefault).toBe(true);
+    expect(dialog()).not.toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
   });
 });

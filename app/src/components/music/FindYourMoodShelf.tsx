@@ -1,16 +1,10 @@
 /**
  * Find Your Mood: the seven core mood tiles in a row, plus a Show all that
- * opens the full grid. Tapping a tile plays that mood's station.
+ * opens the full grid. Tapping a tile plays that mood's station queue.
  */
 
-import { useCallback, useState } from 'react';
-import { ChevronRight, X } from 'lucide-react';
-import { PageHeader } from '@/components/PageHeader';
-import { Shelves } from './ShelfView';
-import { useLocalTaste } from '@/state/localTaste';
-import { buildTopPicks, type TopPick } from '@/data/topPicks';
-import { moodById, coreMoods, type Mood, MOODS } from '@/lib/moods';
-import type { TopPicksDeps } from '@/data/topPicks';
+import { X } from 'lucide-react';
+import { type Mood, MOODS, coreMoods } from '@/lib/moods';
 
 const tile = 'flex flex-col items-center gap-2 cursor-pointer';
 
@@ -19,6 +13,9 @@ export function MoodTile({ mood, onPlay }: { mood: Mood; onPlay: (mood: Mood) =>
     <div
       className={`${tile} min-w-[96px] rounded-[14px] bg-quinary p-3`}
       onClick={() => onPlay(mood)}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onPlay(mood)}
       aria-label={mood.label}
     >
       <div className="size-48 rounded-full bg-quaternary flex items-center justify-center">
@@ -48,9 +45,6 @@ export function MoodGridPage({ onClose, onPlay }: { onClose: () => void; onPlay:
           </button>
         </header>
         <div className="overflow-y-auto px-5 pt-4 pb-5">
-          <section className="mx-(--body-gutter) mt-5 mb-3.5 flex min-h-[22px] items-center type-title-2-emphasized">
-            <h2 className="type-title-2-emphasized">Find Your Mood</h2>
-          </section>
           <div className="grid grid-cols-4 gap-x-4 gap-y-6 [--gap:20px] [--n:4] min-[1260px]:[--n:5] min-[1580px]:[--n:6] min-[1940px]:[--n:7]">
             {core.map((mood) => (
               <MoodTile key={mood.id} mood={mood} onPlay={onPlay} />

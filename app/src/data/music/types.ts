@@ -117,6 +117,13 @@ export interface PlaylistPage extends HeaderInfo {
   tracks: Track[];
 }
 
+/** A YouTube Music watch queue to start: what `next` is asked for. */
+export interface WatchTarget {
+  playlistId: string;
+  videoId?: string;
+  params?: string;
+}
+
 export interface ArtistPage {
   id: string;
   name: string;
@@ -125,6 +132,14 @@ export interface ArtistPage {
   heroImage: string | null;
   /** "206M monthly audience" or the subscriber count. */
   audience: string | null;
+  /** "206M monthly listeners" off the immersive header. */
+  monthlyListenerCount?: string | null;
+  /** "5.43M" off the subscription button. */
+  subscriberCountText?: string | null;
+  /** The header's Mix button queue. */
+  radio?: WatchTarget | null;
+  /** The header's Shuffle button queue. */
+  shuffle?: WatchTarget | null;
   topSongs: Track[];
   topSongsSeeAll: BrowseLink | null;
   shelves: Shelf[];
