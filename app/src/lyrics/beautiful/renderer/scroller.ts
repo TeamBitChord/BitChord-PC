@@ -25,7 +25,6 @@ const BlurScale = 1.25 // How much we scale the blur by
 
 // Behavior Constants
 const UserScrollingStopsAfter = 0.75 // Determines how long after the user stops scrolling that we allow auto-scrolling
-const AutoScrollingStopsAfter = (1 / 30) // Determines how long after the last auto-scroll that we mark that aren't anymore
 
 // Helper Method
 const GetTotalElementHeight = (element: HTMLElement): number => {
@@ -54,7 +53,7 @@ export class LyricsScroller<V extends (BaseVocals | SyncedVocals)> implements Gi
 		Center: number;
 	}[] = []
 	private AutoScrollBlocked: boolean = false
-	private AutoScrolling: boolean = false
+	private UserScrollIdle: boolean = true
 	private LastActiveVocalIndex: number = 0
 	private LyricsEnded: boolean = false
 
@@ -69,14 +68,15 @@ export class LyricsScroller<V extends (BaseVocals | SyncedVocals)> implements Gi
 		// Create our maid
 		this.Maid = new Maid()
 
-		// Create our scroller
-		this.Scroller = new SimpleBar(scrollContainer)
-		this.ScrollerObject	= this.Scroller.getScrollElement()!
-		this.Maid.Give(this.Scroller.unMount.bind(this.Scroller))
-
 		// Store our arguments
 		this.ScrollContainer = scrollContainer, this.LyricsContainer = lyricsContainer
 		this.VocalGroups = vocalGroups
+
+		// Create our scroller (it animates the lyrics container by sub-pixel
+		// amounts while easing scrollTop between whole pixels)
+		this.Scroller = new SimpleBar(scrollContainer, lyricsContainer)
+		this.ScrollerObject	= this.Scroller.getScrollElement()!
+		this.Maid.Give(this.Scroller.unMount.bind(this.Scroller))
 
 		// On scroll, block auto-scrolling
 		this.WatchAutoScrollBlocking()
@@ -103,8 +103,11 @@ export class LyricsScroller<V extends (BaseVocals | SyncedVocals)> implements Gi
 			// Handle our lyric active state changes since this affects scrolling/sizing
 			this.HandleLyricActiveStateChanges()
 
-			// Handle moving ourselves to the active lyrics
+			// Handle moving ourselves to the active lyrics. Opening mid-song
+			// should already be there, not glide up from the start.
+			this.ScrollContainer.classList.add("InstantScroll")
 			this.MoveToActiveLyrics(true)
+			this.ScrollContainer.classList.remove("InstantScroll")
 		}
 	}
 
@@ -122,33 +125,70 @@ export class LyricsScroller<V extends (BaseVocals | SyncedVocals)> implements Gi
 	}
 
 	private WatchAutoScrollBlocking() {
-		const callback = () => {
-			// BitChord: the adapter eases scrollTop itself, so its scroll events
-			// outlive the 1/30s AutoScrolling flag above; isScrolling attributes
-			// them to us instead of to a listener's wheel.
-			if (this.AutoScrolling === false && this.Scroller.isScrolling === false) {
-				this.ToggleAutoScrollBlock(true)
+		const onUserScroll = () => {
+			if (this.LyricsAreSynced === false) return
 
-				this.Maid.Give(
-					Timeout(
-						UserScrollingStopsAfter,
-						() => this.MoveToActiveLyrics()
-					),
-					"WaitForUserToStopScrolling"
-				)
-			} else {
-				this.Maid.Give(
-					Timeout(
-						AutoScrollingStopsAfter,
-						() => this.AutoScrolling = false
-					),
-					"WaitForAutoScroll"
-				)
-			}
+			// Cancel an in-flight auto glide before the user's wheel, touch or
+			// scrollbar drag applies, so the two are never fighting over scrollTop.
+			// Cancelling also marks the next scroll event as the user's.
+			this.Scroller.cancel()
+
+			this.UserScrollIdle = false
+			this.ToggleAutoScrollBlock(true)
+
+			this.Maid.Give(
+				Timeout(
+					UserScrollingStopsAfter,
+					() => {
+						this.UserScrollIdle = true
+						this.MoveToActiveLyrics(true)
+					}
+				),
+				"WaitForUserToStopScrolling"
+			)
+		}
+
+		const callback = () => {
+			// BitChord: the adapter eases scrollTop itself (and writes the
+			// fractional tail through a transform), so its scroll events are
+			// ours; only events after the grace window are a listener's wheel.
+			if (this.Scroller.isProgrammaticScroll()) return
+			onUserScroll()
 		}
 
 		this.ScrollerObject.addEventListener("scroll", callback)
 		this.Maid.Give(() => this.ScrollerObject.removeEventListener("scroll", callback))
+
+		const onWheel = (event: WheelEvent) => {
+			if (event.ctrlKey) return // pinch zoom, not scrolling
+			onUserScroll()
+		}
+		const onTouchStart = () => onUserScroll()
+		const onPointerDown = (event: PointerEvent) => {
+			// The container itself is the scrollbar/track; lyric controls inside
+			// handle their own click (seek), which calls ForceToActive.
+			if (event.target === this.ScrollContainer && event.button === 0) onUserScroll()
+		}
+		const onKeyDown = (event: KeyboardEvent) => {
+			if (
+				event.key === "ArrowUp" || event.key === "ArrowDown"
+				|| event.key === "PageUp" || event.key === "PageDown"
+				|| event.key === "Home" || event.key === "End" || event.key === " "
+			) {
+				onUserScroll()
+			}
+		}
+
+		this.ScrollContainer.addEventListener("wheel", onWheel, { passive: true })
+		this.ScrollContainer.addEventListener("touchstart", onTouchStart, { passive: true })
+		this.ScrollContainer.addEventListener("pointerdown", onPointerDown)
+		this.ScrollContainer.addEventListener("keydown", onKeyDown)
+		this.Maid.Give(() => {
+			this.ScrollContainer.removeEventListener("wheel", onWheel)
+			this.ScrollContainer.removeEventListener("touchstart", onTouchStart)
+			this.ScrollContainer.removeEventListener("pointerdown", onPointerDown)
+			this.ScrollContainer.removeEventListener("keydown", onKeyDown)
+		})
 	}
 
 	private HandleLyricActiveStateChanges() {
@@ -232,6 +272,14 @@ export class LyricsScroller<V extends (BaseVocals | SyncedVocals)> implements Gi
 	private MoveToActiveLyrics(redetermineBlur?: true) {
 		// We can't move to any active-lyrics if we aren't synced
 		if (this.LyricsAreSynced === false) {
+			return
+		}
+
+		// While the user is still scrolling, don't take the view back on a line
+		// change or resize: no layout reads and no blur repaints mid-gesture.
+		// Once they have been still for UserScrollingStopsAfter the timer above
+		// calls back with UserScrollIdle set, and normal follow/resume applies.
+		if (this.AutoScrollBlocked && this.UserScrollIdle === false) {
 			return
 		}
 
@@ -332,7 +380,6 @@ export class LyricsScroller<V extends (BaseVocals | SyncedVocals)> implements Gi
 	}
 
 	private ScrollTo(yPosition: number) {
-		this.AutoScrolling = true
 		this.ScrollerObject.scrollTop = yPosition
 		this.Scroller.scrollY()
 	}
@@ -347,11 +394,13 @@ export class LyricsScroller<V extends (BaseVocals | SyncedVocals)> implements Gi
 			return
 		}
 
+		this.UserScrollIdle = true
 		this.ToggleAutoScrollBlock(false)
 
 		if (skippedByVocal) {
 			this.Maid.Clean("ForceToActiveCSS")
 		} else {
+			this.Scroller.cancel()
 			this.ScrollContainer.classList.add("InstantScroll")
 			this.Maid.Give(
 				Defer(() => this.ScrollContainer.classList.remove("InstantScroll")),

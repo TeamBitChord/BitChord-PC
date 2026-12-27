@@ -8,6 +8,13 @@
 
 	overflow: auto;
 
+	// BitChord: the adapter owns the eased scroll; never let platform smooth
+	// scrolling delay or animate our scrollTop writes, and don't let the
+	// browser re-anchor the content while lines animate or translations arrive.
+	scroll-behavior: auto;
+	overflow-anchor: none;
+	overscroll-behavior: contain;
+
 	// container-type: size;
 }
 
@@ -15,14 +22,6 @@
 .simplebar-scrollbar::before {
 	background: white !important;
 	opacity: 0 !important;
-}
-
-[data-simplebar]:not(.simplebar-dragging) .simplebar-content-wrapper {
-	scroll-behavior: smooth;
-}
-
-[data-simplebar]:not(.simplebar-dragging).InstantScroll .simplebar-content-wrapper {
-	scroll-behavior: auto;
 }
 
 .LyricsScrollContainer:hover .simplebar-scrollbar::before {
@@ -50,8 +49,7 @@
 	--maximum-lyrics-size: 3.5rem;
 	--minimum-lyrics-size: 1.85rem;
 
-	will-change: transform;
-	contain: layout paint;
+	contain: layout style;
 }
 
 /* Group */
@@ -76,8 +74,7 @@
 	margin-top: 1cqw;
 	margin-bottom: 1cqw;
 
-	will-change: transform;
-	contain: layout paint;
+	contain: layout style;
 }
 
 .VocalsGroup:is(button) {
@@ -158,8 +155,7 @@
 			calc(1cqw * var(--vocal-lyrics-scale)),
 			var(--maximum-lyrics-size));
 
-	will-change: transform, opacity;
-	contain: layout paint;
+	contain: layout;
 }
 
 .Lyrics .Vocals {
@@ -271,8 +267,6 @@
 	background-clip: text;
 	-webkit-text-fill-color: transparent;
 	-webkit-background-clip: text;
-
-	will-change: text-shadow, background-image;
 }
 
 /* We only need the gradient when we've active */
@@ -291,10 +285,6 @@
 
 .Vocals.Sung .Synced {
 	text-shadow: 0 0 var(--text-blur, 0) rgba(var(--gradient-color), var(--gradient-color), var(--gradient-color), var(--gradient-color-alpha-active));
-}
-
-.LyricsScrollContainer.UserScrolling .Vocals:not(:is(.Active)) .Synced {
-	--text-blur: 0 !important;
 }
 
 /* Line-Synced Lyric */
@@ -364,8 +354,6 @@
 .Letter {
 	/* Allows each letter to be side-by-side */
 	display: inline-block;
-
-	will-change: text-shadow, background-image, transform;
 }
 
 /* Spotify */

@@ -53,10 +53,24 @@ const HOST_CSS = `
 .sl-beautiful-host .Static,
 .sl-beautiful-host .Synced { padding-block: 0.18em; margin-block: -0.18em; }
 
+/* Smooth scrolling: the scroller keeps native scrollTop on whole pixels and
+   eases the sub-pixel remainder on the content transform, so the layer here is
+   the one composited layer the whole song needs. Stationary lines don't get
+   their own layers. */
+.sl-beautiful-host .Lyrics {
+  will-change: transform;
+  backface-visibility: hidden;
+}
+.sl-beautiful-host .LyricsScrollContainer {
+  scroll-behavior: auto;
+  overflow-anchor: none;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+
 /* Hardware-accelerated motion: the spring translate and scale run on the
    compositor. Only the one or two vocal lines that are actually being sung get
-   a layer (lyrics.scss already promotes the rows and interlude dots), so a
-   long song never grows a layer per syllable. */
+   a layer, so a long song never grows a layer per syllable. */
 .sl-beautiful-host .Vocals.Active .Syllable,
 .sl-beautiful-host .Vocals.Active .SyllableRomanization,
 .sl-beautiful-host .Vocals.Active .Static,
