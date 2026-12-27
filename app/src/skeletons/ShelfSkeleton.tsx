@@ -50,7 +50,7 @@ function Item({ kind }: { kind: ShelfKind }) {
     case 'tracks':
       return (
         <div className="grid min-h-[55px] grid-cols-[auto_1fr] items-center gap-x-3 py-[7.5px] pr-3.5 pl-0">
-          <SkeletonBlock className="w-10 lg:rail:w-12" aspectRatio="1" radius="var(--radius-artwork-small)" />
+          <SkeletonBlock width="var(--track-art)" aspectRatio="1" radius="var(--radius-artwork-small)" />
           <div className={trackText}>
             <SkeletonLine lineHeight={16} fontSize={13} width="70%" />
             <SkeletonLine lineHeight={15} fontSize={12} width="40%" />
