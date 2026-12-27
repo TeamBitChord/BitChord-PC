@@ -62,6 +62,8 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
       shuffle: boolean;
       repeat: 'off' | 'all' | 'one';
     }) => ipcRenderer.send('bitchord-playback:thumbar', state),
+    updateTaskbarProgress: (state: { ratio: number; mode: 'none' | 'normal' | 'paused' | 'indeterminate' }) =>
+      ipcRenderer.send('bitchord-playback:taskbar-progress', state),
     onThumbarAction: (callback: (action: 'toggleShuffle' | 'previous' | 'togglePlay' | 'next' | 'cycleRepeat') => void) => {
       const handler = (_event: unknown, action: 'toggleShuffle' | 'previous' | 'togglePlay' | 'next' | 'cycleRepeat') =>
         callback(action);

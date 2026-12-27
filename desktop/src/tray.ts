@@ -23,6 +23,7 @@ import { configSet } from './configStore';
 
 export interface DesktopSettings {
   closeToTray: boolean;
+  taskbarProgress: boolean;
   bitPerfectAudio: boolean;
   bitPerfectDeviceId: string | null;
   bitPerfectAutoExternalOnly: boolean;
@@ -79,6 +80,7 @@ const DEFAULT_PLAYBACK: TrayPlaybackState = {
 
 const DEFAULTS: DesktopSettings = {
   closeToTray: true,
+  taskbarProgress: true,
   bitPerfectAudio: false,
   bitPerfectDeviceId: null,
   bitPerfectAutoExternalOnly: true,
@@ -568,6 +570,7 @@ export async function setUpTray(
     current = {
       ...current,
       ...(typeof change.closeToTray === 'boolean' && { closeToTray: change.closeToTray }),
+      ...(typeof change.taskbarProgress === 'boolean' && { taskbarProgress: change.taskbarProgress }),
       ...(typeof change.bitPerfectAudio === 'boolean' && { bitPerfectAudio: change.bitPerfectAudio }),
       ...(typeof change.bitPerfectAutoExternalOnly === 'boolean' && {
         bitPerfectAutoExternalOnly: change.bitPerfectAutoExternalOnly,

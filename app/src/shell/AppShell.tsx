@@ -13,6 +13,7 @@ import { isMobileBrowser } from '@/lib/platform';
 import { useUi } from '@/state/ui';
 import { startConfigSync } from '@/desktopConfigSync';
 import { useDesktopPlaybackSync } from '@/desktopPlaybackSync';
+import { startTaskbarProgressSync } from './taskbarProgressSync';
 import { useKeyboardShortcuts } from './useKeyboardShortcuts';
 import { Banner, bannerButtonClass } from './Banner';
 import { MobileTopBar } from './MobileTopBar';
@@ -61,6 +62,8 @@ export function AppShell() {
   useEffect(() => startConfigSync(), []);
   // Desktop app: BitChord Connect, phones running BitChord on this network.
   useEffect(() => startConnect(), []);
+  // Desktop app: mirror live playback progress onto the Windows taskbar icon.
+  useEffect(() => startTaskbarProgressSync(), []);
   // Desktop app: persist & restore last played track + timestamp (local or YouTube account).
   useDesktopPlaybackSync(navigate);
   const extension = useExtension();

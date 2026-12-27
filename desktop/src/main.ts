@@ -15,6 +15,7 @@ import { installEngine, type RequestContext } from './dnr';
 import { releaseMemoryWhileHidden } from './memory';
 import { attachTrayWindow, closeToTray, flushDesktopSettings, onSessionEnd, resolveTrayRpc, settingsNow, setUpTray, updateTrayPlayback } from './tray';
 import { setUpThumbar, type ThumbarController } from './thumbar';
+import { setUpTaskbarProgress, type TaskbarProgressController } from './taskbarProgress';
 import { ensureAppFolders } from './appPaths';
 import { detectDesktopLogHeading } from './deviceInfo';
 import { deleteDownload, downloadExists, findAnimatedArt, handleLocalAudioRequest, handleLocalThumbRequest, listDownloads, readDownloadCover, readLyrics, revealDownload, saveAnimatedArt, saveDownload, saveLyrics } from './downloads';
@@ -100,6 +101,7 @@ if (!app.requestSingleInstanceLock()) app.quit();
 
 let mainWindow: BrowserWindow | null = null;
 let thumbar: ThumbarController | null = null;
+let taskbarProgress: TaskbarProgressController | null = null;
 
 // ---- The site, from the app's own files ------------------------------------------
 
@@ -284,6 +286,7 @@ function createMainWindow(): void {
 
   mainWindow.once('ready-to-show', () => mainWindow?.show());
   thumbar?.attach(mainWindow);
+  taskbarProgress?.attach(mainWindow);
   attachTrayWindow(mainWindow);
 
   // Tell the page when the window enters or leaves OS full screen, so the
@@ -349,9 +352,12 @@ async function serveDesktopSettings(): Promise<void> {
   const update = await setUpTray(() => mainWindow, createMainWindow);
   const deviceHeading = detectDesktopLogHeading(app.getVersion());
   ipcMain.handle('bitchord-desktop:settings', (event) => (fromPage(event) ? settingsNow() : null));
-  ipcMain.handle('bitchord-desktop:set-settings', (event, change: unknown) =>
-    fromPage(event) && change && typeof change === 'object' ? update(change) : null,
-  );
+  ipcMain.handle('bitchord-desktop:set-settings', async (event, change: unknown) => {
+    if (!fromPage(event) || !change || typeof change !== 'object') return null;
+    const next = await update(change);
+    taskbarProgress?.setEnabled(next.taskbarProgress !== false);
+    return next;
+  });
   ipcMain.handle('bitchord-desktop:device-heading', (event) => (fromPage(event) ? deviceHeading : null));
 }
 
@@ -431,10 +437,14 @@ app.whenReady().then(async () => {
     if (fromPage(event)) playbackSaveNow(state);
   });
 
-  // Windows taskbar hover controls (Previous / Play-Pause / Next).
+  // Windows taskbar hover controls (Previous / Play-Pause / Next) & live progress bar.
   thumbar = setUpThumbar(() => mainWindow);
+  taskbarProgress = setUpTaskbarProgress(() => mainWindow, settingsNow().taskbarProgress !== false);
   ipcMain.on('bitchord-playback:thumbar', (event, state: unknown) => {
     if (fromPage(event)) thumbar?.update(state);
+  });
+  ipcMain.on('bitchord-playback:taskbar-progress', (event, state: unknown) => {
+    if (fromPage(event)) taskbarProgress?.update(state);
   });
   ipcMain.on('bitchord-playback:tray', (event, state: unknown) => {
     if (fromPage(event)) updateTrayPlayback(state);
@@ -524,6 +534,7 @@ app.on('window-all-closed', () => {
 
 app.on('before-quit', () => {
   disposeExclusiveSync();
+  taskbarProgress?.clear();
   thumbar?.dispose();
   playbackFlush();
   extensionStorage().flush();

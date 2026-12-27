@@ -12,6 +12,8 @@ import { queryClient } from '@/lib/queryClient';
 export interface DesktopSettings {
   /** Closing the window keeps BitChord running in the system tray (the menu bar on macOS). */
   closeToTray: boolean;
+  /** Windows: show live playback progress on the taskbar icon. */
+  taskbarProgress?: boolean;
   /** Experimental Windows WASAPI Exclusive direct pass-through for external DACs / speakers. */
   bitPerfectAudio?: boolean;
   /** Specific WASAPI endpoint id, or null for automatic external output selection. */
@@ -133,6 +135,11 @@ export type TrayAction =
   | 'openArtist'
   | 'openSong';
 
+export interface TaskbarProgressState {
+  ratio: number;
+  mode: 'none' | 'normal' | 'paused' | 'indeterminate';
+}
+
 export interface ThumbarState {
   hasTrack: boolean;
   playing: boolean;
@@ -229,6 +236,7 @@ interface DesktopApi {
     set(state: SavedPlayback): Promise<SavedPlayback | null>;
     saveNow(state: SavedPlayback): void;
     updateThumbar?(state: ThumbarState): void;
+    updateTaskbarProgress?(state: TaskbarProgressState): void;
     onThumbarAction?(callback: (action: ThumbarAction) => void): () => void;
     updateTray?(state: TrayState): void;
     onTrayAction?(callback: (action: TrayAction) => void): () => void;

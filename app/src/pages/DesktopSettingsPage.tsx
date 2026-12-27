@@ -1,4 +1,4 @@
-import { Monitor } from 'lucide-react';
+import { Activity, Monitor } from 'lucide-react';
 import { PageHeader } from '@/components/PageHeader';
 import { desktop, useDesktopSettings, useSetDesktopSettings } from '@/desktop';
 import { Toggle } from './IntegrationSettings';
@@ -9,6 +9,7 @@ export default function DesktopSettingsPage() {
   const settings = useDesktopSettings();
   const set = useSetDesktopSettings();
   const mac = desktop?.platform === 'darwin';
+  const win = desktop?.platform === 'win32';
 
   return (
     <div className={settingsUi.centered}>
@@ -26,6 +27,15 @@ export default function DesktopSettingsPage() {
             checked={settings.data?.closeToTray ?? true}
             onChange={(on) => set.mutate({ closeToTray: on })}
           />
+          {win && (
+            <Toggle
+              label="Taskbar Playback Progress"
+              detail="Shows live playback progress on the BitChord taskbar icon (amber while paused)."
+              icon={<Activity size={18} />}
+              checked={settings.data?.taskbarProgress ?? true}
+              onChange={(on) => set.mutate({ taskbarProgress: on })}
+            />
+          )}
         </section>
       </div>
     </div>
