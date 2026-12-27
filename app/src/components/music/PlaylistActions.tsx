@@ -6,6 +6,7 @@ import { Dialog, DialogButton, dialogField } from '@/components/Dialog';
 import { MenuItem, MenuSeparator } from '@/components/Menu';
 import { isPinned, MAX_PINNED_PLAYLISTS, usePinnedPlaylists } from '@/data/music/pinnedPlaylists';
 import { fetchPlaylistEntries, useDeletePlaylist, useRenamePlaylist, useReorderPlaylist, type PlaylistEntry } from '@/data/music/playlistEdit';
+import { useLibraryPlaylists } from '@/data/music/queries';
 import { Artwork } from './Artwork';
 import { detailButton } from './DetailHeader';
 import { LoadError } from './States';
@@ -65,13 +66,13 @@ function DeleteDialog({ id, title, onClose }: { id: string; title: string; onClo
       onClose={() => !remove.isPending && onClose()}
       actions={
         <>
-          <DialogButton onClick={onClose} disabled={remove.isPending}>
+          {/* Focused, so an Enter still held from the menu doesn't delete for good. */}
+          <DialogButton onClick={onClose} disabled={remove.isPending} autoFocus>
             Cancel
           </DialogButton>
           <DialogButton
             tone="destructive"
             disabled={remove.isPending}
-            autoFocus
             onClick={() => remove.mutate(undefined, { onSuccess: () => navigate('/library/playlists', { replace: true }) })}
           >
             {remove.isPending ? 'Deleting…' : 'Delete'}
@@ -90,37 +91,52 @@ function DeleteDialog({ id, title, onClose }: { id: string; title: string; onClo
 
 /**
  * The phone's playlist actions for the playlist header's ⋯ (BrowseActionsMenu.kt,
- * DetailScreen.kt): Pin for any playlist, signed in; then Reorder, Rename and
+ * DetailScreen.kt): Pin for any playlist the sidebar lists; then Reorder, Rename and
  * Delete on the account's own. The dialogs outlive the menu that opens them, so
  * they are handed back to be drawn beside it.
  */
 export function usePlaylistActions({ id, title, owned, signedIn, onReorder }: { id: string; title: string; owned: boolean; signedIn: boolean; onReorder: () => void }) {
-  const [dialog, setDialog] = useState<'rename' | 'delete' | null>(null);
+  // With its playlist: Back to another one's page mustn't carry the question over to it.
+  const [dialog, setDialog] = useState<{ kind: 'rename' | 'delete'; id: string } | null>(null);
   const closeDialog = useCallback(() => setDialog(null), []);
   const pins = usePinnedPlaylists((s) => s.ids);
   const pinned = isPinned(pins, id);
-  const full = !pinned && pins.length >= MAX_PINNED_PLAYLISTS;
+  // Only what the sidebar lists can show a pin; any other would use up a slot unseen.
+  const listed = useLibraryPlaylists().data ?? [];
+  const pinnable = pinned || listed.some((item) => item.id.replace(/^VL/, '') === id.replace(/^VL/, ''));
+  const unseen = pins.filter((pin) => !listed.some((item) => isPinned([pin], item.id)));
+  const full = !pinned && pins.length - unseen.length >= MAX_PINNED_PLAYLISTS;
+  const togglePin = () => {
+    const { toggle, unpin } = usePinnedPlaylists.getState();
+    // Pins the sidebar can't show (deleted on the phone, another account's) give way once the slots run out.
+    if (!pinned && pins.length >= MAX_PINNED_PLAYLISTS) unseen.forEach(unpin);
+    toggle(id);
+  };
   const menuItems = signedIn
     ? (close: () => void) => (
         <>
-          <MenuSeparator />
-          <MenuItem
-            icon={pinned ? <PinOff size={17} /> : <Pin size={17} />}
-            disabled={full}
-            onSelect={() => (close(), usePinnedPlaylists.getState().toggle(id))}
-          >
-            {pinned ? 'Unpin from sidebar' : full ? `Only ${MAX_PINNED_PLAYLISTS} playlists can be pinned` : 'Pin to sidebar'}
-          </MenuItem>
+          {pinnable && (
+            <>
+              <MenuSeparator />
+              <MenuItem
+                icon={pinned ? <PinOff size={17} /> : <Pin size={17} />}
+                disabled={full}
+                onSelect={() => (close(), togglePin())}
+              >
+                {pinned ? 'Unpin from sidebar' : full ? `Only ${MAX_PINNED_PLAYLISTS} playlists can be pinned` : 'Pin to sidebar'}
+              </MenuItem>
+            </>
+          )}
           {owned && (
             <>
               <MenuSeparator />
               <MenuItem icon={<ArrowUpDown size={17} />} onSelect={() => (close(), onReorder())}>
                 Reorder songs
               </MenuItem>
-              <MenuItem icon={<Pencil size={17} />} onSelect={() => (close(), setDialog('rename'))}>
+              <MenuItem icon={<Pencil size={17} />} onSelect={() => (close(), setDialog({ kind: 'rename', id }))}>
                 Rename playlist
               </MenuItem>
-              <MenuItem icon={<Trash2 size={17} className="text-destructive" />} destructive onSelect={() => (close(), setDialog('delete'))}>
+              <MenuItem icon={<Trash2 size={17} className="text-destructive" />} destructive onSelect={() => (close(), setDialog({ kind: 'delete', id }))}>
                 Delete playlist
               </MenuItem>
             </>
@@ -130,8 +146,8 @@ export function usePlaylistActions({ id, title, owned, signedIn, onReorder }: { 
     : undefined;
   const dialogs = (
     <>
-      {dialog === 'rename' && <RenameDialog id={id} title={title} onClose={closeDialog} />}
-      {dialog === 'delete' && <DeleteDialog id={id} title={title} onClose={closeDialog} />}
+      {dialog?.id === id && dialog.kind === 'rename' && <RenameDialog id={id} title={title} onClose={closeDialog} />}
+      {dialog?.id === id && dialog.kind === 'delete' && <DeleteDialog id={id} title={title} onClose={closeDialog} />}
     </>
   );
   return { menuItems, dialogs };
@@ -153,7 +169,9 @@ export function ReorderSongs({ id, onClose }: { id: string; onClose: () => void 
     queryFn: () => fetchPlaylistEntries(id),
     staleTime: 0,
     gcTime: 0,
+    // Nor when the network returns: the list being rearranged must stay the one it started from.
     refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
   const reorder = useReorderPlaylist(id);
   const [moved, setMoved] = useState<PlaylistEntry[] | null>(null);

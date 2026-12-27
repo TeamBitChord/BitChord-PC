@@ -144,7 +144,10 @@ export function moveBatches(current: string[], target: string[]): Raw[][] {
 }
 
 export async function reorderPlaylist(id: string, current: string[], target: string[]): Promise<void> {
-  for (const batch of moveBatches(current, target)) await editPlaylist(id, batch);
+  const batches = moveBatches(current, target);
+  // Save is only offered for a new order, so no moves means the lists no longer hold the same songs.
+  if (!batches.length) throw new Error('The playlist has changed. Close this and try again');
+  for (const batch of batches) await editPlaylist(id, batch);
 }
 
 export async function renamePlaylist(id: string, title: string): Promise<void> {
@@ -219,7 +222,8 @@ export function useDeletePlaylist(id: string) {
     mutationFn: () => deletePlaylist(id),
     onSuccess: () => {
       usePinnedPlaylists.getState().unpin(id);
-      queryClient.removeQueries({ queryKey: playlistKey(id) });
+      // Marked stale, not removed: the open page would refetch what is gone, and close the dialog before it leaves.
+      void queryClient.invalidateQueries({ queryKey: playlistKey(id), refetchType: 'none' });
       void queryClient.invalidateQueries({ queryKey: ['music', 'library'] });
     },
   });
