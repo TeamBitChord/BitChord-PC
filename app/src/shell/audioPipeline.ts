@@ -1,3 +1,4 @@
+import { isLossless } from '@/addons/format';
 import { fallbackExclusiveCapabilities } from '@/desktop';
 import { qualityOf } from '@/shell/quality';
 import type { AudioPipelineRuntime, NowPlaying } from '@/state/player';
@@ -36,8 +37,6 @@ export interface AudioPipelineInput {
   isDesktop: boolean;
 }
 
-const LOSSLESS_CODECS = new Set(['FLAC', 'ALAC', 'WAV', 'PCM', 'AIFF', 'DSD', 'MLP', 'TRUEHD']);
-
 export function formatSampleRate(hz: number | null | undefined): string {
   if (!hz || !Number.isFinite(hz) || hz <= 0) return '—';
   const khz = hz / 1000;
@@ -52,9 +51,9 @@ export function formatChannels(channels: number | null | undefined): string {
 }
 
 export function isLosslessCodec(codec: string | null | undefined, bitDepth: number | null | undefined): boolean {
-  if (typeof bitDepth === 'number' && bitDepth > 0) return true;
-  if (!codec) return false;
-  return LOSSLESS_CODECS.has(codec.trim().toUpperCase());
+  // As qualityOf: a known codec decides, since exclusive sessions report a bit depth for lossy streams too.
+  if (codec) return isLossless({ codec: codec.trim().toLowerCase(), kbps: null, sampleRateHz: null, bitDepth: null }) === true;
+  return typeof bitDepth === 'number' && bitDepth > 0;
 }
 
 function transportLabel(isDesktop: boolean, platform: string | null): string {

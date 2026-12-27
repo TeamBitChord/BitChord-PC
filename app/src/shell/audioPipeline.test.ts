@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildAudioPipeline, calculateStageActivation, formatChannels, formatSampleRate, type AudioPipelineInput } from './audioPipeline';
+import { buildAudioPipeline, calculateStageActivation, formatChannels, formatSampleRate, isLosslessCodec, type AudioPipelineInput } from './audioPipeline';
 
 const baseRuntime = {
   webAudioActive: true,
@@ -236,6 +236,12 @@ describe('buildAudioPipeline', () => {
     });
     expect(output.rows.find((r) => r.label === 'Device')?.value).toBe('Speakers (Topping DX3 Pro+)');
     expect(output.rows.find((r) => r.label === 'Transport')?.value).toBe('Windows WASAPI Exclusive · Direct Hardware');
+  });
+
+  it('goes by the codec, not the bit depth an exclusive session reports for lossy streams too', () => {
+    expect(isLosslessCodec('MP3', 16)).toBe(false);
+    expect(isLosslessCodec('FLAC', null)).toBe(true);
+    expect(isLosslessCodec(null, 24)).toBe(true);
   });
 
   it('does not call exclusive output bit-exact when the DAC took fewer bits than the source has', () => {
