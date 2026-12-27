@@ -33,6 +33,20 @@ describe('pickNextPrefetchEntry', () => {
     expect(target?.entry.track.videoId).toBe('b');
   });
 
+  it('leaves an episode to a normal start, which resumes it where it was left', () => {
+    const episode = asEntry({ ...track('ep'), isPodcast: true }, 'context', source);
+    const target = pickNextPrefetchEntry({
+      status: 'playing',
+      automix: false,
+      inParty: false,
+      stopAfterTrack: false,
+      fadeActive: false,
+      mixing: false,
+      nextPlan: { kind: 'index', queue: [queue[0]!, episode], index: 1 },
+    });
+    expect(target).toBeNull();
+  });
+
   it('skips when paused, on repeat-one, sleeping after track, or when automix owns the back deck', () => {
     const base = {
       status: 'playing',

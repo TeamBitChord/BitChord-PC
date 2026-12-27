@@ -1728,6 +1728,7 @@ async function tryPromoteNextPrefetch(plan: { kind: 'index'; queue: QueueEntry[]
   const front = decks[active]!;
   const back = decks[1 - active]!;
   if (back.audio.currentTime > 0.05) back.audio.currentTime = 0;
+  saveEpisode(true); // The one being left, while it is still in front.
   active = 1 - active;
   void front.engine.stop().catch(() => {});
   back.gain = 1;

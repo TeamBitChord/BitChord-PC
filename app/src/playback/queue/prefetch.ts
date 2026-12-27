@@ -39,5 +39,7 @@ export function pickNextPrefetchEntry({
   if (!nextPlan || nextPlan.kind !== 'index') return null;
   const entry = nextPlan.queue[nextPlan.index];
   if (!entry) return null;
+  // An episode resumes where it was left, which only a normal start looks up; from the top it would save over that point.
+  if (entry.track.isPodcast) return null;
   return { queue: nextPlan.queue, index: nextPlan.index, entry };
 }
