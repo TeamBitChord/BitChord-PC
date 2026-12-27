@@ -1,4 +1,4 @@
-import { ArrowUpRight, CircleArrowDown, ListMusic, PanelLeftClose, PanelLeftOpen, Settings } from 'lucide-react';
+import { ArrowUpRight, CircleArrowDown, ListMusic, Settings } from 'lucide-react';
 import type { CSSProperties, MouseEvent } from 'react';
 import { MdOutlineExtension } from 'react-icons/md';
 import { useLocation, useNavigate } from 'react-router';
@@ -16,6 +16,7 @@ import {
   SearchIcon,
   SongsIcon,
   type NavIconProps,
+  SidebarIcon,
 } from '@/components/icons/NavIcons';
 import { Artwork } from '@/components/music/Artwork';
 import { hrefFor } from '@/components/music/links';
@@ -258,7 +259,6 @@ export function Sidebar() {
   const spotifySignedIn = useSpotifySignedIn();
   const close = () => setDrawerOpen(false);
   const inSettings = isSettingsPath(location.pathname);
-  const ToggleIcon = collapsed ? PanelLeftOpen : PanelLeftClose;
   const toggleLabel = collapsed ? 'Expand Sidebar' : 'Collapse Sidebar';
   const updateLabel =
     softwareUpdate?.download.state === 'ready'
@@ -305,7 +305,7 @@ export function Sidebar() {
             title={toggleLabel}
             onClick={() => setCollapsed(!collapsed)}
           >
-            <ToggleIcon size={17} strokeWidth={1.9} className="transition-colors duration-200 [color:var(--artist-icon,currentColor)]" />
+            <SidebarIcon size={24} className="transition-colors duration-200 [color:var(--artist-icon,currentColor)]" />
           </button>
         </div>
         <div className="relative z-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-1 [mask-image:linear-gradient(180deg,transparent_0%,#000_10px,#000_calc(100%-12px),transparent_100%)] [scrollbar-width:none]">
