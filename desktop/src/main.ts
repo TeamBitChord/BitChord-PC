@@ -13,6 +13,7 @@ import { LYRIC_ORIGINS } from '../../extension/lib/lyricHosts';
 import { installRules } from '../../extension/lib/rules';
 import { installEngine, type RequestContext } from './dnr';
 import { releaseMemoryWhileHidden } from './memory';
+import { createFullScreenController, isFullScreenShortcut } from './fullScreen';
 import { attachTrayWindow, closeToTray, flushDesktopSettings, onSessionEnd, resolveTrayRpc, settingsNow, setUpTray, updateTrayPlayback } from './tray';
 import { setUpThumbar, type ThumbarController } from './thumbar';
 import { ensureAppFolders } from './appPaths';
@@ -100,6 +101,7 @@ if (!app.requestSingleInstanceLock()) app.quit();
 
 let mainWindow: BrowserWindow | null = null;
 let thumbar: ThumbarController | null = null;
+const fullScreen = createFullScreenController();
 
 // ---- The site, from the app's own files ------------------------------------------
 
@@ -265,6 +267,7 @@ function createMainWindow(): void {
     backgroundColor: '#000000',
     autoHideMenuBar: true,
     frame: false,
+    fullscreenable: true,
     titleBarStyle: 'hidden',
     // macOS keeps its own window buttons with the title bar hidden; they sit
     // at the top of the sidebar, above the BitChord logo, which the sidebar
@@ -286,11 +289,7 @@ function createMainWindow(): void {
   thumbar?.attach(mainWindow);
   attachTrayWindow(mainWindow);
 
-  // Tell the page when the window enters or leaves OS full screen, so the
-  // full-screen player can show or hide its own toggle accordingly.
-  // The page needs both flags: a maximized window already fills the screen (so
-  // the in-app full-screen button is redundant there), while OS full screen is
-  // the state the button itself enters and exits.
+  // Tell the page when the window enters or leaves OS full screen or maximize.
   const broadcastWindowState = () => {
     if (!mainWindow || mainWindow.isDestroyed()) return;
     mainWindow.webContents.send('bitchord-desktop:window-state', {
@@ -302,6 +301,14 @@ function createMainWindow(): void {
   mainWindow.on('leave-full-screen', broadcastWindowState);
   mainWindow.on('maximize', broadcastWindowState);
   mainWindow.on('unmaximize', broadcastWindowState);
+
+  // Frameless windows without a menu bar do not bind F11 automatically.
+  mainWindow.webContents.on('before-input-event', (event, input) => {
+    if (isFullScreenShortcut(input) && mainWindow) {
+      event.preventDefault();
+      fullScreen.toggleFullScreen(mainWindow);
+    }
+  });
 
   // Sign-ins open in the app's own browser; every other link in the system's.
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
@@ -451,8 +458,7 @@ app.whenReady().then(async () => {
   }));
   ipcMain.handle('bitchord-window:set-fullscreen', (event, on: unknown) => {
     if (!fromPage(event) || !mainWindow) return null;
-    mainWindow.setFullScreen(!!on);
-    return mainWindow.isFullScreen();
+    return fullScreen.setFullScreen(mainWindow, !!on);
   });
 
   // Window control IPC for the frameless custom title bar.
@@ -461,8 +467,7 @@ app.whenReady().then(async () => {
   });
   ipcMain.on('window:maximize', (event) => {
     if (!fromPage(event) || !mainWindow) return;
-    if (mainWindow.isMaximized()) mainWindow.unmaximize();
-    else mainWindow.maximize();
+    fullScreen.toggleMaximizeOrExitFullScreen(mainWindow);
   });
   ipcMain.on('window:close', (event) => {
     if (fromPage(event)) mainWindow?.close();
