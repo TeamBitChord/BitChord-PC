@@ -14,9 +14,9 @@ import {
   NewIcon,
   RecentlyAddedIcon,
   SearchIcon,
+  SidebarIcon,
   SongsIcon,
   type NavIconProps,
-  SidebarIcon,
 } from '@/components/icons/NavIcons';
 import { Artwork } from '@/components/music/Artwork';
 import { hrefFor } from '@/components/music/links';

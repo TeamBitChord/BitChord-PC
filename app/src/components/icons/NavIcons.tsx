@@ -98,7 +98,8 @@ export function SidebarIcon({ size = 28, ...props }: NavIconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" {...props}>
       <rect x="4.6" y="5.6" width="14.8" height="12.8" rx="3.2" fill="none" stroke="currentColor" strokeWidth="1.2" />
-      <rect x="6.7" y="7.7" height="8.6" rx="0.85" className="[width:4.3px] transition-[width] duration-(--duration-panel) ease-panel rail:[width:1.7px]" />
+      {/* On whole pixels at both ends, so it stays clear of the frame. */}
+      <rect x="7" y="8" height="8" rx="0.85" className="w-[4px] transition-[width] duration-(--duration-panel) ease-panel rail:w-[2px]" />
     </svg>
   );
 }
