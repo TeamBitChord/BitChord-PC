@@ -1198,7 +1198,8 @@ class ExclusiveSession {
         meta_.error = "External audio device was disconnected";
         break;
       }
-      if (hr == AUDCLNT_E_BUFFER_TOO_LARGE || (SUCCEEDED(hr) && !outData)) continue;
+      // BUFFER_ERROR: no packet free on this pass, for which Microsoft's advice is to wait for the next.
+      if (hr == AUDCLNT_E_BUFFER_TOO_LARGE || hr == AUDCLNT_E_BUFFER_ERROR || (SUCCEEDED(hr) && !outData)) continue;
       if (FAILED(hr)) {
         // AUDCLNT_E_SERVICE_NOT_RUNNING and the like: retrying spins forever with no sound.
         deviceLost_.store(true, std::memory_order_relaxed);
@@ -1314,7 +1315,7 @@ class ExclusiveSession {
     reader_.reset();
     mfByteStream_.reset();
     memStream_.reset();
-    memoryBytes_.clear();
+    std::vector<uint8_t>().swap(memoryBytes_); // clear() would keep the whole file allocated.
   }
 
   std::string filePath_;

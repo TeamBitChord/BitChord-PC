@@ -353,8 +353,9 @@ function startPolling(mod: NativeWasapiModule): void {
       stateListener?.(state);
       if (!state.active || state.ended || state.deviceLost) {
         if (state.ended || state.deviceLost) {
-          mod.stop();
+          // First: the stop waits for the decoder, which may be waiting on the proxy, which this thread serves.
           closeStreamProxy();
+          mod.stop();
         }
         stopPolling();
       }
@@ -500,9 +501,9 @@ export function stopExclusivePlayback(session?: number): Promise<void> {
 export function disposeExclusiveSync(): void {
   opSeq++;
   stopPolling();
+  closeStreamProxy(); // Before the stop, as in startPolling.
   const mod = loadNativeAddon();
   if (mod) mod.stop();
-  closeStreamProxy();
 }
 
 /** Tests only: a stand-in for the native module, on any platform. */
