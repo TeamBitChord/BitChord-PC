@@ -43,6 +43,9 @@ export function useShelfScroll<T extends HTMLElement>() {
     setEdges((prev) => (prev.start === start && prev.end === end ? prev : { start, end }));
   }, []);
 
+  // Items added or removed change the row's length without resizing it.
+  useEffect(measure);
+
   const onScroll = useCallback(() => {
     if (rafRef.current) return;
     rafRef.current = requestAnimationFrame(() => {
