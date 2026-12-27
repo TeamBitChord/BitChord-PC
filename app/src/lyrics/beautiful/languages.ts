@@ -26,6 +26,24 @@ export function isRightToLeftLanguage(language: string): boolean {
   return RIGHT_TO_LEFT_LANGUAGES.has(language);
 }
 
+// Hebrew, Arabic-family (Arabic, Persian, Urdu), Thaana and Nko: the
+// right-to-left scripts lyrics realistically use.
+const RTL_SCRIPT = /[\u0590-\u05FF\u0600-\u06FF\u0750-\u077F\u0780-\u07BF\u07C0-\u07FF\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
+const ANY_LETTER = /\p{Letter}/u;
+
+/**
+ * A line's own direction from its script, like dir="auto": the first strong
+ * character decides, so a Devanagari line in a song franc calls Urdu still
+ * lays out left-to-right instead of reversing every syllable span.
+ */
+export function textDirection(text: string): 'rtl' | 'ltr' {
+  for (const char of text) {
+    if (RTL_SCRIPT.test(char)) return 'rtl';
+    if (ANY_LETTER.test(char)) return 'ltr';
+  }
+  return 'ltr';
+}
+
 // Upstream's script tests. They are deliberately cheap: the primary language
 // from franc covers short lines whose script is only kanji, and these catch
 // mixed-language songs and lines with only a few characters.

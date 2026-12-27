@@ -3,6 +3,7 @@
 // The Spicetify player bindings are replaced by renderer/clock.ts.
 // @ts-nocheck
 import { Maid, Giveable } from '../modules/Maid'
+import { syllablesText, textDirection } from '../languages'
 import type { RendererClock } from './clock'
 import type { LineExtras, TransformedLyrics } from '../convert'
 import type { BaseVocals, SyncedVocals } from './types'
@@ -44,6 +45,10 @@ export default class LyricsRenderer implements Giveable {
 		transformedLyrics: TransformedLyrics, showRomanization: boolean,
 		clock: RendererClock
 	) {
+		// The song-level alignment only justifies the column; each group's
+		// direction comes from its own script, so a Devanagari line in a
+		// song franc calls Urdu keeps laying its syllables left-to-right.
+		const songDirection = transformedLyrics.NaturalAlignment === 'Right' ? 'rtl' : 'ltr'
 		// Create our containers
 		const scrollContainer = this.Maid.Give(document.createElement("div"))
 		scrollContainer.classList.add("LyricsScrollContainer")
@@ -62,6 +67,7 @@ export default class LyricsRenderer implements Giveable {
 				// Create our container
 				const lineContainer = this.Maid.Give(document.createElement("div"))
 				lineContainer.classList.add("VocalsGroup")
+				lineContainer.style.direction = textDirection(line.Text)
 
 				// Now add our static vocals
 				lines.push(
@@ -96,6 +102,9 @@ export default class LyricsRenderer implements Giveable {
 					// Create our container
 					const vocalGroupContainer = this.Maid.Give(document.createElement("button"))
 					vocalGroupContainer.classList.add("VocalsGroup")
+					vocalGroupContainer.style.direction = (
+						vocalGroup.Type === "Vocal" ? textDirection(vocalGroup.Text) : songDirection
+					)
 
 					// Determine our how we populate/manipulate this container
 					if (vocalGroup.Type === "Vocal") {
@@ -138,6 +147,13 @@ export default class LyricsRenderer implements Giveable {
 					// Create our container
 					const vocalGroupContainer = this.Maid.Give(document.createElement("button"))
 					vocalGroupContainer.classList.add("VocalsGroup")
+					vocalGroupContainer.style.direction = (
+						vocalGroup.Type === "Vocal"
+							? textDirection(
+								`${syllablesText(vocalGroup.Lead.Syllables)} ${vocalGroup.Background?.map((background) => syllablesText(background.Syllables)).join(" ") ?? ""}`,
+							)
+							: songDirection
+					)
 
 					// Determine our how we populate/manipulate this container
 					if (vocalGroup.Type === "Vocal") {

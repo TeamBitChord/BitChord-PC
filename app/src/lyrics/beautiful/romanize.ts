@@ -1,17 +1,18 @@
 // Beautiful Lyrics romanization, as upstream's LyricUtilities does it:
-// Japanese through Kuroshiro + Kuromoji (spaced romaji), Korean through
-// Aromanize's Revised Romanization transliteration, and Chinese through
-// tone-marked, hyphen-joined pinyin. Every syllable/line gets a RomanizedText
-// and the root records which language the renderer can toggle.
+// Japanese through Kuroshiro + Kuromoji (spaced romaji, unspaced for timed
+// fragments), Korean through Aromanize's Revised Romanization
+// transliteration, and Chinese through tone-marked, hyphen-joined pinyin.
+// Every syllable/line gets a RomanizedText and the root records which
+// language the renderer can toggle.
 import { pinyin } from 'pinyin-pro';
-import Aromanize from './aromanize';
+import Aromanize, { aromanizePieces } from './aromanize';
 import type { TransformedLyrics } from './convert';
 import {
   romanizationTarget,
   textUnits,
   type RomanizedLanguage,
 } from './languages';
-import type { TextMetadata } from './types';
+import type { SyllableMetadata, TextMetadata } from './types';
 
 export interface RomanizeOptions {
   /** Where the Kuromoji dictionary lives. Defaults to public/kuromoji/ in the browser. */
@@ -19,7 +20,7 @@ export interface RomanizeOptions {
 }
 
 interface JapaneseConverter {
-  convert(text: string, options: { to: 'romaji'; mode: 'spaced' }): Promise<string>;
+  convert(text: string, options: { to: 'romaji'; mode: 'spaced' | 'normal' }): Promise<string>;
 }
 
 interface KuromojiToken {
@@ -272,6 +273,8 @@ export async function romanizeLyrics(
   lyrics: TransformedLyrics,
   options: RomanizeOptions = {},
 ): Promise<TransformedLyrics> {
+  if (lyrics.Type === 'Syllable') return romanizeSyllableLyrics(lyrics, options);
+
   const units = textUnits(lyrics);
   const targets: { unit: TextMetadata; index: number; target: RomanizedLanguage }[] = [];
   units.forEach((unit, index) => {
@@ -290,15 +293,186 @@ export async function romanizeLyrics(
 
   const output = cloneLyrics(lyrics);
   const outputUnits = textUnits(output);
-  const assign = (unit: TextMetadata, value: string | undefined) => {
-    const romanized = value?.trim();
-    if (romanized && romanized !== unit.Text.trim()) unit.RomanizedText = romanized;
-  };
   targets.forEach((entry, resultIndex) => {
     const unit = outputUnits[entry.index];
-    if (unit) assign(unit, texts[resultIndex]);
+    if (unit) assignReading(unit, texts[resultIndex]);
   });
   const romanizedLanguage = pickRomanizedLanguage(targets.map((entry) => entry.target));
+  if (romanizedLanguage) output.RomanizedLanguage = romanizedLanguage;
+  return output;
+}
+
+function assignReading(unit: TextMetadata, value: string | undefined) {
+  const romanized = value?.trim();
+  if (romanized && romanized !== unit.Text.trim()) unit.RomanizedText = romanized;
+}
+
+interface PinyinEntry {
+  origin: string;
+  result: string;
+}
+
+/**
+ * Character offsets of each syllable inside its vocal's joined text. The vocal
+ * text is the syllables concatenated with no separator (unlike syllablesText,
+ * which spaces words apart): intra-word timing splits must not introduce
+ * spaces, or the context the split preserves is broken again. Lengths are
+ * UTF-16 units, matching both the provider slices in convert.ts and
+ * Aromanize's indexing.
+ */
+function syllableOffsets(syllables: readonly SyllableMetadata[]): { start: number; length: number }[] {
+  const out: { start: number; length: number }[] = [];
+  let offset = 0;
+  syllables.forEach((syllable) => {
+    out.push({ start: offset, length: syllable.Text.length });
+    offset += syllable.Text.length;
+  });
+  return out;
+}
+
+/** A vocal's timed syllables joined back into the sung text, with no separator. */
+function vocalText(syllables: readonly SyllableMetadata[]): string {
+  return syllables.map((syllable) => syllable.Text).join('');
+}
+
+/**
+ * Splits a vocal's context-aware pinyin across its timed syllables. The whole
+ * vocal is converted at once so polyphonic characters resolve in context
+ * (行 reads háng in 银行, not xíng in isolation); each Hanzi keeps its own
+ * reading and a split non-Chinese run keeps none rather than a wrong slice.
+ */
+function distributeChinese(groupText: string, syllables: readonly SyllableMetadata[]): (string | undefined)[] {
+  const entries = (
+    pinyin(groupText, {
+      toneType: 'symbol',
+      type: 'all',
+      nonZh: 'consecutive',
+      toneSandhi: false,
+    }) as unknown as PinyinEntry[]
+  ).filter((entry) => entry.origin.trim() !== '');
+  const out: (string | undefined)[] = [];
+  let index = 0;
+  let used = 0;
+  for (const syllable of syllables) {
+    let need = syllable.Text.length;
+    const taken: PinyinEntry[] = [];
+    while (need > 0 && index < entries.length) {
+      const entry = entries[index];
+      if (!entry) break;
+      const available = entry.origin.length - used;
+      const take = Math.min(available, need);
+      if (used === 0 && available <= need) taken.push(entry);
+      used += take;
+      need -= take;
+      if (used >= entry.origin.length) {
+        index += 1;
+        used = 0;
+      }
+    }
+    out.push(taken.filter((entry) => entry.result.trim() !== '').map((entry) => entry.result).join('-') || undefined);
+  }
+  return out;
+}
+
+/**
+ * Splits a vocal's transliteration across its timed syllables. Converting the
+ * vocal at once preserves the batchim liaison with the next syllable (먹어
+ * reads meog-eo, not meogeo); slicing the per-character pieces keeps every
+ * hyphen on the syllable it belongs to.
+ */
+function distributeKorean(groupText: string, syllables: readonly SyllableMetadata[]): (string | undefined)[] {
+  const pieces = aromanizePieces(groupText, 'RevisedRomanizationTransliteration');
+  if (pieces.length !== groupText.length) {
+    return syllables.map((syllable) => Aromanize(syllable.Text, 'RevisedRomanizationTransliteration') || undefined);
+  }
+  return syllableOffsets(syllables).map(
+    ({ start, length }) => pieces.slice(start, start + length).join('') || undefined,
+  );
+}
+
+/**
+ * Syllable-timed lyrics are romanized per vocal in context. Converting each
+ * timing syllable in isolation loses the word around it: kana-less kanji
+ * fragments misdetect as Chinese (世 reads shì instead of Japanese), ん loses
+ * its assimilation (kon instead of konn), and spaced fragments gain word
+ * breaks (ni chi instead of nichi). Locking the language to the vocal and,
+ * for Chinese and Korean, splitting a vocal-wide conversion keeps every
+ * syllable's reading whole.
+ */
+async function romanizeSyllableLyrics(
+  lyrics: TransformedLyrics & { Type: 'Syllable' },
+  options: RomanizeOptions,
+): Promise<TransformedLyrics> {
+  const vocals: { syllables: SyllableMetadata[]; text: string; target: RomanizedLanguage }[] = [];
+  for (const group of lyrics.Content) {
+    if (group.Type !== 'Vocal') continue;
+    const collect = (syllables: SyllableMetadata[]) => {
+      const text = vocalText(syllables);
+      if (!text.trim()) return;
+      const target = romanizationTarget(text, lyrics.Language);
+      if (target) vocals.push({ syllables, text, target });
+    };
+    collect(group.Lead.Syllables);
+    for (const background of group.Background ?? []) collect(background.Syllables);
+  }
+
+  if (!vocals.length) return lyrics;
+
+  const japanese = vocals.some((vocal) => vocal.target === 'Japanese')
+    ? await getJapaneseConverter(dictionaryUrl(options.dictionaryPath))
+    : null;
+
+  const readings = new Map<SyllableMetadata, string>();
+  await Promise.all(
+    vocals.map(async (vocal) => {
+      if (vocal.target === 'Chinese') {
+        distributeChinese(vocal.text, vocal.syllables).forEach((reading, i) => {
+          const unit = vocal.syllables[i];
+          if (reading && unit) readings.set(unit, reading);
+        });
+      } else if (vocal.target === 'Korean') {
+        distributeKorean(vocal.text, vocal.syllables).forEach((reading, i) => {
+          const unit = vocal.syllables[i];
+          if (reading && unit) readings.set(unit, reading);
+        });
+      } else {
+        if (!japanese) return;
+        const converted =
+          vocal.syllables.length === 1
+            ? [await japanese.convert(vocal.text, { to: 'romaji', mode: 'spaced' })]
+            : await Promise.all(
+              vocal.syllables.map((syllable) =>
+                syllable.Text.trim() ? japanese.convert(syllable.Text, { to: 'romaji', mode: 'normal' }) : '',
+              ),
+            );
+        converted.forEach((reading, i) => {
+          const unit = vocal.syllables[i];
+          if (reading && unit) readings.set(unit, reading);
+        });
+      }
+    }),
+  );
+
+  const output = cloneLyrics(lyrics);
+  if (output.Type !== 'Syllable') return output;
+  const vocalsOrdered: SyllableMetadata[] = [];
+  for (const group of lyrics.Content) {
+    if (group.Type !== 'Vocal') continue;
+    vocalsOrdered.push(...group.Lead.Syllables);
+    for (const background of group.Background ?? []) vocalsOrdered.push(...background.Syllables);
+  }
+  const outputOrdered: SyllableMetadata[] = [];
+  for (const group of output.Content) {
+    if (group.Type !== 'Vocal') continue;
+    outputOrdered.push(...group.Lead.Syllables);
+    for (const background of group.Background ?? []) outputOrdered.push(...background.Syllables);
+  }
+  outputOrdered.forEach((syllable, i) => {
+    const original = vocalsOrdered[i];
+    const reading = original ? readings.get(original) : undefined;
+    if (reading) assignReading(syllable, reading);
+  });
+  const romanizedLanguage = pickRomanizedLanguage(vocals.map((vocal) => vocal.target));
   if (romanizedLanguage) output.RomanizedLanguage = romanizedLanguage;
   return output;
 }

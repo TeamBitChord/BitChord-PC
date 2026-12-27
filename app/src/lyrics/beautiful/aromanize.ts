@@ -652,16 +652,22 @@ const HasWhitespaceCheck = /\s/
 const IsChoseong = (character: string) => ((character.charCodeAt(0) >= 0x1100) && (character.charCodeAt(0) <= 0x1112))
 
 // Converts Hangul/Hiragana/Katakana to Romaja
-export default (
+/**
+ * The same transliteration as the default export, but as one piece per input
+ * character, so callers can split a word's reading back across its timed
+ * syllables without losing the cross-syllable liaison (joining the pieces
+ * reproduces the default export exactly).
+ */
+export function aromanizePieces(
 	// Source String, Romanization Rule, Hyphenate Syllables with Specified Characters
 	text: string, ruleset: keyof typeof TransliterationRules,
 	syllableHyphenation: string = ""
-) => {
+): string[] {
 	// Grab our rules
 	const rules = (TransliterationRules[ruleset] as Record<string, (Record<string, string> | undefined)>)
 
-	// Now determine our romanized text
-	let composedRomanization = ""
+	// Now determine our romanized pieces
+	const pieces: string[] = []
 	let currentSegment: (string | undefined)
 	let processJaeum = true // Indicates jaeum to be processed
 	for (let index = 0; index <= text.length; index += 1) {
@@ -770,12 +776,18 @@ export default (
 			}
 
 			// Finally, add our piece
-			composedRomanization += piece
+			pieces.push(piece)
 		}
 
 		currentSegment = nextSegment
 	}
 
-	// Finally, return our romanized text
-	return composedRomanization
+	// Finally, return our romanized pieces
+	return pieces
 }
+
+export default (
+	// Source String, Romanization Rule, Hyphenate Syllables with Specified Characters
+	text: string, ruleset: keyof typeof TransliterationRules,
+	syllableHyphenation: string = ""
+) => aromanizePieces(text, ruleset, syllableHyphenation).join("")

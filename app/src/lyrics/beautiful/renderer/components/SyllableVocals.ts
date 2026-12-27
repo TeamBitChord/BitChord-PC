@@ -116,6 +116,22 @@ const CreateSprings = () => {
 // Emphasis Evaluation Constants
 const MinimumEmphasizedDuration = 1
 const MaximumEmphasizedCharacters = 12
+// BitChord: letters split by grapheme cluster, not code point, so combining
+// marks (Devanagari matras, accents, emoji sequences) stay attached to their
+// base instead of rendering detached on dotted circles.
+const GraphemeSegmenter = (
+	typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function'
+		? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+		: undefined
+)
+
+const SplitGraphemes = (text: string): string[] => {
+	if (GraphemeSegmenter) {
+		return [...GraphemeSegmenter.segment(text)].map((part) => part.segment)
+	}
+	return Array.from(text)
+}
+
 // BitChord: the original text is always what is emphasised; the reading is a
 // smaller subtext row beneath it.
 const IsEmphasized = (metadata: SyllableMetadata) => {
@@ -243,10 +259,7 @@ export default class SyllableVocals implements SyncedVocals, Giveable {
 				let letters: (AnimatedLetter[] | undefined)
 				if (isEmphasized) {
 					// Store all our "letters"
-					const letterTexts: string[] = []
-					for (const letter of syllableMetadata.Text) {
-						letterTexts.push(letter)
-					}
+					const letterTexts = SplitGraphemes(syllableMetadata.Text)
 
 					// Now determine our relative timestep
 					const relativeTimestep = (1 / letterTexts.length)
