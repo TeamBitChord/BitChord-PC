@@ -45,6 +45,21 @@ describe('Menu', () => {
     expect(anchor.style.opacity).toBe('');
   });
 
+  it('keeps a right-click inside it from the row it is drawn from', () => {
+    let rowMenus = 0;
+    act(() =>
+      root.render(
+        <div onContextMenu={() => rowMenus++}>
+          <Menu anchor={anchor} onClose={() => {}} label="Song">
+            <MenuItem onSelect={() => {}}>Play next</MenuItem>
+          </Menu>
+        </div>,
+      ),
+    );
+    act(() => void document.querySelector('[role=menuitem]')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
+    expect(rowMenus).toBe(0);
+  });
+
   it('hides the button it morphs out of', () => {
     open();
     expect(anchor.style.opacity).toBe('0');

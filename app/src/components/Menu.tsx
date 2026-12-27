@@ -58,6 +58,8 @@ export function Menu({
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const revealAnchorTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [closing, setClosing] = useState(false);
+  // A right-click's anchor is the row, which can't take the focus back; what had it can.
+  const [opener] = useState(() => (point ? (document.activeElement as HTMLElement | null) : anchor));
 
   // Anchor the menu's corner directly onto the trigger button so the circle expands out of its exact spot.
   const [position] = useState<React.CSSProperties>(() => {
@@ -93,7 +95,7 @@ export function Menu({
       if (!el || reducedMotion) {
         anchor.style.opacity = '';
         onClose();
-        if (refocus) anchor.focus();
+        if (refocus) opener?.focus();
         return;
       }
 
@@ -133,7 +135,7 @@ export function Menu({
 
       closeTimer.current = setTimeout(() => {
         onClose();
-        if (refocus) anchor.focus();
+        if (refocus) opener?.focus();
       }, 310);
     },
     [anchor, onClose],
@@ -321,7 +323,8 @@ export function Menu({
       <div
         className={`fixed inset-0 z-[calc(var(--z-contextual-menus)-1)] ${closing ? 'pointer-events-none' : ''}`}
         onPointerDown={() => requestClose()}
-        onContextMenu={(event) => (event.preventDefault(), requestClose())}
+        // React sends the menu's events on to the row that opened it, which would open its own.
+        onContextMenu={(event) => (event.preventDefault(), event.stopPropagation(), requestClose())}
         aria-hidden="true"
       />
       <div
@@ -330,7 +333,7 @@ export function Menu({
         style={position}
         role="menu"
         aria-label={label}
-        onContextMenu={(event) => event.preventDefault()}
+        onContextMenu={(event) => (event.preventDefault(), event.stopPropagation())}
       >
         <div ref={content} style={{ transformOrigin: originFor(placement) }}>
           {children}

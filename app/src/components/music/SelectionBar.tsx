@@ -9,6 +9,7 @@ import type { QueueSource } from '@/playback/queue/timeline';
 import { usePlayer } from '@/state/player';
 import { toast } from '@/state/toast';
 import { useUi } from '@/state/ui';
+import { playSelection } from './play';
 import { PlaylistChoices } from './TrackMenu';
 
 /** A YouTube video id: what a YouTube playlist can hold (an addon's src: row or a local file isn't one). */
@@ -69,7 +70,7 @@ export function SelectionBar({ tracks, source, onClear }: { tracks: Track[]; sou
           <span className="flex-none ps-3 pe-1.5 type-body-emphasized text-primary tabular-nums" aria-live="polite">
             {tracks.length} selected
           </span>
-          <button className={action} onClick={done(() => usePlayer.getState().playTracks(tracks, 0, source ?? { title: 'Selection', type: 'other' }))}>
+          <button className={action} onClick={done(() => playSelection(tracks, source ?? { title: 'Selection', type: 'other' }))}>
             <PlayIcon size={14} /> Play
           </button>
           <button className={action} onClick={done(() => (usePlayer.getState().playNext(tracks, source), toast('Playing next')))}>

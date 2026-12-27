@@ -134,7 +134,8 @@ function Row({ track, variant, position, fallbackArtwork, fallbackArtists, sourc
       // Shift-click picks a run of rows, not a run of text.
       onMouseDown={(e) => e.shiftKey && e.preventDefault()}
       onClick={(e) => {
-        if (unavailable || (e.target as HTMLElement).closest('a, button')) return;
+        // Nor a click in the row's own menu, drawn outside it but heard here.
+        if (unavailable || !e.currentTarget.contains(e.target as Node) || (e.target as HTMLElement).closest('a, button')) return;
         if (selecting || e.metaKey || e.ctrlKey || e.shiftKey) onSelect(e);
       }}
       onDoubleClick={(e) => !(selecting || e.metaKey || e.ctrlKey || e.shiftKey) && onPlay()}
