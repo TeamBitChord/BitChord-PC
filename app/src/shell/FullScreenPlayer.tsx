@@ -12,6 +12,7 @@ import {
   ShuffleIcon,
   UpNextIcon,
 } from '@/components/icons/Transport';
+import { PrefetchLink } from '@/components/PrefetchLink';
 import { ExplicitBadge } from '@/components/music/ExplicitBadge';
 import { PillLoader } from '@/components/PillLoader';
 import { FavoriteButton } from '@/components/music/FavoriteButton';
@@ -31,7 +32,7 @@ import { Credits, PageLink, pageLink } from './Lcd';
 import { LyricsPanel, preloadLyricFont } from './LyricsPanel';
 import { MeshBackdrop } from './MeshBackdrop';
 import { MixingLabel } from './MixingLabel';
-import { albumPageFor } from './nowPlayingLinks';
+import { albumPageFor, sourceHref } from './nowPlayingLinks';
 import { UpNext } from './UpNext';
 import { MixWindowHighlight, NerdStats } from './NerdStats';
 import { QualityBadge } from './QualityBadge';
@@ -349,6 +350,7 @@ export function FullScreenPlayer() {
     const entry = s.queue[s.index]?.track;
     return entry && entry.videoId === s.nowPlaying?.videoId ? entry : null;
   });
+  const source = usePlayer((s) => s.queue[s.index]?.source ?? null);
   const downloadedAlbum = useDownloads((s) =>
     s.meta[nowPlaying?.videoId ?? '']?.track.album?.name ?? undefined,
   );
@@ -784,6 +786,9 @@ export function FullScreenPlayer() {
     !(windowMaximized && !windowFullScreen) && (Boolean(desktop?.window) || document.fullscreenEnabled);
 
   const isClosing = fullScreenPhase === 'closing';
+  const sourceTitle = source?.title?.trim() ?? '';
+  const activeSourceHref = sourceHref(source);
+  const sourceLink = sourceTitle && activeSourceHref ? { title: sourceTitle, href: activeSourceHref } : null;
 
   return (
     <>
@@ -824,7 +829,7 @@ export function FullScreenPlayer() {
       <button
         type="button"
         data-fs-grabber
-        className={`group/grabber absolute top-0 left-1/2 z-2 flex h-9 w-28 -translate-x-1/2 touch-none cursor-grab items-start justify-center pt-2.5 transition-opacity duration-300 focus-visible:outline-none active:cursor-grabbing${hidden}`}
+        className={`group/grabber absolute top-0 left-1/2 z-2 flex h-6 w-28 -translate-x-1/2 touch-none cursor-grab items-start justify-center pt-2.5 transition-opacity duration-300 focus-visible:outline-none active:cursor-grabbing${hidden}`}
         aria-label="Minimize player"
         title="Slide down or click to minimize"
         onKeyDown={(e) => {
@@ -836,6 +841,28 @@ export function FullScreenPlayer() {
       >
         <span className="h-1 w-9 rounded-pill bg-white/30 transition-[width,background-color] duration-150 group-hover/grabber:w-11 group-hover/grabber:bg-white/55 group-focus-visible/grabber:bg-white/65" />
       </button>
+
+      {sourceLink && (
+        <div
+          data-fs-corner
+          data-fs-source
+          className={`pointer-events-none absolute top-6 ${video ? 'inset-x-32' : 'inset-x-16'} z-3 flex justify-center transition-[opacity,padding] duration-300 ease-panel${hidden}${
+            videoLyricsOpen ? ' sm:pe-[340px]' : ''
+          }`}
+        >
+          <PrefetchLink
+            to={sourceLink.href}
+            onClick={() => setFullScreen(false)}
+            className={`pointer-events-auto inline-flex max-w-[min(420px,100%)] items-center gap-1.5 rounded-pill px-3 py-1 type-callout text-secondary transition-[background-color,color] duration-100 ease-in focus-visible:text-primary ${
+              glassy ? 'hover:bg-white/14 hover:text-primary focus-visible:bg-white/14' : 'hover:bg-quinary hover:text-primary focus-visible:bg-quinary'
+            }`}
+            title={`Open ${sourceLink.title}`}
+          >
+            <span className="shrink-0 text-tertiary">Playing from</span>
+            <span className="truncate font-semibold text-primary">{sourceLink.title}</span>
+          </PrefetchLink>
+        </div>
+      )}
 
       <button ref={close} data-fs-corner className={`${corner} top-4 left-5`} aria-label="Close" onClick={() => setFullScreen(false)}>
         <ChevronDown size={22} />

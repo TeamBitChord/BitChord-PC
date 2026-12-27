@@ -1,13 +1,18 @@
 ﻿import { party, useParty } from '@/party/listenTogether';
 import { Infinity as InfinityIcon, MoreHorizontal, X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useInRouterContext } from 'react-router';
 import { Menu, MenuHeader, MenuItem, MenuSeparator } from '@/components/Menu';
+import { PrefetchLink } from '@/components/PrefetchLink';
 import { desktop, useBitPerfectBypass } from '@/desktop';
 import { Artwork } from '@/components/music/Artwork';
 import { formatDuration } from '@/components/music/links';
 import { autoplaySectionStart, upcomingUserQueueIndices, type QueueEntry } from '@/playback/queue/timeline';
 import { useTurnOnAutomix } from '@/shell/AutomixWarning';
 import { CROSSFADE_CHOICES, usePlayer } from '@/state/player';
+import { useUi } from '@/state/ui';
+import { pageLink } from './Lcd';
+import { sourceHref } from './nowPlayingLinks';
 
 // Circular buttons matching FullScreenPlayer's ╬ô├┐├Ñ and ╬ô├»┬╗ circles (key colour when AutoPlay is on).
 const circleButton =
@@ -332,7 +337,10 @@ export function UpNext({ sidePanel = false }: { sidePanel?: boolean }) {
   const upcoming = queue.map((entry, at) => ({ entry, at })).filter(({ at }) => at > index);
   const beforeAutoplay = upcoming.filter(({ at }) => at < autoplayAt);
   const afterAutoplay = upcoming.filter(({ at }) => at >= autoplayAt);
-  const playingFrom = queue[index]?.source?.title;
+  const inRouter = useInRouterContext();
+  const activeSource = queue[index]?.source ?? null;
+  const playingFrom = activeSource?.title?.trim() || null;
+  const playingFromHref = inRouter ? sourceHref(activeSource) : null;
 
   const rows = (items: typeof upcoming) =>
     items.map(({ entry, at }) => (
@@ -354,7 +362,22 @@ export function UpNext({ sidePanel = false }: { sidePanel?: boolean }) {
       <div className={`flex items-center gap-2 px-5 pb-3 ${sidePanel && hasWindowControls ? 'pt-[52px]' : 'pt-[23px]'}`}>
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <h3 className="type-title-2-emphasized">Up Next</h3>
-          {playingFrom && <p className="truncate type-callout text-secondary">Playing from {playingFrom}</p>}
+          {playingFrom && (
+            <p className="truncate type-callout text-secondary">
+              Playing from{' '}
+              {playingFromHref ? (
+                <PrefetchLink
+                  to={playingFromHref}
+                  className={`${pageLink} text-primary`}
+                  onClick={() => useUi.getState().setFullScreen(false)}
+                >
+                  {playingFrom}
+                </PrefetchLink>
+              ) : (
+                playingFrom
+              )}
+            </p>
+          )}
         </div>
         {canClear && (
           <button className="mr-1 type-title-3 text-key" onClick={clearUpNext}>

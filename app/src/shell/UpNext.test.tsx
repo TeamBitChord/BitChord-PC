@@ -2,9 +2,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { QueueEntry } from '@/playback/queue/timeline';
 import { usePlayer } from '@/state/player';
+import { useUi } from '@/state/ui';
 import { UpNext } from './UpNext';
 
 /** UpNext reads desktop settings through react-query (the Bit-Perfect bypass). */
@@ -141,5 +143,27 @@ describe('UpNext fullscreen pill scrollbar', () => {
   it('keeps the side panel scrollbar behavior untouched', () => {
     act(() => root.render(withQuery(<UpNext sidePanel />)));
     expect(host.querySelector('[data-fs-scrollbar-track]')).toBeNull();
+  });
+
+  it('links the playing-from playlist name inside a router and closes full screen on click', () => {
+    useUi.setState({ fullScreen: true, fullScreenPhase: 'open' });
+    act(() =>
+      root.render(
+        withQuery(
+          <MemoryRouter initialEntries={['/playlist/pl-1']}>
+            <UpNext />
+          </MemoryRouter>,
+        ),
+      ),
+    );
+    const link = host.querySelector<HTMLAnchorElement>('a[href="/playlist/pl-1"]');
+    expect(link).not.toBeNull();
+    expect(link!.textContent).toBe('Test Playlist');
+
+    act(() => {
+      link!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    });
+    expect(useUi.getState().fullScreenPhase).toBe('closing');
+    useUi.setState({ fullScreen: false, fullScreenPhase: 'closed' });
   });
 });

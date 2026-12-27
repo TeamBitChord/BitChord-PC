@@ -1,8 +1,9 @@
-import { albumHref, artistHref } from '@/components/music/links';
+import { albumHref, artistHref, browseHref } from '@/components/music/links';
 import { fetchTrackLinks, findArtistPageId } from '@/data/music/api';
 import type { AlbumRef, ArtistRef } from '@/data/music/types';
 import { isExactArtistMatch, normalizedArtistName } from '@/lib/artistCredits';
 import { queryClient } from '@/lib/queryClient';
+import type { QueueSource } from '@/playback/queue/timeline';
 
 /** The track's own watch-queue entry, asked for once per track. */
 function trackLinks(videoId: string) {
@@ -52,4 +53,33 @@ export async function artistPageFor(videoId: string, credit: ArtistRef): Promise
     })
     .catch(() => null);
   return artistHref(found) ?? searchHref(credit.name);
+}
+
+/**
+ * Where a queue's playing-from source goes, or null when the source has no
+ * dedicated page (search results, radio, home, remote phone handoff).
+ */
+export function sourceHref(source: QueueSource | null | undefined): string | null {
+  if (!source) return null;
+  const id = source.id?.trim() ?? '';
+  switch (source.type) {
+    case 'playlist':
+      if (!id) return null;
+      if (id.startsWith('spotify:')) {
+        const spotifyId = id.slice('spotify:'.length).trim();
+        return spotifyId ? `/spotify/playlist/${encodeURIComponent(spotifyId)}` : null;
+      }
+      return `/playlist/${encodeURIComponent(id)}`;
+    case 'album':
+      return albumHref(id || null);
+    case 'artist':
+      return artistHref(id || null);
+    case 'library':
+      return id ? `/library/${encodeURIComponent(id)}` : null;
+    case 'other':
+      if (id) return browseHref({ browseId: id, params: null });
+      return source.title.trim() === 'Downloads' ? '/downloads' : null;
+    default:
+      return null;
+  }
 }
