@@ -1,12 +1,11 @@
 /**
- * Settings › Content Preferences (Android's Content Preferences group):
- * Customize Home, Prefer Music Only, and the three Home section hide switches.
- * Rows follow the desktop app's own grouped settings idiom and mirror the
- * phone's order and labels.
+ * Settings › Content Preferences (Android's Content Preferences group, minus
+ * the Top Picks and Home Moods rows): Customize Home, Prefer Music Only and
+ * Hide Recents. Rows follow the desktop app's own grouped settings idiom.
  */
 
 import { useMemo, useState } from 'react';
-import { ChevronRight, EyeOff, Music2, SlidersHorizontal, Sparkles, Star } from 'lucide-react';
+import { ChevronRight, EyeOff, Music2, SlidersHorizontal } from 'lucide-react';
 import { PageHeader } from '@/components/PageHeader';
 import { HomeLayoutDialog } from '@/components/HomeLayoutDialog';
 import { useHome } from '@/data/music/queries';
@@ -15,16 +14,12 @@ import { usePlayer } from '@/state/player';
 import { Toggle } from './IntegrationSettings';
 import { settingsUi } from './settingsStyles';
 
-/** Content preferences, in the phone's own order with PC settings styling. */
+/** Content preferences, with PC settings styling. */
 export default function ContentSettingsPage() {
   const preferMusicOnly = usePlayer((s) => s.preferMusicOnly);
   const hideRecents = usePlayer((s) => s.hideRecents);
-  const hideTopPicks = usePlayer((s) => s.hideTopPicks);
-  const hideHomeMoods = usePlayer((s) => s.hideHomeMoods);
   const setPreferMusicOnly = usePlayer((s) => s.setPreferMusicOnly);
   const setHideRecents = usePlayer((s) => s.setHideRecents);
-  const setHideTopPicks = usePlayer((s) => s.setHideTopPicks);
-  const setHideHomeMoods = usePlayer((s) => s.setHideHomeMoods);
   const [customizeOpen, setCustomizeOpen] = useState(false);
 
   // The feed's own order for the Customize Home editor, as Home draws it.
@@ -34,15 +29,7 @@ export default function ContentSettingsPage() {
     // Home's dedicated Recents row is drawn from history, as on the phone.
     return [{ title: RECENT_TITLE }, ...feed.filter((s) => s.title.trim().toLowerCase() !== RECENT_TITLE.toLowerCase())];
   }, [home.data]);
-  const natural = useMemo(
-    () =>
-      homeNaturalSections(shelves, {
-        includeTopPicks: !hideTopPicks,
-        includeMoods: !hideHomeMoods,
-        includeRecents: !hideRecents,
-      }),
-    [shelves, hideTopPicks, hideHomeMoods, hideRecents],
-  );
+  const natural = useMemo(() => homeNaturalSections(shelves, { includeRecents: !hideRecents }), [shelves, hideRecents]);
 
   return (
     <div className={settingsUi.centered}>
@@ -76,20 +63,6 @@ export default function ContentSettingsPage() {
             icon={<EyeOff size={18} />}
             checked={hideRecents}
             onChange={setHideRecents}
-          />
-          <Toggle
-            label="Hide Top Picks"
-            detail="Keep learned recommendations off Home."
-            icon={<Sparkles size={18} />}
-            checked={hideTopPicks}
-            onChange={setHideTopPicks}
-          />
-          <Toggle
-            label="Hide Home Moods"
-            detail="Keep the Find Your Mood row off Home."
-            icon={<Star size={18} />}
-            checked={hideHomeMoods}
-            onChange={setHideHomeMoods}
           />
         </section>
       </div>

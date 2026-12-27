@@ -12,10 +12,10 @@ let host: HTMLDivElement;
 let root: Root;
 
 const natural: HomeSectionPref[] = [
-  { key: 'top_picks', title: 'Top Picks for You', visible: true },
-  { key: shelfKey('Quick picks'), title: 'Quick picks', visible: true },
-  { key: 'find_your_mood', title: 'Find Your Mood', visible: true },
   { key: 'recents', title: 'Recents', visible: true },
+  { key: shelfKey('Quick picks'), title: 'Quick picks', visible: true },
+  { key: shelfKey('Mixed for you'), title: 'Mixed for you', visible: true },
+  { key: shelfKey('New releases'), title: 'New releases', visible: true },
 ];
 
 beforeEach(() => {
@@ -51,10 +51,10 @@ describe('HomeLayoutDialog', () => {
     renderDialog(onClose);
     const d = dialog();
     expect(d).not.toBeNull();
-    expect(d!.textContent).toContain('Top Picks for You');
-    expect(d!.textContent).toContain('Quick picks');
-    expect(d!.textContent).toContain('Find Your Mood');
     expect(d!.textContent).toContain('Recents');
+    expect(d!.textContent).toContain('Quick picks');
+    expect(d!.textContent).toContain('Mixed for you');
+    expect(d!.textContent).toContain('New releases');
   });
 
   it('toggles visibility on switch change', () => {
@@ -103,7 +103,7 @@ describe('HomeLayoutDialog', () => {
     const d = dialog()!;
     const firstSwitch = d.querySelector('input[type=checkbox]') as HTMLInputElement;
     act(() => setChecked(firstSwitch, false));
-    expect(useHomeLayout.getState().layout.sections[0]?.key).toBe('top_picks');
+    expect(useHomeLayout.getState().layout.sections[0]?.key).toBe('recents');
     expect(useHomeLayout.getState().layout.sections[0]?.visible).toBe(false);
     expect(localStorage.getItem('bitchord:home-layout')).toContain('"visible":false');
 
@@ -111,7 +111,7 @@ describe('HomeLayoutDialog', () => {
     act(() => down.click());
     expect(useHomeLayout.getState().layout.sections.slice(0, 2).map((s) => s.key)).toEqual([
       shelfKey('Quick picks'),
-      'top_picks',
+      'recents',
     ]);
     expect(onClose).not.toHaveBeenCalled();
   });
@@ -124,12 +124,12 @@ describe('HomeLayoutDialog', () => {
     const pointer = (type: string, clientY: number) =>
       new PointerEvent(type, { bubbles: true, button: 0, pointerId: 1, clientY });
     act(() => handle.dispatchEvent(pointer('pointerdown', 100)));
-    expect(d.textContent).toContain('Top Picks for You');
+    expect(d.textContent).toContain('Recents');
     // A 70px drag past the row threshold swaps the row down live, before pointerup.
     act(() => handle.dispatchEvent(pointer('pointermove', 170)));
     expect(useHomeLayout.getState().layout.sections.slice(0, 2).map((s) => s.key)).toEqual([
       shelfKey('Quick picks'),
-      'top_picks',
+      'recents',
     ]);
     act(() => handle.dispatchEvent(pointer('pointerup', 170)));
     expect(dialog()).not.toBeNull();

@@ -2,13 +2,11 @@ import type { YTMusic, YTNodes } from 'youtubei.js/web';
 import type { Candidate } from '@/playback/queue/builder';
 import { getInnertube, getMusicClient, getSignedInnertube } from '@/playback/youtube/innertube';
 import { isExactArtistMatch, normalizedArtistName } from '@/lib/artistCredits';
-import { ensureYtAuth, identityOf } from '@/extension/useYtAuth';
 import { best, queries, type MatchTarget } from '@/data/match/trackMatcher';
 import { LIBRARY_SECTIONS, LIKED_MUSIC_PLAYLIST, type LibrarySection } from './library';
 import {
   mapAlbum,
   mapArtist,
-  mapArtistRaw,
   mapBrowse,
   mapCategories,
   mapHomeResponse,
@@ -20,8 +18,6 @@ import {
 } from './mappers';
 import type {
   AlbumPage,
-  AlbumRef,
-  ArtistRef,
   MusicItem,
   ArtistPage,
   BrowseLink,
@@ -530,212 +526,4 @@ export async function findArtistPageId(name: string): Promise<string | null> {
 export async function fetchLastPlayedFromYouTube(): Promise<Track | null> {
   const { data } = await fetchLibrary('recent');
   return data.tracks[0] ?? null;
-}
-
-// ---- Top Picks: queues, mixes, moods and history -----------------------------------
-
-/** One shelf item as Top Picks reads it off the feed. */
-export interface FeedShelfItem {
-  title: string;
-  subtitle?: string;
-  browseId?: string | null;
-  thumbnail?: string | null;
-}
-
-export interface FeedShelfLike {
-  title: string;
-  items: FeedShelfItem[];
-}
-
-/** The artist landing page Top Picks needs: header queues and the first card of each shelf. */
-export async function fetchArtistLanding(id: string): Promise<Awaited<ReturnType<typeof mapArtistRaw>>> {
-  const yt = await getMusicClient();
-  const response = await yt.actions.execute('/browse', { browseId: id, client: 'YTMUSIC', parse: false });
-  return mapArtistRaw(id, response.data);
-}
-
-/**
- * The account's recent history with full artist metadata, memoised for two
- * minutes: Top Picks builds its row and its station extras from the same
- * history Recents just fetched.
- */
-let historyMemo: { identity: string | null; at: number; tracks: Track[] } | null = null;
-export async function fetchRecentHistory(): Promise<Track[]> {
-  const auth = await ensureYtAuth().catch(() => null);
-  const identity = auth ? identityOf(auth) : 'anonymous';
-  if (historyMemo && historyMemo.identity === identity && Date.now() - historyMemo.at < 120_000) {
-    return historyMemo.tracks;
-  }
-  const { data } = await fetchLibrary('recent');
-  historyMemo = { identity, at: Date.now(), tracks: data.tracks };
-  return data.tracks;
-}
-
-/** The cards of the signed-in "Mixed for you" page, when Home's first page has none. */
-export async function fetchMixedForYou(): Promise<FeedShelfItem[]> {
-  const auth = await ensureYtAuth().catch(() => null);
-  if (!auth?.signedIn) return [];
-  const yt = await getSignedInnertube();
-  const response = await yt.actions.execute('/browse', { browseId: 'FEmusic_mixed_for_you', client: 'YTMUSIC', parse: false });
-  return collect(response.data, 'musicTwoRowItemRenderer').map((row) => {
-    const endpoint = row.navigation_endpoint ?? row.navigationEndpoint;
-    const browse = (endpoint as Raw | undefined)?.browse_endpoint ?? (endpoint as Raw | undefined)?.browseEndpoint;
-    const browseId = (browse as Raw | undefined)?.browseId ?? row.content_id ?? row.contentId;
-    const thumbs = ((row.thumbnail as Raw | undefined)?.thumbnails ?? []) as { url?: string; width?: number }[];
-    const best = [...thumbs].sort((a, b) => (b.width ?? 0) - (a.width ?? 0))[0]?.url ?? null;
-    return {
-      title: runsText(row.title),
-      subtitle: runsText(row.subtitle),
-      browseId: typeof browseId === 'string' ? browseId : null,
-      thumbnail: best,
-    };
-  }).filter((item) => item.title && item.browseId);
-}
-
-/** The playlist shelves behind one mood category, for a mood station's queue. */
-export async function fetchMoodGenreShelves(params: string): Promise<FeedShelfLike[]> {
-  const page = await fetchBrowse({ browseId: 'FEmusic_moods_and_genres_category', params });
-  return page.shelves
-    .map((shelf) => ({
-      title: shelf.title,
-      items: shelf.items.map((item) => ({
-        title: item.title,
-        subtitle: item.subtitle,
-        browseId: item.id,
-        thumbnail: item.thumbnail,
-      })),
-    }))
-    .filter((shelf) => shelf.items.some((i) => i.browseId?.startsWith('VL')));
-}
-
-/** A playlist's tracks as a fallback when YouTube's `next` watch queue is empty. */
-export async function fetchBrowseSongs(browseId: string): Promise<Track[]> {
-  const id = browseId.replace(/^VL/, '');
-  if (id.startsWith('MPRE')) {
-    try {
-      return (await fetchAlbum(id)).tracks;
-    } catch {
-      return [];
-    }
-  }
-  try {
-    return (await fetchPlaylist(`VL${id}`)).page.tracks;
-  } catch {
-    return [];
-  }
-}
-
-/** One row of a raw `next` watch queue, as a catalogue song where YouTube pairs one. */
-function rawPanelTrack(renderer: Raw): Track | null {
-  const videoId = renderer.videoId as string | undefined;
-  const title = runsText(renderer.title);
-  if (!videoId || !title) return null;
-  const bylineRuns = ((renderer.longBylineText as Raw | undefined)?.runs ?? []) as Raw[];
-  const byline = bylineRuns.map((r) => String(r.text ?? ''));
-  const artist = byline.filter((text) => !text.includes('•')).join('').trim();
-  const artists: ArtistRef[] = [];
-  const seen = new Set<string>();
-  let album: AlbumRef | null = null;
-  for (const run of bylineRuns) {
-    const browseId = ((run.endpoint as Raw | undefined)?.browseEndpoint as Raw | undefined)?.browseId;
-    if (typeof browseId !== 'string') continue;
-    const name = String(run.text ?? '').trim();
-    if (browseId.startsWith('UC') && name && !seen.has(browseId)) {
-      seen.add(browseId);
-      artists.push({ name, id: browseId });
-    } else if (browseId.startsWith('MPRE') && !album && name) {
-      album = { name, id: browseId };
-    }
-  }
-  if (!artists.length && artist) artists.push({ name: artist, id: null });
-  const thumbs = ((renderer.thumbnail as Raw | undefined)?.thumbnails ?? []) as { url?: string; width?: number }[];
-  const thumbnail = [...thumbs].sort((a, b) => (b.width ?? 0) - (a.width ?? 0))[0]?.url ?? null;
-  const length = runsText(renderer.lengthText);
-  const parts = length.split(':').map((n) => Number.parseInt(n, 10));
-  const durationSec = parts.every(Number.isFinite)
-    ? parts.reduce((acc, n) => acc * 60 + n, 0)
-    : null;
-  const explicit = JSON.stringify(renderer.badges ?? []).includes('EXPLICIT');
-  const type = ((renderer.navigationEndpoint as Raw | undefined)?.watchEndpoint as Raw | undefined)
-    ?.watchEndpointMusicSupportedConfigs;
-  const musicVideoType = ((type as Raw | undefined)?.watchEndpointMusicConfig as Raw | undefined)?.musicVideoType;
-  const isVideo = byline.some((t) => /views/i.test(t)) ||
-    (typeof musicVideoType === 'string' && musicVideoType !== 'MUSIC_VIDEO_TYPE_ATV' && musicVideoType !== 'MUSIC_VIDEO_TYPE_PODCAST_EPISODE');
-  return {
-    videoId,
-    title,
-    artists,
-    album,
-    durationSec: durationSec && durationSec > 0 ? durationSec : null,
-    explicit,
-    thumbnail,
-    index: null,
-    plays: null,
-    video: isVideo,
-  };
-}
-
-/**
- * The queue behind a watch target: a mix, an artist's Mix or Shuffle, or a
- * song radio. Signed in, `next` returns the listener's own station.
- */
-export async function fetchWatchQueue(
-  target: { playlistId: string; videoId?: string; params?: string },
-  preferAudio = false,
-): Promise<Track[]> {
-  const yt = await getMusicClient();
-  const response = await yt.actions.execute('/next', {
-    playlistId: target.playlistId,
-    ...(target.videoId && { videoId: target.videoId }),
-    ...(target.params && { params: target.params }),
-    isAudioOnly: true,
-    client: 'YTMUSIC',
-    parse: false,
-  });
-  const root = response.data as Raw;
-  const replacements = new Map<string, Raw>();
-  const dropped = new Set<string>();
-  for (const wrapper of collect(root, 'playlistPanelVideoWrapperRenderer')) {
-    const halves = [
-      (wrapper.primaryRenderer as Raw | undefined)?.playlistPanelVideoRenderer as Raw | undefined,
-      ...(((wrapper.counterpart as Raw[] | undefined) ?? [])
-        .map((c) => (c.counterpartRenderer as Raw | undefined)?.playlistPanelVideoRenderer as Raw | undefined)),
-    ].filter((r): r is Raw => !!r && typeof r.videoId === 'string');
-    const primary = halves[0];
-    if (!primary) continue;
-    const audio = preferredPanelHalf(halves, preferAudio);
-    if (audio) replacements.set(String(primary.videoId), audio);
-    if (preferAudio) {
-      for (const half of halves) {
-        if (half !== primary && half !== audio && typeof half.videoId === 'string') dropped.add(String(half.videoId));
-      }
-    }
-  }
-  const out = new Map<string, Track>();
-  for (const row of collect(root, 'playlistPanelVideoRenderer')) {
-    const id = row.videoId;
-    if (typeof id !== 'string' || dropped.has(id)) continue;
-    const track = rawPanelTrack(replacements.get(id) ?? row);
-    if (!track) continue;
-    // A watch queue for a station drops music videos; a playlist read as audio
-    // keeps a row YouTube couldn't pair as a video.
-    if (!preferAudio && track.video) continue;
-    out.set(track.videoId, track);
-  }
-  return [...out.values()];
-}
-
-function preferredPanelHalf(halves: Raw[], preferAudio: boolean): Raw | undefined {
-  if (!preferAudio) return undefined;
-  return halves.find((r) => {
-    const configs = ((r.navigationEndpoint as Raw | undefined)?.watchEndpoint as Raw | undefined)
-      ?.watchEndpointMusicSupportedConfigs as Raw | undefined;
-    const type = (configs?.watchEndpointMusicConfig as Raw | undefined)?.musicVideoType;
-    return type === 'MUSIC_VIDEO_TYPE_ATV';
-  });
-}
-
-/** A playlist's tracks as a watch queue, taking each official video's song version where YouTube pairs one. */
-export async function fetchPlaylistAsAudio(playlistId: string): Promise<Track[]> {
-  return fetchWatchQueue({ playlistId: playlistId.replace(/^VL/, '') }, true);
 }

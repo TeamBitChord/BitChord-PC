@@ -1,4 +1,3 @@
-import { Parser } from 'youtubei.js/web';
 import type { YTMusic, YTNodes } from 'youtubei.js/web';
 import type {
   AlbumPage,
@@ -42,12 +41,6 @@ type DescriptionRun = { text: string; endpoint?: { payload?: { url?: string } } 
 
 const text = (value: TextLike | string | undefined): string =>
   typeof value === 'string' ? value : (value?.text ?? '').trim();
-
-/** A raw renderer's text, which YouTube usually sends as `runs` rather than `simpleText`. */
-const runsText = (value: TextLike | string | undefined): string =>
-  typeof value === 'string'
-    ? value
-    : (value?.runs?.map((r) => r.text).join('') ?? value?.text ?? '').trim();
 
 function unwrapDescriptionUrl(raw: string): string {
   try {
@@ -496,91 +489,24 @@ export function mapPlaylistTracks(items: readonly unknown[]): Track[] {
   return items.map(mapTrack).filter((t): t is Track => !!t);
 }
 
-/** A header button's watch endpoint, with its percent-encoded params decoded for `/next`. */
-function watchTargetOf(payload: unknown): { playlistId: string; videoId?: string; params?: string } | null {
-  const endpoint = payload as { playlistId?: string; videoId?: string; params?: string } | null;
-  if (!endpoint?.playlistId) return null;
-  let params: string | undefined;
-  if (endpoint.params) {
-    try {
-      params = decodeURIComponent(endpoint.params);
-    } catch {
-      params = endpoint.params;
-    }
-  }
-  return { playlistId: endpoint.playlistId, ...(endpoint.videoId && { videoId: endpoint.videoId }), ...(params && { params }) };
-}
-
 export function mapArtist(id: string, artist: Pick<YTMusic.Artist, 'header' | 'sections'>): ArtistPage {
   const header = artist.header as (YTNodes.MusicImmersiveHeader | YTNodes.MusicVisualHeader) | undefined;
   const sections = artist.sections as unknown as AnyNode[];
   const topShelf = sections.find((s) => s.type === 'MusicShelf') as YTNodes.MusicShelf | undefined;
-  const immersive = header as YTNodes.MusicImmersiveHeader | undefined;
-  const subscribe = immersive?.subscription_button as
+  const subscribe = (header as YTNodes.MusicImmersiveHeader | undefined)?.subscription_button as
     | { subscriber_count?: TextLike; short_subscriber_count?: TextLike }
     | null
     | undefined;
-  const radio = watchTargetOf(((immersive?.start_radio_button as unknown as AnyNode | undefined)?.endpoint as AnyNode | undefined)?.payload);
-  const shuffle = watchTargetOf(((immersive?.play_button as unknown as AnyNode | undefined)?.endpoint as AnyNode | undefined)?.payload);
   return {
     id,
     name: text(header?.title),
     description: header && 'description' in header ? descriptionText(header.description) || null : null,
     heroImage: thumbnailOf(header ?? {}),
     audience: text(subscribe?.subscriber_count) || null,
-    radio,
-    shuffle,
     topSongs: (topShelf?.contents ?? []).map(mapTrack).filter((t): t is Track => !!t),
     topSongsSeeAll: linkOf(topShelf?.endpoint) ?? linkOf(topShelf?.bottom_button?.endpoint),
     shelves: mapShelves(sections.filter((s) => s.type !== 'MusicShelf')),
   };
-}
-
-/**
- * Header counts youtubei.js's `MusicImmersiveHeader` does not parse, read from
- * the raw `/browse` response alongside [mapArtist].
- */
-function buttonWatchTarget(header: Record<string, unknown>, key: string) {
-  const button = (header[key] as Record<string, unknown> | undefined)?.buttonRenderer as
-    | Record<string, unknown>
-    | undefined;
-  const endpoint = button?.navigationEndpoint as Record<string, unknown> | undefined;
-  return watchTargetOf(endpoint?.watchEndpoint);
-}
-
-/**
- * An artist landing page from the raw `/browse` response, including the
- * monthly listener and subscriber counts youtubei.js's header class drops.
- */
-export function mapArtistRaw(id: string, raw: unknown): ArtistPage {
-  const parsed = Parser.parseResponse(raw as Parameters<typeof Parser.parseResponse>[0]);
-  const header = parsed.header?.item?.() as YTNodes.MusicImmersiveHeader | undefined;
-  const sections = [
-    ...(parsed.contents_memo?.get('MusicShelf') ?? []),
-    ...(parsed.contents_memo?.get('MusicCarouselShelf') ?? []),
-  ] as unknown as AnyNode[];
-  const page = mapArtist(id, { header, sections: sections as never } as never);
-  return artistHeaderExtras(page, raw);
-}
-
-export function artistHeaderExtras(page: ArtistPage, raw: unknown): ArtistPage {
-  const header = (raw as { header?: Record<string, unknown> } | null)?.header;
-  const immersive = (header?.musicImmersiveHeaderRenderer ?? header?.musicVisualHeaderRenderer) as
-    | Record<string, unknown>
-    | undefined;
-  if (!immersive) return page;
-  const sub = ((immersive.subscriptionButton2 ?? immersive.subscriptionButton) as Record<string, unknown> | undefined)
-    ?.subscribeButtonRenderer as Record<string, unknown> | undefined;
-  const subscriber =
-    runsText(sub?.subscriberCountWithSubscribeText as TextLike) ||
-    runsText(sub?.longSubscriberCountText as TextLike) ||
-    runsText(sub?.shortSubscriberCountText as TextLike) ||
-    runsText(sub?.subscriberCountText as TextLike);
-  page.monthlyListenerCount = runsText(immersive.monthlyListenerCount as TextLike) || null;
-  page.subscriberCountText = subscriber || null;
-  page.radio ??= buttonWatchTarget(immersive, 'startRadioButton');
-  page.shuffle ??= buttonWatchTarget(immersive, 'playButton');
-  return page;
 }
 
 /**

@@ -20,12 +20,7 @@ let root: Root;
 beforeEach(() => {
   localStorage.clear();
   useHomeLayout.getState().reset();
-  usePlayer.setState({
-    preferMusicOnly: false,
-    hideRecents: false,
-    hideTopPicks: false,
-    hideHomeMoods: false,
-  });
+  usePlayer.setState({ preferMusicOnly: false, hideRecents: false });
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -61,35 +56,25 @@ function flip(input: HTMLInputElement) {
 }
 
 describe('ContentSettingsPage', () => {
-  it('has the Content Preferences title and all five Android rows in order', () => {
+  it('has the Content Preferences title and only Customize Home, Prefer Music Only and Hide Recents', () => {
     render();
     expect(host.querySelector('h1')?.textContent).toBe('Content Preferences');
     const rows = Array.from(host.querySelectorAll('label, button'))
       .map((el) => el.textContent ?? '')
-      .filter((t) => /Customize Home|Prefer Music Only|Hide Recents|Hide Top Picks|Hide Home Moods/.test(t));
-    expect(rows.map((t) => t.match(/Customize Home|Prefer Music Only|Hide Recents|Hide Top Picks|Hide Home Moods/)?.[0])).toEqual([
-      'Customize Home',
-      'Prefer Music Only',
-      'Hide Recents',
-      'Hide Top Picks',
-      'Hide Home Moods',
-    ]);
+      .map((t) => t.match(/Customize Home|Prefer Music Only|Hide Recents|Hide Top Picks|Hide Home Moods/)?.[0])
+      .filter(Boolean);
+    expect(rows).toEqual(['Customize Home', 'Prefer Music Only', 'Hide Recents']);
   });
 
-  it('persists every hide switch in player settings and localStorage', () => {
+  it('persists the switches in player settings and localStorage', () => {
     render();
     flip(toggle('Hide Recents'));
-    flip(toggle('Hide Top Picks'));
-    flip(toggle('Hide Home Moods'));
     flip(toggle('Prefer Music Only'));
     expect(usePlayer.getState().hideRecents).toBe(true);
-    expect(usePlayer.getState().hideTopPicks).toBe(true);
-    expect(usePlayer.getState().hideHomeMoods).toBe(true);
     expect(usePlayer.getState().preferMusicOnly).toBe(true);
     const saved = JSON.parse(localStorage.getItem('bitchord:player') ?? '{}');
     expect(saved.hideRecents).toBe(true);
-    expect(saved.hideTopPicks).toBe(true);
-    expect(saved.hideHomeMoods).toBe(true);
+    expect(saved.preferMusicOnly).toBe(true);
   });
 
   it('opens Customize Home from Content Preferences, persists immediately and keeps Restore Default in the dialog', () => {
@@ -98,8 +83,9 @@ describe('ContentSettingsPage', () => {
     act(() => button.click());
     const dialog = document.querySelector('[role=dialog]')!;
     expect(dialog).not.toBeNull();
-    expect(dialog.textContent).toContain('Top Picks for You');
-    expect(dialog.textContent).toContain('Find Your Mood');
+    expect(dialog.textContent).toContain('Recents');
+    expect(dialog.textContent).not.toContain('Top Picks for You');
+    expect(dialog.textContent).not.toContain('Find Your Mood');
 
     const restore = Array.from(dialog.querySelectorAll('button')).find((b) => b.textContent === 'Restore Default')!;
     expect((restore as HTMLButtonElement).disabled).toBe(true);

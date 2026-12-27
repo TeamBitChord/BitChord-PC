@@ -107,7 +107,7 @@ describe('SettingsPage colophon', () => {
     expect(host.textContent).not.toContain('Customize Home');
 
     // Android's Content Preferences rows stay searchable from Settings.
-    for (const query of ['customize home', 'recents', 'top picks', 'hide home moods', 'music video']) {
+    for (const query of ['customize home', 'recents', 'hide recents', 'music video']) {
       const input = host.querySelector('input[aria-label="Search settings"]') as HTMLInputElement;
       act(() => {
         const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;

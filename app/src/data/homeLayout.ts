@@ -122,10 +122,17 @@ const KEY = 'bitchord:home-layout';
 
 type Saved = { sections?: HomeSectionPref[] };
 
+/** Built-in rows that no longer exist on Home; drop them from older saved layouts. */
+const REMOVED_KEYS = new Set<string>([HomeLayout.TOP_PICKS, HomeLayout.FIND_YOUR_MOOD]);
+
+function clean(sections: HomeSectionPref[]): HomeSectionPref[] {
+  return sections.filter((s) => !REMOVED_KEYS.has(s.key));
+}
+
 function load(): HomeSectionPref[] {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Saved;
-    return Array.isArray(raw.sections) ? raw.sections : [];
+    return Array.isArray(raw.sections) ? clean(raw.sections) : [];
   } catch {
     return [];
   }
@@ -172,9 +179,8 @@ export const useHomeLayout = create<HomeLayoutStore>((set, get) => {
     },
     reset: () => save([]),
     hydrate: (saved: unknown) => {
-      if (saved && typeof saved === 'object' && Array.isArray((saved as Saved).sections)) {
-        set({ layout: makeLayout((saved as Saved).sections) });
-      }
+      const sections = saved && typeof saved === 'object' ? (saved as Saved).sections : undefined;
+      if (Array.isArray(sections)) set({ layout: makeLayout(clean(sections)) });
     },
   };
 });

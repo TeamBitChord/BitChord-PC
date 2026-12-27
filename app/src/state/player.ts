@@ -92,10 +92,6 @@ interface Settings {
   preferMusicOnly: boolean;
   /** Hide Home's Recents shelf. */
   hideRecents: boolean;
-  /** Hide Home's Top Picks for You shelf. */
-  hideTopPicks: boolean;
-  /** Hide Home's Find Your Mood shelf. Explore's moods are a page the listener opened, so they stay. */
-  hideHomeMoods: boolean;
   /** Sync the last played song across Desktop and Mobile signed in with the same YouTube account. */
   syncSong: boolean;
 }
@@ -162,8 +158,6 @@ interface PlayerState extends Settings {
   setShowNerdStats: (on: boolean) => void;
   setPreferMusicOnly: (on: boolean) => void;
   setHideRecents: (on: boolean) => void;
-  setHideTopPicks: (on: boolean) => void;
-  setHideHomeMoods: (on: boolean) => void;
   /** Fold saved desktop-config settings into the store without writing them back. */
   hydrateSettings: (saved: Record<string, unknown>) => void;
   setSyncSong: (on: boolean) => void;
@@ -184,8 +178,6 @@ const DEFAULT_SETTINGS: Settings = {
   showNerdStats: false,
   preferMusicOnly: false,
   hideRecents: false,
-  hideTopPicks: false,
-  hideHomeMoods: false,
   syncSong: true,
 };
 
@@ -212,13 +204,13 @@ function loadSettings(): Settings {
 function saveSettings(state: Settings) {
   const {
     shuffle, repeat, autoplay, volume, muted, crossfadeSec, automix, automixBars, showNerdStats,
-    preferMusicOnly, hideRecents, hideTopPicks, hideHomeMoods, syncSong,
+    preferMusicOnly, hideRecents, syncSong,
   } = state;
   localStorage.setItem(
     SETTINGS_KEY,
     JSON.stringify({
       shuffle, repeat, autoplay, volume, muted, crossfadeSec, automix, automixBars, showNerdStats,
-      preferMusicOnly, hideRecents, hideTopPicks, hideHomeMoods, syncSong,
+      preferMusicOnly, hideRecents, syncSong,
     }),
   );
 }
@@ -1382,16 +1374,6 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
 
   setHideRecents(hideRecents) {
     set({ hideRecents });
-    saveSettings(get());
-  },
-
-  setHideTopPicks(hideTopPicks) {
-    set({ hideTopPicks });
-    saveSettings(get());
-  },
-
-  setHideHomeMoods(hideHomeMoods) {
-    set({ hideHomeMoods });
     saveSettings(get());
   },
 

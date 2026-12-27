@@ -83,8 +83,6 @@ export default function SettingsPage() {
     'content preferences', 'customize home', 'home', 'feed', 'sections', 'reorder', 'layout',
     'prefer music only', 'video', 'audio', 'music video', 'convert', 'song', 'replace', 'track',
     'hide recents', 'recents', 'recent', 'history',
-    'hide top picks', 'top picks', 'recommendations',
-    'hide home moods', 'mood', 'moods', 'find your mood',
   ];
   const accountMatch = match('Accounts') || match('Account & Integrations');
   const listenTogetherMatch = match('Listen Together');

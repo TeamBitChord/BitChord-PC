@@ -38,8 +38,6 @@ export function startConfigSync(): (() => void) | undefined {
         showNerdStats: s.showNerdStats,
         preferMusicOnly: s.preferMusicOnly,
         hideRecents: s.hideRecents,
-        hideTopPicks: s.hideTopPicks,
-        hideHomeMoods: s.hideHomeMoods,
         syncSong: s.syncSong,
       },
     });
