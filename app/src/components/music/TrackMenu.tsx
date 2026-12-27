@@ -827,12 +827,13 @@ function TrackMenuItems({
 
 /**
  * "Mark as played" or "Mark as unplayed" for a podcast episode, from this
- * device's own record. Not "played" for the episode in front: its next save
+ * device's own record. Neither for the episode in front: its next save
  * recomputes played from where it is.
  */
 function EpisodePlayedRows({ track, onClose }: { track: Track; onClose: () => void }) {
   const mark = useEpisodeMark(track.videoId, true);
   const inFront = usePlayer((s) => s.queue[s.index]?.track.videoId === track.videoId);
+  if (inFront) return null;
   if (mark.kind === 'played') {
     return (
       <MenuItem icon={<RotateCcw size={17} />} onSelect={() => (onClose(), clearEpisode(track.videoId))}>
@@ -840,7 +841,6 @@ function EpisodePlayedRows({ track, onClose }: { track: Track; onClose: () => vo
       </MenuItem>
     );
   }
-  if (inFront) return null;
   return (
     <MenuItem icon={<Check size={17} />} onSelect={() => (onClose(), markEpisodePlayed(track.videoId))}>
       Mark as played
