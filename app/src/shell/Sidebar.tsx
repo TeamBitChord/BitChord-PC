@@ -282,7 +282,8 @@ export function Sidebar() {
           <PrefetchLink
             to="/home"
             state={{ restoreScroll: true }}
-            className="inline-flex items-center gap-2 rounded-[6px] transition-[opacity,visibility] duration-150 rail:invisible rail:opacity-0"
+            // Gone before the button slides over it, and back once the button has passed.
+            className="inline-flex items-center gap-2 rounded-[6px] transition-[opacity,visibility] delay-75 duration-150 rail:delay-0 rail:duration-75 rail:invisible rail:opacity-0"
             aria-label="BitChord, Home"
             onClick={(e) => {
               if (location.pathname === '/home') {
