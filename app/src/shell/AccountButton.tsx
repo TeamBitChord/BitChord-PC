@@ -8,7 +8,7 @@ const SIGN_IN_URL = 'https://accounts.google.com/ServiceLogin?service=youtube&co
 
 // The signed-out capsule matches Android's onboarding primary button (white bg, black text, Google G mark).
 const googlePill =
-  'mx-auto flex h-10 w-full max-w-full overflow-hidden whitespace-nowrap items-center justify-center gap-2.5 rounded-pill border border-black/10 bg-white px-4 type-[600_12px/16px] text-black shadow-[0_1px_4px_rgb(0_0_0/0.16)] transition-[filter,transform,max-width] duration-[0.15s,0.15s,var(--duration-panel)] ease-[ease,ease,var(--ease-out-panel)] hover:brightness-95 active:scale-[0.98] rail:max-w-10 rail:px-0';
+  'mx-auto flex h-10 w-full max-w-full overflow-hidden whitespace-nowrap items-center justify-center gap-2.5 rounded-pill border border-black/10 bg-white px-4 type-[600_12px/16px] text-black shadow-[0_1px_4px_rgb(0_0_0/0.16)] transition-[filter,transform,max-width] duration-[0.15s,0.15s,var(--duration-sidebar)] ease-[ease,ease,var(--ease-out-panel)] hover:brightness-95 active:scale-[0.98] rail:max-w-10 rail:px-0';
 const pill =
   'max-w-full self-start overflow-hidden whitespace-nowrap rounded-pill bg-key px-3.5 py-[5px] type-[600_13px/18px] text-white hover:brightness-[1.08] disabled:opacity-60 rail:relative rail:mx-auto rail:grid rail:size-10 rail:place-items-center rail:p-0';
 const avatar = 'inline-grid flex-none place-items-center rounded-full bg-quinary object-cover type-[600_11px/1] text-secondary';
@@ -129,7 +129,7 @@ export function AccountButton() {
       <button
         // Signed in: a 24px avatar and the name, opening the account menu.
         title={collapsed ? active.name : undefined}
-        className="relative flex w-full min-w-0 items-center gap-2 rounded-nav px-1 py-1.5 text-start type-body-reduced text-primary transition-[padding] duration-(--duration-panel) ease-panel rail:px-4 hover:bg-quinary aria-expanded:bg-quinary"
+        className="relative flex w-full min-w-0 items-center gap-2 rounded-nav px-1 py-1.5 text-start type-body-reduced text-primary transition-[padding] duration-(--duration-sidebar) ease-panel rail:px-4 hover:bg-quinary aria-expanded:bg-quinary"
         aria-haspopup="menu"
         aria-expanded={anchor !== null}
         onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}

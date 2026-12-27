@@ -74,14 +74,14 @@ const DOWNLOADS_ONLY: NavItem[] = [{ to: '/downloads', label: 'Downloads', Icon:
 // Collapsing keeps every row in place: names fade, and what's left glides with the edge.
 // A sidebar row; NavLink sets aria-current on the page's own row.
 const item =
-  'group relative flex h-9 items-center gap-2.5 mb-0.5 px-2.5 py-1 rail:px-4 rounded-[11px] type-body-reduced text-primary transition-[background-color,padding] duration-[0.15s,var(--duration-panel)] ease-[ease,var(--ease-out-panel)] hover:bg-quinary aria-[current=page]:bg-[color-mix(in_srgb,var(--systemPrimary)_10%,transparent)]';
+  'group relative flex h-9 items-center gap-2.5 mb-0.5 px-2.5 py-1 rail:px-4 rounded-[11px] type-body-reduced text-primary transition-[background-color,padding] duration-[0.15s,var(--duration-sidebar)] ease-[ease,var(--ease-out-panel)] hover:bg-quinary aria-[current=page]:bg-[color-mix(in_srgb,var(--systemPrimary)_10%,transparent)]';
 // Apple's glyphs, drawn at 24px (their 24-unit box), which the user preferred to Apple's own 28px.
 const icon =
   'inline-grid size-6 flex-none place-items-center transition-colors duration-200 [color:var(--artist-icon,var(--systemPrimary))] group-aria-[current=page]:[color:var(--artist-icon,var(--keyColor))]';
-const cover = 'size-6 flex-none overflow-hidden rounded-[6px] transition-[scale] duration-(--duration-panel) ease-panel rail:scale-133';
+const cover = 'size-6 flex-none overflow-hidden rounded-[6px] transition-[scale] duration-(--duration-sidebar) ease-panel rail:scale-133';
 const navLabel = 'min-w-0 truncate transition-opacity duration-150 rail:opacity-0';
 // "Library", "Playlists" (report §1: 12px/15px 600, secondary, padding 4px 8px). Collapsed, a hairline takes the name's place.
-const sectionHeader = 'relative mt-4 px-2 py-1 type-callout-emphasized text-secondary transition-colors duration-150 after:absolute after:inset-x-4 after:top-0.5 after:h-px after:bg-divider after:opacity-0 after:transition-opacity after:duration-(--duration-panel) rail:text-transparent rail:after:opacity-100';
+const sectionHeader = 'relative mt-4 px-2 py-1 type-callout-emphasized text-secondary transition-colors duration-150 after:absolute after:inset-x-4 after:top-0.5 after:h-px after:bg-divider after:opacity-0 after:transition-opacity after:duration-(--duration-sidebar) rail:text-transparent rail:after:opacity-100';
 const list = 'flex flex-col';
 // Collapsed, it sits over the cover, as on artwork elsewhere.
 const playingMark =
@@ -271,7 +271,7 @@ export function Sidebar() {
     <>
       {/* Below 484px the sidebar is a drawer opened from the top bar's menu button. */}
       <nav
-        className="glass-pill absolute inset-y-0 left-0 z-(--z-web-chrome) flex w-(--web-navigation-width) flex-col overflow-hidden rounded-none transition-[width] duration-(--duration-panel) ease-panel shadow-none! [contain:layout_style] after:shadow-[inset_-1px_0_0_var(--glassMaterialInnerStroke)]! max-sm:w-[min(280px,100vw)] max-sm:-translate-x-full max-sm:transition-transform max-sm:will-change-transform max-sm:data-[open=true]:translate-none"
+        className="glass-pill absolute inset-y-0 left-0 z-(--z-web-chrome) flex w-(--web-navigation-width) flex-col overflow-hidden rounded-none transition-[width] duration-(--duration-sidebar) ease-panel shadow-none! [contain:layout_style] after:shadow-[inset_-1px_0_0_var(--glassMaterialInnerStroke)]! max-sm:w-[min(280px,100vw)] max-sm:-translate-x-full max-sm:transition-transform max-sm:will-change-transform max-sm:data-[open=true]:translate-none"
         data-open={drawerOpen}
         aria-label="Main"
       >
@@ -299,7 +299,7 @@ export function Sidebar() {
           </PrefetchLink>
           <button
             type="button"
-            className="absolute right-3 grid size-7 place-items-center rounded-nav text-secondary transition-[right] duration-(--duration-panel) ease-panel hover:bg-quinary hover:text-primary rail:right-[26px] max-sm:hidden"
+            className="absolute right-3 grid size-7 place-items-center rounded-nav text-secondary transition-[right] duration-(--duration-sidebar) ease-panel hover:bg-quinary hover:text-primary rail:right-[26px] max-sm:hidden"
             // Its top reaches into the window's drag strip (AppShell).
             style={{ WebkitAppRegion: 'no-drag' } as CSSProperties}
             aria-label={toggleLabel}
@@ -351,7 +351,7 @@ export function Sidebar() {
           <div className="relative flex min-h-10 items-center">
             {config.desktop ? (
               // Collapsed, it moves up to sit above Settings.
-              <div className="min-w-0 flex-1 pr-9 transition-[padding,margin] duration-(--duration-panel) ease-panel rail:mb-10 rail:pr-0">
+              <div className="min-w-0 flex-1 pr-9 transition-[padding,margin] duration-(--duration-sidebar) ease-panel rail:mb-10 rail:pr-0">
                 <AccountButton />
               </div>
             ) : (
@@ -362,7 +362,7 @@ export function Sidebar() {
             )}
             <PrefetchNavLink
               to="/settings"
-              className="absolute right-0 bottom-1.5 grid size-7 place-items-center rounded-nav text-secondary transition-[right] duration-(--duration-panel) ease-panel hover:bg-quinary hover:text-primary rail:right-3.5 aria-[current=page]:bg-quinary aria-[current=page]:text-primary"
+              className="absolute right-0 bottom-1.5 grid size-7 place-items-center rounded-nav text-secondary transition-[right] duration-(--duration-sidebar) ease-panel hover:bg-quinary hover:text-primary rail:right-3.5 aria-[current=page]:bg-quinary aria-[current=page]:text-primary"
               aria-label={inSettings ? 'Close Settings' : 'Settings'}
               title={inSettings ? 'Back to previous page' : 'Settings'}
               onClick={(e) => {
