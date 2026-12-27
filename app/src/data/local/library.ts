@@ -202,7 +202,10 @@ async function scanOnce() {
       previous: new Map(files.map((f) => [f.path, f])),
       // What the store holds, not artUrls: that also keeps covers of the last folder still on screen.
       knownArt: new Set(files.flatMap((f) => f.art ?? [])),
-      onProgress: (seen) => useLocalLibrary.setState({ scanning: seen }),
+      // Now and then: the page draws again on each, albums and all.
+      onProgress: (seen) => {
+        if (seen % 100 === 0) useLocalLibrary.setState({ scanning: seen });
+      },
     });
     // Changed or removed during the scan: what it found is no longer the library.
     if (root !== folder) return;
@@ -284,9 +287,9 @@ export async function chooseFolder(): Promise<void> {
     return;
   }
   await startLocalLibrary();
+  root = picked as PermissionHandle; // Before the save, so a scan ending meanwhile doesn't store the old folder's files.
   await saveRoot(picked);
   forgetArt();
-  root = picked as PermissionHandle;
   useLocalLibrary.setState({ folder: picked.name, files: [], error: null });
   useLocalSettings.getState().setFolder(picked.name);
   await granted();
@@ -304,9 +307,9 @@ export async function allowAccess(): Promise<void> {
 export async function forgetFolder(): Promise<void> {
   observer?.disconnect();
   observer = null;
+  root = null; // Before the save, as in chooseFolder.
   await saveRoot(null);
   forgetArt();
-  root = null;
   useLocalLibrary.setState({ folder: null, access: null, files: [], error: null });
   useLocalSettings.getState().setFolder(null);
 }
@@ -322,7 +325,13 @@ const GONE = 'This song isn’t in your Local Music folder any more.';
  * isn't held: a Play click still counts as the gesture that needs.
  */
 export async function localCopy(videoId: string): Promise<{ track: Track; ext: string; blob: Blob }> {
-  await startLocalLibrary();
+  // The saved index is enough to play from; the launch's rescan can take minutes on a network drive.
+  void startLocalLibrary();
+  if (!useLocalLibrary.getState().loaded) {
+    await new Promise<void>((resolve) => {
+      const off = useLocalLibrary.subscribe(({ loaded }) => loaded && (off(), resolve()));
+    });
+  }
   const file = byId().get(videoId);
   if (!file || !root) throw new Error(GONE);
   if ((await root.queryPermission({ mode: 'read' })) !== 'granted') {

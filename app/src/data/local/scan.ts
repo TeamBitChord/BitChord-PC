@@ -34,13 +34,28 @@ export interface DirectoryEntry {
  */
 const AUDIO_FILE = /\.(mp3|m4a|mp4|aac|flac|ogg|oga|opus|wav)$/i;
 
-/** Every audio file under [dir], depth first, with its path. Hidden folders (".git", ".Trash") are skipped. */
-export async function* audioFiles(dir: DirectoryEntry, prefix = `/${dir.name}`): AsyncGenerator<{ path: string; entry: FileEntry }> {
+const isGone = (error: unknown) => error instanceof DOMException && error.name === 'NotFoundError';
+
+/**
+ * Every audio file under [dir], depth first, with its path. Hidden folders
+ * (".git", ".Trash") are skipped; one that can't be opened is named in
+ * [unreadable] rather than ending the walk.
+ */
+export async function* audioFiles(
+  dir: DirectoryEntry,
+  prefix = `/${dir.name}`,
+  unreadable: string[] = [],
+): AsyncGenerator<{ path: string; entry: FileEntry }> {
   for await (const entry of dir.values()) {
     if (entry.name.startsWith('.')) continue;
     const path = `${prefix}/${entry.name}`;
-    if (entry.kind === 'directory') yield* audioFiles(entry, path);
-    else if (AUDIO_FILE.test(entry.name)) yield { path, entry };
+    if (entry.kind === 'directory') {
+      try {
+        yield* audioFiles(entry, path, unreadable);
+      } catch (error) {
+        if (!isGone(error)) unreadable.push(path);
+      }
+    } else if (AUDIO_FILE.test(entry.name)) yield { path, entry };
   }
 }
 
@@ -122,7 +137,8 @@ const PARALLEL = 4;
 export async function scanFolder(root: DirectoryEntry, options: ScanOptions): Promise<ScanResult> {
   const { previous, knownArt, read = readTags, shrink = shrinkArt, onProgress, signal } = options;
   const found: { path: string; entry: FileEntry }[] = [];
-  for await (const item of audioFiles(root)) {
+  const unreadable: string[] = [];
+  for await (const item of audioFiles(root, undefined, unreadable)) {
     signal?.throwIfAborted();
     found.push(item);
   }
@@ -136,8 +152,16 @@ export async function scanFolder(root: DirectoryEntry, options: ScanOptions): Pr
       signal?.throwIfAborted();
       const i = next++;
       const { path, entry } = found[i]!;
-      const file = await entry.getFile();
       const old = previous.get(path);
+      const file = await entry.getFile().catch((error: unknown) => {
+        // Renamed or deleted since the walk: gone. Locked or unreadable for now: as last indexed.
+        if (old && !isGone(error)) files[i] = old;
+        return null;
+      });
+      if (!file) {
+        onProgress?.(++seen);
+        continue;
+      }
       if (old && old.size === file.size && old.lastModified === file.lastModified) {
         files[i] = old;
       } else {
@@ -154,5 +178,8 @@ export async function scanFolder(root: DirectoryEntry, options: ScanOptions): Pr
     }
   };
   await Promise.all(Array.from({ length: Math.min(PARALLEL, found.length) }, worker));
-  return { files, art, read: readCount };
+  // A folder that couldn't be opened this time keeps what was indexed in it.
+  const walked = new Set(found.map(({ path }) => path));
+  const kept = [...previous.values()].filter((f) => !walked.has(f.path) && unreadable.some((folder) => f.path.startsWith(`${folder}/`)));
+  return { files: [...files.filter(Boolean), ...kept], art, read: readCount };
 }

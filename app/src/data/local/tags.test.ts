@@ -52,6 +52,13 @@ describe('ID3v2', () => {
     expect(tags.durationSec).toBeCloseTo((1000 * 1152) / 44100, 3);
   });
 
+  it('leaves a tagged .aac without a length rather than reading it as MPEG audio', async () => {
+    // An ADTS header, then bytes that pass for an MP3 frame.
+    const audio = cat([0xff, 0xf1, 0x50, 0x80], [0xff, 0xfb, 0x90, 0x64], new Uint8Array(16_000));
+    const tags = await readTags(blob(tag(4, frame24('TIT2', cat([3], 'Song'))), audio), 'a.aac');
+    expect(tags).toMatchObject({ title: 'Song', durationSec: null });
+  });
+
   it('reads a 2.4 tag in UTF-8 with several artists, and times constant bitrate audio', async () => {
     const frames = cat(frame24('TIT2', cat([3], 'Ünïcode')), frame24('TPE1', cat([3], 'A', [0], 'B')), frame24('TDRC', cat([3], '2021-05-01')));
     const audio = cat([0xff, 0xfb, 0x90, 0x64], new Uint8Array(16_000 - 4));

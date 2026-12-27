@@ -211,7 +211,9 @@ async function readId3File(file: Blob, head: Uint8Array): Promise<LocalTags> {
     const flac = await readFlac(file, end);
     return { ...flac, ...Object.fromEntries(Object.entries(tags).filter(([, v]) => v !== null)), durationSec: flac.durationSec };
   }
-  tags.durationSec = await mp3Duration(file, end);
+  // An .aac stream (ADTS) starts almost like MPEG audio, but its length can't be read as if it were.
+  const adts = next[0] === 0xff && (next[1]! & 0xf6) === 0xf0;
+  tags.durationSec = adts ? null : await mp3Duration(file, end);
   return tags;
 }
 

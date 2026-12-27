@@ -98,4 +98,24 @@ describe('scanFolder', () => {
     controller.abort();
     await expect(scanFolder(dir('Music', [file('a.mp3')]), { previous: new Map(), knownArt: new Set(), read: fakeReader(), signal: controller.signal })).rejects.toThrow();
   });
+
+  it('carries on past what it can\'t read, keeping what was indexed there unless it is gone', async () => {
+    const failing = (name: string, error: string): FileEntry => ({ ...file(name), getFile: () => Promise.reject(new DOMException('', error)) });
+    const locked: DirectoryEntry = {
+      kind: 'directory',
+      name: 'Locked',
+      async *values() {
+        yield* [] as FileEntry[];
+        throw new DOMException('', 'NotAllowedError');
+      },
+    };
+    const options = { knownArt: new Set<string>(), read: fakeReader(), shrink: keep };
+    const before = await scanFolder(dir('Music', [file('ok.mp3'), file('busy.mp3'), file('gone.mp3'), dir('Locked', [file('in.mp3')])]), { ...options, previous: new Map() });
+    const previous = new Map<string, LocalFile>(before.files.map((f) => [f.path, f]));
+    const root = dir('Music', [file('ok.mp3'), failing('busy.mp3', 'NotReadableError'), failing('gone.mp3', 'NotFoundError'), locked]);
+    const after = await scanFolder(root, { ...options, previous });
+    expect(after.files.map((f) => f.path)).toEqual(['/Music/ok.mp3', '/Music/busy.mp3', '/Music/Locked/in.mp3']);
+    // A first scan has nothing to fall back on, and still lists the rest.
+    expect((await scanFolder(root, { ...options, previous: new Map() })).files.map((f) => f.path)).toEqual(['/Music/ok.mp3']);
+  });
 });
