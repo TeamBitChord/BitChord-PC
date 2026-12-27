@@ -96,7 +96,8 @@ export default function HomePage() {
         item === RECENT ? (
           <TrackShelf key="recent" title={RECENT_TITLE} to="/library/recent" tracks={recent} source={RECENT_SOURCE} />
         ) : (
-          <ShelfView key={`${item.title}-${items.indexOf(item)}`} shelf={item as Shelf} />
+          // Its place in the feed, so the history arriving ahead of it doesn't remount every shelf.
+          <ShelfView key={`${item.title}-${items.indexOf(item) - Number(hasRecent)}`} shelf={item as Shelf} />
         ),
       )}
       <div ref={sentinel} />
