@@ -1,4 +1,4 @@
-import { Fragment, useEffect } from 'react';
+import { Fragment, useEffect, useRef } from 'react';
 import { create } from 'zustand';
 import { Dialog, DialogButton } from '@/components/Dialog';
 
@@ -61,10 +61,17 @@ function Keys({ keys }: { keys: string[][] }) {
 
 /** The keyboard shortcuts in the app's popup (Dialog): what each does, then its keys. */
 function ShortcutsSheet({ onClose }: { onClose: () => void }) {
+  const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // Done is all there is to Tab to, and the page behind is modal-hidden: keep the focus on it.
       if (e.key === 'Tab') return e.preventDefault();
+      // Scrolls the list in a short window, rather than changing the volume behind it.
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        e.stopPropagation();
+        return list.current?.scrollBy({ top: e.key === 'ArrowDown' ? 36 : -36 });
+      }
       if (e.key !== 'Escape') return;
       // Ahead of the app's own Esc (and Dialog's), so it doesn't also close the player behind.
       e.stopPropagation();
@@ -85,7 +92,7 @@ function ShortcutsSheet({ onClose }: { onClose: () => void }) {
       }
     >
       {/* Scrolls in a short window; the title and Done stay put. */}
-      <div className="flex max-h-[calc(100vh-170px)] flex-col gap-3 overflow-y-auto">
+      <div ref={list} className="flex max-h-[calc(100vh-170px)] flex-col gap-3 overflow-y-auto">
         {GROUPS.map((group) => (
           <section key={group.title}>
             <h3 className="pb-1 type-callout-emphasized text-secondary">{group.title}</h3>
