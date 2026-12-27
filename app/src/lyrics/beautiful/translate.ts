@@ -1,13 +1,14 @@
-// Google's unofficial translate endpoint, the same one am-lyrics' Translate
-// button uses and LyricsTranslation.kt calls on the phone. Beautiful Lyrics
-// itself has no translation feature; BitChord supplies source translations
-// where they exist and fills the rest through this when Translate is turned on.
+// Google's unofficial translate endpoint, as Chrome's translation extension
+// calls it. (The gtx /translate_a/single endpoint answers mainstream browsers
+// but throttles this Electron client with 429s.) Beautiful Lyrics itself has no
+// translation feature; BitChord supplies source translations where they exist
+// and fills the rest through this when Translate is turned on.
 import type { LyricLine } from '@/lyrics/model';
+import { lyricsGet } from '@/lyrics/http';
 
-const TRANSLATE_URL = 'https://translate.googleapis.com/translate_a/single';
+const TRANSLATE_URL = 'https://translate.googleapis.com/translate_a/t';
 /** Google's URL limit is about 2,000 characters; stay conservative. */
 const BATCH_CHARS = 1_500;
-const TIMEOUT_MS = 6_000;
 const MAX_ATTEMPTS = 3;
 
 interface PendingLine {
@@ -40,22 +41,22 @@ async function requestBatch(
   signal?: AbortSignal,
 ): Promise<string[]> {
   const url = new URL(TRANSLATE_URL);
-  url.searchParams.set('client', 'gtx');
+  url.searchParams.set('client', 'dict-chrome-ex');
   url.searchParams.set('sl', 'auto');
   url.searchParams.set('tl', target);
-  url.searchParams.set('dt', 't');
   url.searchParams.set('q', batch.map((item) => item.text).join('\n'));
-  const timeout = AbortSignal.timeout(TIMEOUT_MS);
-  const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  // Go through the lyric fetch helper: it falls back to the extension/desktop
+  // bridge if the page's own cross-site request is blocked.
+  const body = await lyricsGet(url.toString(), {
+    headers: { Accept: 'application/json' },
+    signal,
+  });
+  if (body === null) throw new Error('Translation request failed');
 
-  const response = await fetch(url.toString(), { signal: combined });
-  if (!response.ok) throw new Error(`Translation request failed (${response.status})`);
-
-  const data: unknown = await response.json();
-  const segments = Array.isArray(data) && Array.isArray(data[0]) ? data[0] : [];
-  const transcript = segments
-    .map((segment) => (Array.isArray(segment) && typeof segment[0] === 'string' ? segment[0] : ''))
-    .join('');
+  const data: unknown = JSON.parse(body);
+  // One q in, one [translatedText, detectedLanguage] entry out.
+  const transcript =
+    Array.isArray(data) && Array.isArray(data[0]) && typeof data[0][0] === 'string' ? data[0][0] : '';
   const rows = transcript.split('\n');
   return batch.map((_, index) => rows[index]?.trim() ?? '');
 }
