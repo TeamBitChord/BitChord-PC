@@ -26,6 +26,8 @@ export const LYRIC_ORIGINS = [
   'https://genius.com',
   'https://music.apple.com',
   'https://amp-api.music.apple.com',
+  // Beautiful Lyrics' translation fallback, reachable through the bridge when a page can't fetch it.
+  'https://translate.googleapis.com',
 ] as const;
 
 export const patternOf = (origin: string) => `${origin}/*`;

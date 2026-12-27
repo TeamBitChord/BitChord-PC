@@ -57,7 +57,12 @@ beforeEach(() => {
   mockConfigGet.mockReset();
   mockConfigGet.mockResolvedValue({});
   mockConfigSet.mockClear();
-  useLyricsSettings.setState({ offsetMs: 0 });
+  useLyricsSettings.setState({
+    offsetMs: 0,
+    showTranslations: true,
+    revealTranslations: true,
+    romanizedLanguages: { Chinese: false, Japanese: false, Korean: false },
+  });
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -103,6 +108,57 @@ describe('lyrics offset', () => {
     useLyricsSettings.getState().setOffsetMs(-600);
     expect(mockConfigSet).toHaveBeenCalledWith({
       lyrics: expect.objectContaining({ offsetMs: -600 }),
+    });
+    stop?.();
+  });
+
+  it('hydrates, persists and syncs per-language Beautiful Lyrics romanization', async () => {
+    mockConfigGet.mockResolvedValue({
+      lyrics: { romanizedLanguages: { Japanese: true, Korean: 'yes' } },
+    });
+    const stop = startConfigSync();
+
+    await vi.waitFor(() => {
+      expect(useLyricsSettings.getState().romanizedLanguages).toEqual({
+        Chinese: false,
+        Japanese: true,
+        Korean: false,
+      });
+    });
+
+    mockConfigSet.mockClear();
+    useLyricsSettings.getState().setRomanizedLanguage('Chinese', true);
+    expect(useLyricsSettings.getState().romanizedLanguages).toEqual({
+      Chinese: true,
+      Japanese: true,
+      Korean: false,
+    });
+    expect(mockConfigSet).toHaveBeenCalledWith({
+      lyrics: expect.objectContaining({
+        romanizedLanguages: { Chinese: true, Japanese: true, Korean: false },
+      }),
+    });
+    expect(JSON.parse(localStorage.getItem('bitchord:lyrics') ?? '{}')).toMatchObject({
+      romanizedLanguages: { Chinese: true, Japanese: true, Korean: false },
+    });
+    stop?.();
+  });
+
+  it('hydrates and persists the Beautiful Lyrics translation reveal setting', async () => {
+    mockConfigGet.mockResolvedValue({ lyrics: { revealTranslations: false } });
+    const stop = startConfigSync();
+
+    await vi.waitFor(() => {
+      expect(useLyricsSettings.getState().revealTranslations).toBe(false);
+    });
+
+    mockConfigSet.mockClear();
+    useLyricsSettings.getState().setRevealTranslations(true);
+    expect(mockConfigSet).toHaveBeenCalledWith({
+      lyrics: expect.objectContaining({ revealTranslations: true }),
+    });
+    expect(JSON.parse(localStorage.getItem('bitchord:lyrics') ?? '{}')).toMatchObject({
+      revealTranslations: true,
     });
     stop?.();
   });

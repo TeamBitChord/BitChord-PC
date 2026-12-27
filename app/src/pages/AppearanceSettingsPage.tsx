@@ -1,5 +1,5 @@
 ﻿import { lazy, Suspense, useEffect, useState } from 'react';
-import { AudioLines, ChevronRight, Gauge, Layers, Link2, Palette, PenTool, Quote, ShieldCheck } from 'lucide-react';
+import { AudioLines, ChevronRight, Gauge, Layers, Link2, Music2, Palette, PenTool, Quote, ShieldCheck } from 'lucide-react';
 import { config } from '@/config';
 import { PageHeader } from '@/components/PageHeader';
 import { useAppleSettings, type MotionQuality } from '@/data/apple/motionArt';
@@ -192,7 +192,7 @@ export default function AppearanceSettingsPage() {
   const motion = useAppleSettings((s) => s.motion);
   const motionQuality = useAppleSettings((s) => s.motionQuality);
   const setMotionQuality = useAppleSettings((s) => s.setMotionQuality);
-  const { preferSyllables, setPreferSyllables } = useLyricsSettings();
+  const { preferSyllables, setPreferSyllables, beautifulLyrics, setBeautifulLyrics } = useLyricsSettings();
 
   return (
     <div className={settingsUi.centered}>
@@ -262,6 +262,13 @@ export default function AppearanceSettingsPage() {
         </section>
 
         <section className={`${settingsUi.group} mt-3`}>
+          <Toggle
+            label="Enable Beautiful Lyrics"
+            detail="Replaces the lyrics block with an Apple Music-style animated view."
+            icon={<Music2 size={18} />}
+            checked={beautifulLyrics}
+            onChange={setBeautifulLyrics}
+          />
           <Toggle
             label="Prefer syllable timing"
             detail="Keep looking past a line-timed answer for a word-timed one."
