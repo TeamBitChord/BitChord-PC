@@ -2,6 +2,7 @@ import { Check, Plus, Shuffle } from 'lucide-react';
 import { useState } from 'react';
 import { BackButton } from '@/components/BackButton';
 import { PrefetchLink } from '@/components/PrefetchLink';
+import { config } from '@/config';
 import { PlayIcon } from '@/components/icons/Transport';
 import { useSetListSaved, useSignedIn } from '@/data/music/queries';
 import type { QueueSource } from '@/playback/queue/timeline';
@@ -59,7 +60,7 @@ export function DetailHeader({ info, onPlay, onShuffle, canPlay, extra, rightAct
   const isPlaying = usePlayer((s) => isCurrent && (s.status === 'playing' || s.status === 'buffering'));
   return (
     <>
-      <div className="mx-(--body-gutter) pt-5 max-md:pt-4">
+      <div className={`mx-(--body-gutter) ${config.desktop ? 'pt-9' : 'pt-5 max-md:pt-4'}`}>
         <BackButton />
       </div>
       {/* Artwork beside the headings, description and actions; stacked and centred below 768px. */}

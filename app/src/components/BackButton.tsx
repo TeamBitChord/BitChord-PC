@@ -36,6 +36,7 @@ export function BackButton({
     <button
       type="button"
       className={`${base} ${variants[variant]} ${className}`}
+      style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
       aria-label={label}
       title={label}
       onClick={() => {

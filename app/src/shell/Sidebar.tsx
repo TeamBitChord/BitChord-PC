@@ -253,11 +253,16 @@ export function Sidebar() {
         {MAC_TRAFFIC_LIGHTS && (
           <div className="relative z-1 h-10 flex-none" style={{ WebkitAppRegion: 'drag' } as CSSProperties} aria-hidden="true" />
         )}
-        <div className={`relative z-1 flex items-center px-4.5 ${MAC_TRAFFIC_LIGHTS ? 'h-12' : 'mt-1 h-15'}`}>
+        <div
+          className={`relative z-1 flex items-center px-4.5 ${
+            MAC_TRAFFIC_LIGHTS ? 'h-12' : config.desktop ? 'mt-6 h-12' : 'mt-1 h-15'
+          }`}
+        >
           <PrefetchLink
             to="/home"
             state={{ restoreScroll: true }}
             className="inline-flex items-center gap-2 rounded-[6px]"
+            style={{ WebkitAppRegion: 'no-drag' } as CSSProperties}
             aria-label="BitChord, Home"
             onClick={(e) => {
               if (location.pathname === '/home') {

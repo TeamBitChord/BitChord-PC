@@ -133,9 +133,12 @@ export function AppShell() {
 
   return (
     <div className="grid h-full grid-rows-[minmax(0,1fr)_auto]">
-      {/* Frameless window drag region for the desktop app. */}
-      {config.desktop && (
+      {/* Frameless window drag region for the desktop app. Hidden while the full-screen
+          player is open so its top-edge controls (close, full screen, pull-down grabber)
+          receive clicks and drags across their full hit area. */}
+      {config.desktop && !fullScreen && (
         <div
+          data-window-drag-region
           className="fixed inset-x-0 top-0 z-(--z-web-chrome) h-8"
           style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
         />

@@ -3,6 +3,7 @@ import { useMemo, useState, type CSSProperties } from 'react';
 import { useParams } from 'react-router';
 import { PrefetchLink } from '@/components/PrefetchLink';
 import { BackButton, overlayGlassButtonClass } from '@/components/BackButton';
+import { config } from '@/config';
 import { ShareIcon } from '@/components/icons/MenuIcons';
 import { PlayIcon } from '@/components/icons/Transport';
 import { desktop } from '@/desktop';
@@ -535,7 +536,10 @@ export default function ArtistPage() {
         className="relative w-full min-h-[340px] max-h-[min(704px,82vh)] overflow-hidden"
         style={heroGlassStyle}
       >
-        <BackButton variant="overlay" className="absolute top-4 left-(--body-gutter) z-2" />
+        <BackButton
+          variant="overlay"
+          className={`absolute ${config.desktop ? 'top-9' : 'top-4'} left-(--body-gutter) z-2`}
+        />
         <button
           type="button"
           className={`${overlayGlassButtonClass} absolute ${hasWindowControls ? 'top-[52px]' : 'top-4'} right-(--body-gutter) z-2`}

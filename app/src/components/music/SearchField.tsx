@@ -58,7 +58,10 @@ export function SearchField({ initial, onSearch }: { initial: string; onSearch: 
   };
 
   return (
-    <div className="relative w-[min(492px,100%)]">
+    <div
+      className="relative w-[min(492px,100%)]"
+      style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+    >
       <form
         className="relative flex items-center"
         role="search"
