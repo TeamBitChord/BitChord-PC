@@ -99,14 +99,15 @@ export function AccountButton() {
   return (
     <>
       <button
-        // Signed in: a 24px avatar and the name, opening the account menu.
+        // Signed in: a 24px avatar opening the account menu. The name stays
+        // in the accessibility tree but is never shown on screen.
         className="flex w-full min-w-0 items-center gap-2 rounded-nav px-1 py-1.5 text-start type-body-reduced text-primary hover:bg-quinary aria-expanded:bg-quinary"
         aria-haspopup="menu"
         aria-expanded={anchor !== null}
         onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}
       >
         <Avatar src={active.avatarUrl} name={active.name} size={24} />
-        <span className="min-w-0 flex-1 truncate">{active.name}</span>
+        <span className="sr-only">{active.name}</span>
         {multiple && <ChevronsUpDown size={14} strokeWidth={2} className="flex-none text-secondary" />}
       </button>
       {anchor && (

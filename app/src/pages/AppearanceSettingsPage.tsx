@@ -20,6 +20,7 @@ const LyricsSettings = lazy(() => import('@/shell/LyricsSettings').then((m) => (
 
 const THEME_OPTIONS: { value: ThemePreference; label: string }[] = [
   { value: 'dark', label: 'Dark' },
+  { value: 'amoled', label: 'AMOLED' },
   { value: 'system', label: 'System' },
   { value: 'light', label: 'Light' },
 ];

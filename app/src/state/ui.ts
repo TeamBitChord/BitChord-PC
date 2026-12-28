@@ -3,7 +3,7 @@ import { create } from 'zustand';
 export type SidePanel = 'up-next' | 'lyrics' | null;
 export type FullScreenPanel = 'lyrics' | 'queue' | null;
 export type FullScreenTheme = 'simple' | 'glassy';
-export type ThemePreference = 'system' | 'light' | 'dark';
+export type ThemePreference = 'system' | 'light' | 'dark' | 'amoled';
 export type FullScreenPhase = 'closed' | 'opening' | 'open' | 'closing';
 
 interface UiState {
@@ -63,8 +63,9 @@ function readInitialFsTheme(): FullScreenTheme {
 }
 const darkMedia = window.matchMedia('(prefers-color-scheme: dark)');
 
-function resolveTheme(pref: ThemePreference): 'light' | 'dark' {
-  return pref === 'system' ? (darkMedia.matches ? 'dark' : 'light') : pref;
+function resolveTheme(pref: ThemePreference): 'light' | 'dark' | 'amoled' {
+  if (pref === 'system') return darkMedia.matches ? 'dark' : 'light';
+  return pref;
 }
 
 function applyTheme(pref: ThemePreference, animate: boolean) {
@@ -83,7 +84,8 @@ function applyTheme(pref: ThemePreference, animate: boolean) {
 
 function readInitialTheme(): ThemePreference {
   const saved = localStorage.getItem(THEME_KEY);
-  const pref: ThemePreference = saved === 'light' || saved === 'dark' || saved === 'system' ? saved : 'dark';
+  const pref: ThemePreference =
+    saved === 'light' || saved === 'dark' || saved === 'amoled' || saved === 'system' ? saved : 'dark';
   document.documentElement.dataset.theme = resolveTheme(pref);
   return pref;
 }

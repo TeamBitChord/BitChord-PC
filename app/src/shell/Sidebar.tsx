@@ -246,7 +246,7 @@ export function Sidebar() {
     <>
       {/* Below 484px the sidebar is a drawer opened from the top bar's menu button. */}
       <nav
-        className="glass-pill absolute inset-y-0 left-0 z-(--z-web-chrome) flex w-(--web-navigation-width) flex-col overflow-hidden rounded-none shadow-none! [contain:layout_style] after:shadow-[inset_-1px_0_0_var(--glassMaterialInnerStroke)]! max-sm:w-[min(280px,100vw)] max-sm:-translate-x-full max-sm:transition-transform max-sm:duration-(--duration-panel) max-sm:ease-panel max-sm:will-change-transform max-sm:data-[open=true]:translate-none"
+        className={`glass-pill absolute inset-y-0 left-0 z-(--z-web-chrome) flex w-(--web-navigation-width) flex-col overflow-hidden rounded-none shadow-none! [contain:layout_style] after:shadow-[inset_-1px_0_0_var(--glassMaterialInnerStroke)]! [[data-theme=amoled]_&]:bg-black/80 [[data-theme=amoled]_&]:after:shadow-none! max-sm:w-[min(280px,100vw)] max-sm:-translate-x-full max-sm:transition-transform max-sm:duration-(--duration-panel) max-sm:ease-panel max-sm:will-change-transform max-sm:data-[open=true]:translate-none`}
         data-open={drawerOpen}
         aria-label="Main"
       >
@@ -299,23 +299,6 @@ export function Sidebar() {
               )}
             </SectionNavLink>
           )}
-          {config.desktop && softwareUpdate?.available && (
-            <button type="button" className={`${item} w-full text-left`} onClick={openUpdateDialog}>
-              <span className={icon}>
-                <CircleArrowDown size={18} />
-              </span>
-              <span className={navLabel}>
-                {softwareUpdate.download.state === 'ready'
-                  ? 'Install Update'
-                  : softwareUpdate.download.state === 'downloading'
-                    ? 'Downloading Update…'
-                    : 'Software Update'}
-              </span>
-              <span className="ml-auto rounded-[10px] bg-key px-[7px] py-0.5 type-subhead-emphasized text-white" title={`BitChord ${softwareUpdate.available.version} is available`}>
-                {softwareUpdate.available.version}
-              </span>
-            </button>
-          )}
           {!config.desktop && <AccountButton />}
           <div className="flex items-center justify-between gap-2">
             {config.desktop ? (
@@ -327,6 +310,26 @@ export function Sidebar() {
                 <span>Get the Android app</span>
                 <ArrowUpRight size={14} strokeWidth={2} className="transition-colors duration-200 [color:var(--artist-icon,currentColor)]" />
               </a>
+            )}
+            {config.desktop && softwareUpdate?.available && (
+              <button
+                type="button"
+                onClick={openUpdateDialog}
+                aria-label={
+                  softwareUpdate.download.state === 'ready'
+                    ? 'Install update'
+                    : softwareUpdate.download.state === 'downloading'
+                      ? 'Downloading update'
+                      : 'Software update available'
+                }
+                title={`BitChord ${softwareUpdate.available.version} is available`}
+                className="flex h-7 flex-none items-center gap-1.5 rounded-nav px-2 text-secondary hover:bg-quinary hover:text-primary"
+              >
+                <CircleArrowDown size={17} />
+                <span className="rounded-[6px] bg-key px-1 py-px type-[600_10px/14px] text-white">
+                  {softwareUpdate.available.version}
+                </span>
+              </button>
             )}
             <PrefetchNavLink
               to="/settings"
