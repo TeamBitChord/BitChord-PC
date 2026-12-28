@@ -7,6 +7,7 @@ import { Shelves } from '@/components/music/ShelfView';
 import { LoadError, NeedsExtension } from '@/components/music/States';
 import { TrackList } from '@/components/music/TrackList';
 import { useAlbumMotion } from '@/data/apple/motionArt';
+import { popularTrackIds } from '@/data/music/popular';
 import { useAlbum, useYouTubeReady } from '@/data/music/queries';
 import { useArtworkColor } from '@/lib/artworkColor';
 import { usePageTint } from '@/lib/usePageTint';
@@ -26,6 +27,8 @@ export default function AlbumPage() {
     () => (data?.tracks ?? []).map((track, i) => (track.index != null ? track : { ...track, index: i + 1 })),
     [data?.tracks],
   );
+  // Ranked over the whole album, so sorting or searching it moves no dots.
+  const popularIds = useMemo(() => popularTrackIds(data?.tracks ?? []), [data?.tracks]);
   const controls = useTrackListControls(numberedTracks);
 
   if (missing) return <NeedsExtension />;
@@ -74,6 +77,7 @@ export default function AlbumPage() {
           fallbackArtwork={data.thumbnail}
           fallbackArtists={data.artists}
           source={context.source}
+          popularIds={popularIds}
           onPlayTrack={
             controls.normalizedQuery
               ? (track) => {

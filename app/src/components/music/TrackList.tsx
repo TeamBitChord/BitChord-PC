@@ -31,6 +31,8 @@ interface TrackListProps {
   source?: ListContext['source'];
   /** Optional override when playing a filtered subset while queueing from the full list. */
   onPlayTrack?: (track: Track, index: number) => void;
+  /** Video ids of the album's most played songs, marked with a dot beside the number. */
+  popularIds?: Set<string>;
 }
 
 /* Track lists (report §3 album rows, §14 playlist rows). */
@@ -95,10 +97,11 @@ interface RowProps {
   fallbackArtwork: string | null | undefined;
   fallbackArtists?: ArtistRef[];
   source?: ListContext['source'];
+  popular?: boolean;
   onPlayRow: () => void;
 }
 
-function Row({ track, variant, position, fallbackArtwork, fallbackArtists, source, onPlayRow }: RowProps) {
+function Row({ track, variant, position, fallbackArtwork, fallbackArtists, source, popular, onPlayRow }: RowProps) {
   const current = usePlayer((s) =>
     isTrackRowCurrent(s.nowPlaying, s.nowPlaying ? (s.queue[s.index]?.source ?? null) : null, track, {
       source,
@@ -148,6 +151,7 @@ function Row({ track, variant, position, fallbackArtwork, fallbackArtists, sourc
               )}
             </span>
           )}
+          {popular && <span role="img" aria-label="Popular" className="absolute start-1 size-1 rounded-full bg-primary" />}
           <button
             className={`absolute inset-0 grid place-items-center rounded-artwork-sm opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 group-data-unavailable/row:hidden ${
               variant === 'playlist' ? 'bg-lockup-hover text-white' : 'text-primary'
@@ -227,7 +231,7 @@ function Header() {
  * hover fill, the number (or artwork) turning into a play button. Long lists
  * are virtualized against the page's scroll container (prompt §3).
  */
-export function TrackList({ tracks, variant, fallbackArtwork, fallbackArtists, onNearEnd, source, onPlayTrack }: TrackListProps) {
+export function TrackList({ tracks, variant, fallbackArtwork, fallbackArtists, onNearEnd, source, onPlayTrack, popularIds }: TrackListProps) {
   const playRow = (i: number) => {
     const track = tracks[i]!;
     if (onPlayTrack) return onPlayTrack(track, i);
@@ -282,6 +286,7 @@ export function TrackList({ tracks, variant, fallbackArtwork, fallbackArtists, o
                   fallbackArtwork={fallbackArtwork}
                   fallbackArtists={fallbackArtists}
                   source={source}
+                  popular={popularIds?.has(tracks[item.index]!.videoId)}
                   onPlayRow={() => playRow(item.index)}
                 />
               </div>
@@ -297,6 +302,7 @@ export function TrackList({ tracks, variant, fallbackArtwork, fallbackArtists, o
               fallbackArtwork={fallbackArtwork}
               fallbackArtists={fallbackArtists}
               source={source}
+              popular={popularIds?.has(track.videoId)}
               onPlayRow={() => playRow(i)}
             />
           ))
