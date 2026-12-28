@@ -23,12 +23,12 @@ export default function AlbumPage() {
   const motion = useAlbumMotion(album.data?.title, album.data?.artists.map((a) => a.name).join(', '));
 
   const data = album.data;
-  const numberedTracks = useMemo(
-    () => (data?.tracks ?? []).map((track, i) => (track.index != null ? track : { ...track, index: i + 1 })),
-    [data?.tracks],
-  );
-  // Ranked over the whole album, so sorting or searching it moves no dots.
-  const popularIds = useMemo(() => popularTrackIds(data?.tracks ?? []), [data?.tracks]);
+  const numberedTracks = useMemo(() => {
+    const tracks = data?.tracks ?? [];
+    // Ranked over the whole album, so sorting or searching it moves no dots.
+    const popular = popularTrackIds(tracks);
+    return tracks.map((track, i) => ({ ...track, index: track.index ?? i + 1, popular: popular.has(track.videoId) }));
+  }, [data?.tracks]);
   const controls = useTrackListControls(numberedTracks);
 
   if (missing) return <NeedsExtension />;
@@ -77,7 +77,6 @@ export default function AlbumPage() {
           fallbackArtwork={data.thumbnail}
           fallbackArtists={data.artists}
           source={context.source}
-          popularIds={popularIds}
           onPlayTrack={
             controls.normalizedQuery
               ? (track) => {
