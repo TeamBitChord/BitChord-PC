@@ -80,6 +80,7 @@ describe('ReorderSongs', () => {
     const before = rows();
     expect(before.map((li) => li.textContent)).toEqual(['Song aArtist aAlbum a', 'Song bArtist bAlbum b']);
     expect(grip(0).disabled).toBe(true);
+    expect(grip(1).getAttribute('aria-label')).toBe('Reorder Song b, Artist b, position 2 of 2');
     await act(async () => answer(playlist('a', 'b', 'c')));
     await vi.waitFor(() => expect(rows()).toHaveLength(3));
     // The same elements, not a new list in their place; one the page hasn't loaded is drawn from its entry.

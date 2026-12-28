@@ -56,12 +56,12 @@ export default function PlaylistPage() {
     },
   });
 
-  // Back to the ⋯ that opened it, once that can be reached again.
-  const wasReordering = useRef(false);
+  // Back to the ⋯ that opened it, once that can be reached again; not to another playlist's.
+  const wasReordering = useRef<string | null>(null);
   useEffect(() => {
-    if (wasReordering.current && !reordering) headerActions.current?.querySelector<HTMLElement>(':scope > button:last-of-type')?.focus({ preventScroll: true });
-    wasReordering.current = reordering;
-  }, [reordering]);
+    if (wasReordering.current === id && !reordering) headerActions.current?.querySelector<HTMLElement>(':scope > button:last-of-type')?.focus({ preventScroll: true });
+    wasReordering.current = reordering ? id : null;
+  }, [id, reordering]);
 
   if (missing) return <NeedsExtension />;
   if (playlist.isError && !playlist.data) return <LoadError error={playlist.error} onRetry={() => void playlist.refetch()} />;

@@ -249,6 +249,11 @@ export function ReorderList({
         className={`relative select-none data-dragging:cursor-grabbing ${className}`}
         onKeyDown={onKeyDown}
         onPointerDown={onPointerDown}
+        // Landed: the row's own transitions (its hover) are its own again.
+        onTransitionEnd={(event) => {
+          const row = event.target as HTMLElement;
+          if (event.propertyName === 'transform' && row.parentElement === list.current) row.style.transition = '';
+        }}
       >
         {children}
       </ol>

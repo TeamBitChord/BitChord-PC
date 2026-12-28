@@ -156,7 +156,7 @@ export function usePlaylistActions({ id, title, owned, signedIn, onReorder }: { 
 }
 
 /** One song being rearranged: its row in the track list as it was, with a grip where the time was. */
-const SongRow = memo(function SongRow({ track, source, disabled }: { track: Track; source: QueueSource; disabled: boolean }) {
+const SongRow = memo(function SongRow({ track, place, source, disabled }: { track: Track; place: string; source: QueueSource; disabled: boolean }) {
   return (
     <li className={`${reorderRow} scroll-mt-28 scroll-mb-32 rounded-[12px] ${disabled ? '' : 'cursor-grab'}`}>
       <Row
@@ -167,7 +167,8 @@ const SongRow = memo(function SongRow({ track, source, disabled }: { track: Trac
         source={source}
         grip={
           <span className="-me-2 animate-fade">
-            <ReorderGrip name={track.title} disabled={disabled} />
+            {/* All a screen reader has of the row, whose cells only show. */}
+            <ReorderGrip name={`${track.title}, ${track.artists.map((a) => a.name).join(', ')}, ${place}`} disabled={disabled} />
           </span>
         }
       />
@@ -277,8 +278,8 @@ export function ReorderSongs({ id, tracks, source, onClose }: { id: string; trac
           setMoved(next);
         }}
       >
-        {shown.map(([key, track]) => (
-          <SongRow key={key} track={track} source={source} disabled={locked} />
+        {shown.map(([key, track], i) => (
+          <SongRow key={key} track={track} place={`position ${i + 1} of ${shown.length}`} source={source} disabled={locked} />
         ))}
       </ReorderList>
     </section>
