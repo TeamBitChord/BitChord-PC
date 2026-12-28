@@ -4,11 +4,12 @@ import type { MusicItem } from '@/data/music/types';
 import { usePlayer } from '@/state/player';
 import { Artwork } from './Artwork';
 import { ExplicitBadge } from './ExplicitBadge';
+import { trackContextMenu } from './TrackContextMenu';
 import { artistHref, hrefFor } from './links';
 import { playTrack, toTrack } from './play';
 import { isMusicItemCurrent, isTrackRowCurrent } from './nowPlayingMatch';
 import { PlayingIndicator } from './PlayingIndicator';
-import { TrackMenu, trackContextMenu } from './TrackMenu';
+import { TrackMenu } from './TrackMenu';
 
 const isPlayable = (item: MusicItem) => item.kind === 'song' || item.kind === 'video';
 

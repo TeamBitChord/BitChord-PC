@@ -12,7 +12,8 @@ import {
 } from '@/components/icons/Transport';
 import { FavoriteButton } from '@/components/music/FavoriteButton';
 import { PillLoader } from '@/components/PillLoader';
-import { TrackMenu, trackContextMenu } from '@/components/music/TrackMenu';
+import { trackContextMenu } from '@/components/music/TrackContextMenu';
+import { TrackMenu } from '@/components/music/TrackMenu';
 import { highestArtwork } from '@/lib/artwork';
 import { meshPalette } from '@/lib/meshPalette';
 import { usePlayer } from '@/state/player';

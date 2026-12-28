@@ -10,7 +10,8 @@ import { TrackList } from './TrackList';
 const playList = vi.hoisted(() => vi.fn());
 vi.mock('@/state/player', () => ({ usePlayer: (pick: (s: object) => unknown) => pick({ nowPlaying: null, queue: [], index: -1, status: 'idle' }) }));
 vi.mock('./play', () => ({ playList, playTrack: vi.fn(), prepareTrack: (t: Track) => t, prepareTracks: (t: Track[]) => t }));
-vi.mock('./TrackMenu', () => ({ TrackMenu: () => null, trackContextMenu: () => undefined }));
+vi.mock('./TrackMenu', () => ({ TrackMenu: () => null }));
+vi.mock('./TrackContextMenu', () => ({ trackContextMenu: () => undefined }));
 vi.mock('./SelectionBar', () => ({
   SelectionBar: ({ tracks }: { tracks: Track[] }) => <p data-bar>{tracks.length}</p>,
   useEscapeClears: () => undefined,

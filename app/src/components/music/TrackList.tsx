@@ -10,9 +10,10 @@ import { ExplicitBadge } from './ExplicitBadge';
 import { albumHref, artistHref, formatDuration } from './links';
 import { playList, playTrack, prepareTrack, prepareTracks, type ListContext } from './play';
 import { isTrackRowCurrent } from './nowPlayingMatch';
+import { trackContextMenu } from './TrackContextMenu';
 import { PlayingIndicator } from './PlayingIndicator';
 import { SelectionBar, useEscapeClears } from './SelectionBar';
-import { TrackMenu, trackContextMenu } from './TrackMenu';
+import { TrackMenu } from './TrackMenu';
 import { nextSelection, type TrackSelection } from './trackSelection';
 
 type Variant = 'album' | 'playlist';
