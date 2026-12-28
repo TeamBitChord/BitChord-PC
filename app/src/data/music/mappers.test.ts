@@ -149,6 +149,14 @@ describe('album', () => {
       '625M plays',
     ]);
   });
+
+  it('does not take a title ending in "Views" for a play count', () => {
+    const track = album.tracks.find((t) => t.title === 'No Surprises')!;
+    const renamed = JSON.parse(JSON.stringify(response('browse-album')).replaceAll('"No Surprises"', '"Views"'));
+    const views = mapAlbum('MPREb_test', new YTMusic.Album(renamed)).tracks.find((t) => t.videoId === track.videoId)!;
+    expect(views.title).toBe('Views');
+    expect(views.plays).toBe('625M plays');
+  });
 });
 
 describe('playlist', () => {

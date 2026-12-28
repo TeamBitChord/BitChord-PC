@@ -263,7 +263,7 @@ export function mapTrack(node: unknown): Track | null {
   const index = Number.parseInt(text(n.index), 10);
   const plays = n.flex_columns
     ?.map((c) => text(c.title))
-    .find((t) => /\b(plays|views)$/i.test(t));
+    .find((t) => /^[\d.,]+\s*[KMB]?\s+(plays|views)$/i.test(t));
   const statedArtists = artistsOf(n.artists ?? n.authors);
   return {
     videoId: n.id,
