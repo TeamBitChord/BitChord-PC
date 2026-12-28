@@ -50,8 +50,8 @@ import {
   type PlayerClientName,
   type ResolvedPlayer,
 } from './resolver';
-import { ShakaPlayerAdapter } from './ShakaPlayerAdapter';
 import { startAudio } from './startAudio';
+import { ShakaPlayerAdapter } from './ShakaPlayerAdapter';
 
 /** What the engine knows about the track it loaded. */
 export interface LoadedTrack {
