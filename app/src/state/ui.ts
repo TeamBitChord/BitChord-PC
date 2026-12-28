@@ -32,6 +32,9 @@ interface UiState {
   /** Appearance: follows the OS ('system'), or forced 'light' / 'dark'. */
   theme: ThemePreference;
   setTheme: (theme: ThemePreference) => void;
+  /** App-level reduced motion preference, in addition to the operating-system setting. */
+  reduceMotion: boolean;
+  setReduceMotion: (reduce: boolean) => void;
   /** Open modals that push the underlying surface back. */
   modalDepth: number;
   pushModalDepth: () => void;
@@ -51,6 +54,7 @@ const BANNER_KEY = 'bitchord:install-banner-dismissed';
 const THEME_KEY = 'bitchord:theme';
 const FS_PANEL_KEY = 'bitchord:fs-panel';
 const FS_THEME_KEY = 'bitchord:fs-theme';
+const REDUCE_MOTION_KEY = 'bitchord:reduce-motion';
 
 function readInitialFsPanel(): FullScreenPanel {
   const saved = localStorage.getItem(FS_PANEL_KEY);
@@ -86,6 +90,12 @@ function readInitialTheme(): ThemePreference {
   const pref: ThemePreference = saved === 'light' || saved === 'dark' || saved === 'system' ? saved : 'dark';
   document.documentElement.dataset.theme = resolveTheme(pref);
   return pref;
+}
+
+function readInitialReduceMotion(): boolean {
+  const reduceMotion = localStorage.getItem(REDUCE_MOTION_KEY) === '1';
+  document.documentElement.dataset.reduceMotion = String(reduceMotion);
+  return reduceMotion;
 }
 
 export const useUi = create<UiState>()((set) => ({
@@ -129,6 +139,12 @@ export const useUi = create<UiState>()((set) => ({
     localStorage.setItem(THEME_KEY, theme);
     applyTheme(theme, true);
     set({ theme });
+  },
+  reduceMotion: readInitialReduceMotion(),
+  setReduceMotion: (reduceMotion) => {
+    localStorage.setItem(REDUCE_MOTION_KEY, reduceMotion ? '1' : '0');
+    document.documentElement.dataset.reduceMotion = String(reduceMotion);
+    set({ reduceMotion });
   },
   modalDepth: 0,
   pushModalDepth: () => set((s) => ({ modalDepth: s.modalDepth + 1 })),

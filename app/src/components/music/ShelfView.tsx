@@ -7,12 +7,13 @@ import type { QueueSource } from '@/playback/queue/timeline';
 import { browseHref } from './links';
 import { CircleLockup, SquareLockup, TrackLockup, VideoLockup } from './Lockups';
 import { playList } from './play';
+import { useHomeSettings } from '@/state/homeSettings';
 
 // Arrow buttons (report §2): 28×52 glass pills, only ≥1000px, shown on shelf hover.
 const arrow =
   'absolute top-1/2 z-3 hidden h-13 w-7 -translate-y-1/2 place-items-center rounded-pill bg-thin-material text-secondary opacity-0 transition-[opacity,background-color,color] duration-(--duration-arrow) ease-linear hover:text-primary disabled:pointer-events-none lg:grid lg:enabled:group-hover/shelf:opacity-100 lg:enabled:group-hover/shelf:[backdrop-filter:saturate(180%)_blur(16px)]';
 
-function renderItem(shelf: Shelf, item: MusicItem): ReactNode {
+function renderItem(shelf: Shelf, item: MusicItem, squareVideoThumbnails: boolean): ReactNode {
   switch (shelf.layout) {
     case 'tracks':
       return <TrackLockup item={item} />;
@@ -23,7 +24,11 @@ function renderItem(shelf: Shelf, item: MusicItem): ReactNode {
     // mostly-video shelf is still square.
     case 'video':
     default:
-      return item.wide ? <VideoLockup item={item} /> : <SquareLockup item={item} />;
+      return item.wide && !(squareVideoThumbnails && item.kind === 'video') ? (
+        <VideoLockup item={item} />
+      ) : (
+        <SquareLockup item={item} />
+      );
   }
 }
 
@@ -188,12 +193,14 @@ export function TrackShelf({
 
 /** A titled horizontal shelf (report §2): grid columns per breakpoint, scroll-snap, hover arrows. */
 export function ShelfView({ shelf }: { shelf: Shelf }) {
+  const squareVideoThumbnails = useHomeSettings((s) => s.squareVideoThumbnails);
+  const shelfKind = squareVideoThumbnails && shelf.layout === 'video' ? 'square' : shelf.layout;
   return (
     <section className={shelfSection} aria-label={shelf.title}>
       <ShelfTitle title={shelf.title} to={shelf.seeAll ? browseHref(shelf.seeAll) : null} />
-      <ShelfScroller key={shelf.items.length} kind={shelf.layout}>
+      <ShelfScroller key={shelf.items.length} kind={shelfKind}>
         {shelf.items.map((item, i) => (
-          <li key={`${item.id}-${i}`}>{renderItem(shelf, item)}</li>
+          <li key={`${item.id}-${i}`}>{renderItem(shelf, item, squareVideoThumbnails)}</li>
         ))}
       </ShelfScroller>
     </section>

@@ -3,9 +3,11 @@ import { PageHeader } from '@/components/PageHeader';
 import { Shelves, TrackShelf } from '@/components/music/ShelfView';
 import { LoadError, LoadMoreError, NeedsExtension } from '@/components/music/States';
 import { useHome, useLibrary, useYouTubeReady } from '@/data/music/queries';
+import { arrangeHomeShelves } from '@/data/music/homeLayout';
 import type { Track } from '@/data/music/types';
 import { HomeSkeleton } from '@/skeletons/PageSkeletons';
 import { ShelfSkeleton } from '@/skeletons/ShelfSkeleton';
+import { useHomeSettings } from '@/state/homeSettings';
 
 const RECENT_TITLE = 'Recently Played';
 const RECENT_LIMIT = 20;
@@ -28,6 +30,10 @@ export default function HomePage() {
   const { missing } = useYouTubeReady();
   const home = useHome();
   const recent = useRecentlyPlayed();
+  const hideRecentlyPlayed = useHomeSettings((s) => s.hideRecentlyPlayed);
+  const hideVideos = useHomeSettings((s) => s.hideVideos);
+  const hiddenSections = useHomeSettings((s) => s.hiddenSections);
+  const sectionOrder = useHomeSettings((s) => s.sectionOrder);
   const sentinel = useRef<HTMLDivElement>(null);
 
   // Loads the next shelves before the bottom comes into view; after a failed
@@ -65,13 +71,24 @@ export default function HomePage() {
   if (!home.data) return <HomeSkeleton />;
 
   // YouTube's feed can carry its own, older Recently Played; the history wins, as on the phone.
-  const shelves = home.data.pages
-    .flatMap((page) => page.data)
-    .filter((shelf) => !(recent.length > 0 && shelf.title.trim().toLowerCase() === RECENT_TITLE.toLowerCase()));
+  const shelves = arrangeHomeShelves(
+    home.data.pages
+      .flatMap((page) => page.data)
+      .filter(
+        (shelf) =>
+          !(
+            (hideRecentlyPlayed || recent.length > 0) &&
+            shelf.title.trim().toLowerCase() === RECENT_TITLE.toLowerCase()
+          ),
+      ),
+    { hiddenSections, sectionOrder, hideVideos },
+  );
   return (
     <>
       <PageHeader title="Home" />
-      {recent.length > 0 && <TrackShelf title={RECENT_TITLE} to="/library/recent" tracks={recent} source={RECENT_SOURCE} />}
+      {!hideRecentlyPlayed && recent.length > 0 && (
+        <TrackShelf title={RECENT_TITLE} to="/library/recent" tracks={recent} source={RECENT_SOURCE} />
+      )}
       <Shelves shelves={shelves} />
       <div ref={sentinel} />
       {home.isFetchingNextPage && <ShelfSkeleton kind="square" />}

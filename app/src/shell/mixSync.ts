@@ -238,9 +238,12 @@ export function sampleMixRipple(t: number): RippleSample {
 }
 
 export function prefersReducedMotion(): boolean {
-  return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-    ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    : false;
+  return (
+    (typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches) ||
+    (typeof document !== 'undefined' && document.documentElement.dataset.reduceMotion === 'true')
+  );
 }
 
 /** Updates `.mix-char` elements inside [container] in sync with the shared ripple phase. */
