@@ -474,7 +474,7 @@ export function FullScreenPlayer() {
   const { maximized: windowMaximized, fullscreen: windowFullScreen, toggle: toggleWindowFullScreen } = useWindowFullScreen(
     fullScreenPhase === 'open',
   );
-  const grabber = useRef<HTMLButtonElement>(null);
+  const cornerClose = useRef<HTMLButtonElement>(null);
 
   const rootRef = useRef<HTMLDivElement>(null);
   const playerColRef = useRef<HTMLElement>(null);
@@ -741,7 +741,7 @@ export function FullScreenPlayer() {
   }, []);
   // Focus after the open spring settles so Frame 0 skips focus/accessibility style recalc.
   useEffect(() => {
-    if (settled) grabber.current?.focus({ preventScroll: true });
+    if (settled) cornerClose.current?.focus({ preventScroll: true });
   }, [settled]);
 
   // A title, artist or album link went somewhere: get out of the way so the page shows.
@@ -765,8 +765,8 @@ export function FullScreenPlayer() {
     if (!root || fullScreenPhase !== 'open' || modalOpen || e.button !== 0) return;
 
     const target = e.target as HTMLElement;
-    const fromGrabber = Boolean(target.closest('[data-fs-grabber]'));
-    if (!fromGrabber && (e.clientY > 128 || target.closest('button, a, input, [role="slider"]'))) return;
+    const fromCloser = Boolean(target.closest('[data-fs-close]'));
+    if (!fromCloser && (e.clientY > 128 || target.closest('button, a, input, [role="slider"]'))) return;
 
     pullCleanupRef.current?.();
     if (pullSettleRef.current) {
@@ -799,7 +799,7 @@ export function FullScreenPlayer() {
       const dy = ev.clientY - startY;
       const dx = Math.abs(ev.clientX - startX);
       if (!dragging) {
-        if (dy <= 6 || (!fromGrabber && dx > dy)) return;
+        if (dy <= 6 || (!fromCloser && dx > dy)) return;
         dragging = true;
         root.style.transition = 'none';
         root.style.willChange = 'transform, border-radius';
@@ -845,7 +845,7 @@ export function FullScreenPlayer() {
         }
         return;
       }
-      if (fromGrabber && Math.abs(dy) < 6 && dx < 6) {
+      if (fromCloser && Math.abs(dy) < 6 && dx < 6) {
         setFullScreen(false);
       }
     };
@@ -932,22 +932,23 @@ export function FullScreenPlayer() {
         </div>
       )}
 
+      {/* Invisible close corner: clicking the top left exits full screen. */}
       <button
-        ref={grabber}
+        ref={cornerClose}
         type="button"
-        data-fs-grabber
-        className={`group/grabber absolute top-0 left-1/2 z-2 flex h-9 w-28 -translate-x-1/2 touch-none cursor-grab items-start justify-center pt-2.5 transition-opacity duration-300 focus-visible:outline-none active:cursor-grabbing${hidden}`}
-        aria-label="Minimize player"
-        title="Slide down or click to minimize"
+        data-fs-close
+        className={`absolute top-0 left-0 z-2 h-14 w-14 cursor-pointer touch-none transition-opacity duration-300 focus-visible:outline-none${hidden}`}
+        aria-label="Close"
+        title="Close"
+        onClick={() => setFullScreen(false)}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
             setFullScreen(false);
           }
         }}
-      >
-        <span className="h-1 w-9 rounded-pill bg-white/30 transition-[width,background-color] duration-150 group-hover/grabber:w-11 group-hover/grabber:bg-white/55 group-focus-visible/grabber:bg-white/65" />
-      </button>
+      />
+
 
       {/* The music video's quality, top right. */}
       {video && (
