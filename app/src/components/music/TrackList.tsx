@@ -101,10 +101,10 @@ interface RowProps {
   source?: ListContext['source'];
   onPlayRow: () => void;
   /** Whether anything in the list is selected: a plain click then toggles the row too. */
-  selecting: boolean;
-  selected: boolean;
+  selecting?: boolean;
+  selected?: boolean;
   /** A click with Ctrl/⌘ or Shift, or any click while something is selected. */
-  onSelect: (event: MouseEvent) => void;
+  onSelect?: (event: MouseEvent) => void;
 }
 
 function Row({ track, variant, position, fallbackArtwork, fallbackArtists, source, onPlayRow, selecting, selected, onSelect }: RowProps) {
@@ -136,7 +136,7 @@ function Row({ track, variant, position, fallbackArtwork, fallbackArtists, sourc
       onClick={(e) => {
         // Nor a click in the row's own menu, drawn outside it but heard here.
         if (unavailable || !e.currentTarget.contains(e.target as Node) || (e.target as HTMLElement).closest('a, button')) return;
-        if (selecting || e.metaKey || e.ctrlKey || e.shiftKey) onSelect(e);
+        if (selecting || e.metaKey || e.ctrlKey || e.shiftKey) onSelect?.(e);
       }}
       onDoubleClick={(e) => !(selecting || e.metaKey || e.ctrlKey || e.shiftKey) && onPlay()}
       onContextMenu={trackContextMenu(unavailable ? null : menuTrack, { source })}
