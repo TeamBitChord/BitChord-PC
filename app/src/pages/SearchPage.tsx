@@ -67,8 +67,8 @@ const removeButton =
   'absolute top-2 right-2 z-3 grid size-6 place-items-center rounded-full text-secondary opacity-0 transition-opacity duration-100 ease-in group-hover/top:opacity-100 focus-visible:opacity-100 hover:bg-quinary';
 
 function TopResult({ item, onRemove }: { item: MusicItem; onRemove?: () => void }) {
-  const href = hrefFor(item);
   const pick = usePick(item);
+  const href = hrefFor(item);
   const playable = item.kind === 'song' || item.kind === 'video';
   const current = usePlayer((s) => {
     const activeSource = s.nowPlaying ? (s.queue[s.index]?.source ?? null) : null;
