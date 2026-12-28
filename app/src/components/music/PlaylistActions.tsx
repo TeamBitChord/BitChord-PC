@@ -237,7 +237,7 @@ export function ReorderSongs({ id, tracks, source, onClose }: { id: string; trac
     >
       {/* As tall as the column titles it stands in for, less the space above them: the rows don't move. */}
       <div
-        className={`sticky z-[calc(var(--z-default)+5)] -mt-5 flex h-[52px] animate-fade items-center gap-2 rounded-[18px] bg-thick-material ps-4 pe-2.5 shadow-[0_0_0_0.5px_var(--systemQuaternary),0_6px_20px_rgb(0_0_0/0.16)] [backdrop-filter:saturate(180%)_blur(20px)] max-md:-mt-10 ${hasWindowControls ? 'top-[52px]' : 'top-3'}`}
+        className={`sticky z-[calc(var(--z-default)+5)] -mt-5 flex h-[52px] animate-fade items-center gap-2 rounded-[18px] bg-thick-material ps-4 pe-2.5 shadow-[0_0_0_0.5px_var(--systemQuaternary),0_6px_20px_rgb(0_0_0/0.16)] [backdrop-filter:saturate(180%)_blur(20px)] max-md:-mt-6 ${hasWindowControls ? 'top-[52px]' : 'top-3'}`}
       >
         <div className="flex min-w-0 flex-1 flex-col">
           <h2 className="truncate type-body-emphasized text-primary">Reorder Songs</h2>

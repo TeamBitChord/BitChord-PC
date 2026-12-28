@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type 
 
 /** For each row (an `li`): how it looks while lifted. The page shows through it, blurred, as through a menu. */
 export const reorderRow =
-  'relative data-dragging:bg-thick-material data-dragging:rounded-[12px] data-dragging:shadow-[0_0_0_0.5px_var(--systemQuaternary),0_10px_28px_rgb(0_0_0/0.4)] data-dragging:[backdrop-filter:blur(20px)]';
+  'relative data-dragging:bg-thick-material data-dragging:rounded-[12px] data-dragging:shadow-[0_0_0_0.5px_var(--systemQuaternary),0_10px_28px_var(--dialogShadowColor)] data-dragging:[backdrop-filter:blur(20px)]';
 
 /** The handle at the end of a row. Focused, the arrow keys move the row. */
 export function ReorderGrip({ name, disabled }: { name: string; disabled?: boolean }) {

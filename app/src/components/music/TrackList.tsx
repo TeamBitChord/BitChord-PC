@@ -255,6 +255,8 @@ export function TrackList({ tracks, variant, fallbackArtwork, fallbackArtists, o
   const virtualizer = useVirtualizer({
     count: virtual ? tracks.length : 0,
     getScrollElement: () => scrollElement,
+    // Where the page already is: the virtualizer scrolls to this as it mounts, and its default is the top.
+    initialOffset: () => scrollElement?.scrollTop ?? 0,
     estimateSize: () => ROW_HEIGHT[variant],
     overscan: 10,
     scrollMargin: container.current?.offsetTop ?? 0,
