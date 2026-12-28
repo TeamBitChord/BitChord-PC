@@ -28,8 +28,8 @@ export const shelfKinds: Record<ShelfKind, string> = {
   editorial: '[--rows:1] [--row-gap:24px] [--xs-width:298px] [--cols-s:2] [--cols-m:2] [--cols-l:3] [--cols-xl:3]',
   // G
   square: '[--rows:1] [--row-gap:24px] [--xs-width:144px] [--cols-s:4] [--cols-m:5] [--cols-l:6] [--cols-xl:6]',
-  // TrackLockupsShelf. With the sidebar collapsed its art grows by a fifth, as the cards' does.
-  tracks: '[--track-art:40px] lg:rail:[--track-art:48px] [--rows:4] [--row-gap:0px] [--xs-width:270px] [--cols-s:2] [--cols-m:3] [--cols-l:4] [--cols-xl:4]',
+  // TrackLockupsShelf. With the sidebar collapsed its art grows by a fifth, as the cards' does, and the row with it.
+  tracks: '*:*:h-auto *:*:min-h-[55px] [--track-art:40px] lg:rail:[--track-art:48px] [--rows:4] [--row-gap:0px] [--xs-width:270px] [--cols-s:2] [--cols-m:3] [--cols-l:4] [--cols-xl:4]',
   // B
   horizontal: '[--rows:2] [--row-gap:24px] [--xs-width:298px] [--cols-s:2] [--cols-m:3] [--cols-l:4] [--cols-xl:4]',
   // C

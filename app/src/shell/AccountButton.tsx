@@ -1,8 +1,8 @@
 import { ArrowUpRight, ChevronsUpDown, RotateCw, UserRoundPlus } from 'lucide-react';
 import { useCallback, useState } from 'react';
+import { useUi } from '@/state/ui';
 import { Menu, MenuHeader, MenuItem, MenuSeparator } from '@/components/Menu';
 import { useRefreshYtAuth, useSelectChannel, useSetConnected, useYtAuth } from '@/extension/useYtAuth';
-import { useUi } from '@/state/ui';
 
 const SIGN_IN_URL = 'https://accounts.google.com/ServiceLogin?service=youtube&continue=https://music.youtube.com/';
 

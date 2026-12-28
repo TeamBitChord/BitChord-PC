@@ -205,8 +205,7 @@ export function TrackLockup({ item, onPlay }: { item: MusicItem; onPlay?: () => 
   const onArtClick = () => (current ? togglePlay() : play());
   return (
     // Art column (40px square or 71px video, plus a 12px gap), content, menu; 55px tall.
-    // The shelf can set a larger art (components/shelf.ts), and the row grows with it.
-    <div className="group/track grid min-h-[55px] grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 py-[7.5px] pr-3.5 pl-0 [contain:layout_style]">
+    <div className="group/track grid h-[55px] grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 py-[7.5px] pr-3.5 pl-0 [contain:layout_style]">
       <button
         className={`group/art relative rounded-artwork-sm transition-[width] duration-(--duration-sidebar) ease-panel ${item.wide ? 'w-[calc(var(--track-art,40px)*16/9)]' : 'w-(--track-art,40px)'}`}
         aria-label={playing ? `Pause ${item.title}` : `Play ${item.title}`}
