@@ -1,5 +1,16 @@
 ﻿import { lazy, Suspense, useEffect, useState } from 'react';
-import { AudioLines, ChevronRight, Gauge, Layers, Link2, Palette, PenTool, Quote, ShieldCheck } from 'lucide-react';
+import {
+  AudioLines,
+  ChevronRight,
+  Clapperboard,
+  Gauge,
+  Layers,
+  Link2,
+  Palette,
+  PenTool,
+  Quote,
+  ShieldCheck,
+} from 'lucide-react';
 import { config } from '@/config';
 import { PageHeader } from '@/components/PageHeader';
 import { useAppleSettings, type MotionQuality } from '@/data/apple/motionArt';
@@ -15,6 +26,7 @@ import { useLyricsSettings } from '@/lyrics/settings';
 import { AppleMusicToggles, LyricSourcesAccess, Toggle } from './IntegrationSettings';
 import { settingsUi } from './settingsStyles';
 import { useUi, type FullScreenTheme, type ThemePreference } from '@/state/ui';
+import { useHomeSettings } from '@/state/homeSettings';
 
 const LyricsSettings = lazy(() => import('@/shell/LyricsSettings').then((m) => ({ default: m.LyricsSettings })));
 
@@ -187,8 +199,12 @@ export default function AppearanceSettingsPage() {
   const [lyrics, setLyrics] = useState(false);
   const theme = useUi((s) => s.theme);
   const setTheme = useUi((s) => s.setTheme);
+  const reduceMotion = useUi((s) => s.reduceMotion);
+  const setReduceMotion = useUi((s) => s.setReduceMotion);
   const fullScreenTheme = useUi((s) => s.fullScreenTheme);
   const setFullScreenTheme = useUi((s) => s.setFullScreenTheme);
+  const squareVideoThumbnails = useHomeSettings((s) => s.squareVideoThumbnails);
+  const setSquareVideoThumbnails = useHomeSettings((s) => s.setSquareVideoThumbnails);
   const motion = useAppleSettings((s) => s.motion);
   const motionQuality = useAppleSettings((s) => s.motionQuality);
   const setMotionQuality = useAppleSettings((s) => s.setMotionQuality);
@@ -208,6 +224,20 @@ export default function AppearanceSettingsPage() {
 
         <section className={`${settingsUi.group} mt-3`}>
           <AppleMusicToggles />
+          <Toggle
+            label="Reduce Motion"
+            detail="Reduce animations throughout the app."
+            icon={<Gauge size={18} />}
+            checked={reduceMotion}
+            onChange={setReduceMotion}
+          />
+          <Toggle
+            label="Square Video Thumbnails"
+            detail="Show music videos in square artwork layouts instead of widescreen cards."
+            icon={<Clapperboard size={18} />}
+            checked={squareVideoThumbnails}
+            onChange={setSquareVideoThumbnails}
+          />
           {motion && (
             <div className={`${settingsUi.row} gap-4`}>
               <span className={settingsUi.rowIcon} aria-hidden="true"><Gauge size={18} /></span>

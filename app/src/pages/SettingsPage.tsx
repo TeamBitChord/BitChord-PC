@@ -88,7 +88,7 @@ export default function SettingsPage() {
     addonsMatch ||
     desktopMatch ||
     playbackMatch ||
-    ['Downloads', 'Content Preference', 'Appearance'].some((title) => match(title));
+    ['Downloads', 'Home', 'Content Preference', 'Appearance'].some((title) => match(title));
   const connectMatch = config.desktop && match('Connect to Phone');
   const anyMatch = accountMatch || listenTogetherMatch || connectMatch || generalMatch;
 
@@ -148,11 +148,21 @@ export default function SettingsPage() {
             {playbackMatch && (
               <LinkRow to="/settings/playback" icon={<PlayCircle size={20} />} title="Playback" value="Autoplay, crossfade, Automix" />
             )}
-            {match('Content Preference') && (
-              <LinkRow to="/settings/content" icon={<Video size={20} />} title="Content Preference" value="Music-only playback" />
+            {(match('Home') || match('Content Preference')) && (
+              <LinkRow
+                to="/settings/content"
+                icon={<Video size={20} />}
+                title="Home & Content"
+                value="Customize Home sections and music-only playback"
+              />
             )}
             {match('Appearance') && (
-              <LinkRow to="/settings/appearance" icon={<Palette size={20} />} title="Appearance" value="Theme and artwork" />
+              <LinkRow
+                to="/settings/appearance"
+                icon={<Palette size={20} />}
+                title="Appearance"
+                value="Theme, artwork and accessibility"
+              />
             )}
             {desktopMatch && (
               <LinkRow to="/settings/desktop" icon={<Monitor size={20} />} title="Desktop" value={DESKTOP_DETAIL} />

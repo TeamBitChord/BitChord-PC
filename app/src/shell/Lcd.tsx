@@ -158,8 +158,8 @@ function LcdPlaying({ nowPlaying }: { nowPlaying: NonNullable<ReturnType<typeof 
           <Maximize2 size={14} strokeWidth={2.25} />
         </span>
       </button>
-      {/* Over the seek line, the names soften into the background so the times can sit over them. */}
-      <div className="flex min-w-0 flex-col transition-[filter,opacity] group-has-[[data-scrubber]:hover]/lcd:opacity-30 group-has-[[data-scrubber]:hover]/lcd:blur-[3px] group-has-[[data-dragging]]/lcd:opacity-30 group-has-[[data-dragging]]/lcd:blur-[3px]">
+      {/* Track title and artist credits. */}
+      <div className="flex min-w-0 flex-col">
         {title ? (
           // The song's name opens its album; an explicit song carries the E and quality symbol or "Mixing" after it.
           <div className="flex min-w-0 items-center">
@@ -213,13 +213,13 @@ function LcdPlaying({ nowPlaying }: { nowPlaying: NonNullable<ReturnType<typeof 
   );
 }
 
-// Elapsed and remaining, over the line's two ends while the pointer is on it.
+// Elapsed and remaining, alongside the seek line.
 const time =
-  'pointer-events-none absolute bottom-[11px] type-[600_11px/13px] tabular-nums text-primary opacity-0 transition-opacity group-hover/scrub:opacity-100 group-data-dragging/scrub:opacity-100';
+  'pointer-events-none absolute bottom-0 type-[600_11px/13px] tabular-nums text-tertiary';
 
 /**
- * Elapsed time as a 2px line along the LCD's bottom (report ┬º1). Hovering
- * shows the times; pressing or dragging on the line seeks.
+ * Elapsed time as a 2px line along the LCD's bottom (report ┬º1). Times stay
+ * visible, like the mobile player; pressing or dragging on the line seeks.
  */
 function Progress({ scrubber }: { scrubber: ReturnType<typeof useScrubber> }) {
   const { bar, elapsed, remaining, dragging, handlers } = scrubber;
@@ -235,7 +235,7 @@ function Progress({ scrubber }: { scrubber: ReturnType<typeof useScrubber> }) {
       <span ref={elapsed} className={`${time} left-0`} />
       <span ref={remaining} className={`${time} right-0`} />
       <div
-        className="absolute inset-x-0 bottom-1.5 h-0.5 overflow-hidden rounded-[1px] bg-quaternary transition-[height,left,right] duration-100 ease-in group-hover/scrub:bottom-[5px] group-hover/scrub:h-1 group-data-dragging/scrub:bottom-[5px] group-data-dragging/scrub:h-1"
+        className="absolute inset-x-8 bottom-1.5 h-0.5 overflow-hidden rounded-[1px] bg-quaternary transition-[height,left,right] duration-100 ease-in group-hover/scrub:bottom-[5px] group-hover/scrub:h-1 group-data-dragging/scrub:bottom-[5px] group-data-dragging/scrub:h-1"
         aria-hidden="true"
       >
         <MixWindowHighlight />

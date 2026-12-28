@@ -58,7 +58,7 @@ Known risk: googlevideo's SABR adapter registers Shaka's http(s) schemes globall
 - **Player pill:**
   - Shuffle and Repeat (off → all → one) light in the key colour when on.
   - Previous and Next.
-  - The LCD line seeks on press or drag; on hover it shortens to show elapsed and remaining time at its ends.
+  - The LCD line seeks on press or drag and keeps elapsed and remaining time visible at its ends.
   - The speaker mutes, and hovering it shows the volume slider.
 - **Up Next** (report §7):
   - "Playing from …"; 55px rows with a ✕ over the artwork and a ⋯ menu (Play Now, Play Next, Remove).

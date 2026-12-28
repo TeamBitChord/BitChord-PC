@@ -59,6 +59,7 @@ Looking for the phone, TV or watch app? It lives in **[kushagrasinghx/BitChord](
 
 #### Experience
 - **Apple Music-inspired design** — frosted sidebar, liquid-glass controls and artist-tinted pages.
+- **Customizable Home feed** — hide music videos or individual shelves, hide Recently Played, reorder sections, and choose square video thumbnails.
 - **Word-synced lyrics** in a side panel or over the full-screen player, with a per-song offset.
 - **Animated artwork** and full-screen music videos.
 - **Artist signatures** and Apple TV-style artist backdrops.

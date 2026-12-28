@@ -6,6 +6,7 @@ import {
   applyPlayerBarMixStyle,
   createMixPulse,
   MIXING_CHARS,
+  prefersReducedMotion,
   resetSharedMixBroadcast,
   RIPPLE_FALLBACK_SEC,
   sampleMixRipple,
@@ -13,6 +14,19 @@ import {
   stepSharedMix,
   subscribeMixFrame,
 } from './mixSync';
+
+describe('app-level motion preference', () => {
+  it('honors the saved reduce-motion setting in addition to the system preference', () => {
+    const previous = document.documentElement.dataset.reduceMotion;
+    try {
+      document.documentElement.dataset.reduceMotion = 'true';
+      expect(prefersReducedMotion()).toBe(true);
+    } finally {
+      if (previous === undefined) delete document.documentElement.dataset.reduceMotion;
+      else document.documentElement.dataset.reduceMotion = previous;
+    }
+  });
+});
 
 describe('mixSync ripple & beat clock', () => {
   it('re-locks to the next blend’s beat after a blend ends', () => {
