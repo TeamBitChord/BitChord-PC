@@ -148,6 +148,7 @@ function Row({ track, variant, position, fallbackArtwork, fallbackArtists, sourc
               )}
             </span>
           )}
+          {track.popular && <span role="img" aria-label="Popular" className="absolute start-1 size-1 rounded-full bg-primary" />}
           <button
             className={`absolute inset-0 grid place-items-center rounded-artwork-sm opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 group-data-unavailable/row:hidden ${
               variant === 'playlist' ? 'bg-lockup-hover text-white' : 'text-primary'

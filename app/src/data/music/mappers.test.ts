@@ -14,6 +14,7 @@ import {
   mapShelves,
   mapSuggestions,
 } from './mappers';
+import { popularTrackIds } from './popular';
 import type { BrowsePage } from './types';
 
 // Real responses captured by scripts/capture-fixtures.mjs (prompt §0:
@@ -137,6 +138,24 @@ describe('album', () => {
       expect(track.index).toBe(i + 1);
       expect(track.durationSec).toBeGreaterThan(0);
     });
+  });
+
+  it('gives the play counts popular songs are picked from', () => {
+    const ids = popularTrackIds(album.tracks);
+    expect(album.tracks.filter((t) => ids.has(t.videoId)).map((t) => t.plays)).toEqual([
+      '114M plays',
+      '217M plays',
+      '259M plays',
+      '625M plays',
+    ]);
+  });
+
+  it('does not take a title ending in "Views" for a play count', () => {
+    const track = album.tracks.find((t) => t.title === 'No Surprises')!;
+    const renamed = JSON.parse(JSON.stringify(response('browse-album')).replaceAll('"No Surprises"', '"Views"'));
+    const views = mapAlbum('MPREb_test', new YTMusic.Album(renamed)).tracks.find((t) => t.videoId === track.videoId)!;
+    expect(views.title).toBe('Views');
+    expect(views.plays).toBe('625M plays');
   });
 });
 

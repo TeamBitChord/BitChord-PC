@@ -7,6 +7,7 @@ import { Shelves } from '@/components/music/ShelfView';
 import { LoadError, NeedsExtension } from '@/components/music/States';
 import { TrackList } from '@/components/music/TrackList';
 import { useAlbumMotion } from '@/data/apple/motionArt';
+import { popularTrackIds } from '@/data/music/popular';
 import { useAlbum, useYouTubeReady } from '@/data/music/queries';
 import { useArtworkColor } from '@/lib/artworkColor';
 import { usePageTint } from '@/lib/usePageTint';
@@ -22,10 +23,12 @@ export default function AlbumPage() {
   const motion = useAlbumMotion(album.data?.title, album.data?.artists.map((a) => a.name).join(', '));
 
   const data = album.data;
-  const numberedTracks = useMemo(
-    () => (data?.tracks ?? []).map((track, i) => (track.index != null ? track : { ...track, index: i + 1 })),
-    [data?.tracks],
-  );
+  const numberedTracks = useMemo(() => {
+    const tracks = data?.tracks ?? [];
+    // Ranked over the whole album, so sorting or searching it moves no dots.
+    const popular = popularTrackIds(tracks);
+    return tracks.map((track, i) => ({ ...track, index: track.index ?? i + 1, popular: popular.has(track.videoId) }));
+  }, [data?.tracks]);
   const controls = useTrackListControls(numberedTracks);
 
   if (missing) return <NeedsExtension />;

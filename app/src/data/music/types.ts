@@ -67,6 +67,8 @@ export interface Track {
   index: number | null;
   /** "19M plays", where YouTube shows it. */
   plays: string | null;
+  /** One of its album's most played songs; set on the album page only. */
+  popular?: boolean;
   /**
    * A row from another catalogue (a Spotify playlist) that has no YouTube
    * Music version yet: still being looked for, or not found. Shown, never played.
