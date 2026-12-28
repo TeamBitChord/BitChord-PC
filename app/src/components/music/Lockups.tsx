@@ -7,11 +7,9 @@ import { ExplicitBadge } from './ExplicitBadge';
 import { artistHref, hrefFor } from './links';
 import { EpisodeMarkLabel, EpisodeProgressBar, useEpisodeMark } from './EpisodeMark';
 import { playTrack, toTrack } from './play';
-import { isMusicItemCurrent, isTrackRowCurrent } from './nowPlayingMatch';
+import { isMusicItemCurrent, isPlayable, isTrackRowCurrent } from './nowPlayingMatch';
 import { PlayingIndicator } from './PlayingIndicator';
 import { TrackMenu } from './TrackMenu';
-
-const isPlayable = (item: MusicItem) => item.kind === 'song' || item.kind === 'video' || item.kind === 'episode';
 
 /* Lockups (report §2). */
 const lockup = 'flex min-w-0 flex-col [contain:layout_style]';
