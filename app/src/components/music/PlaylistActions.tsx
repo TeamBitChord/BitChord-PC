@@ -11,7 +11,7 @@ import { useLibraryPlaylists } from '@/data/music/queries';
 import type { Track } from '@/data/music/types';
 import { desktop } from '@/desktop';
 import type { QueueSource } from '@/playback/queue/timeline';
-import { Row } from './TrackList';
+import { TrackRow } from './TrackList';
 
 /** Marks a pinned playlist at the end of its sidebar row; its artwork keeps the icon's place. */
 export const PinnedIcon = () => <Pin size={17} strokeWidth={1.8} aria-label="Pinned" />;
@@ -158,20 +158,15 @@ export function usePlaylistActions({ id, title, owned, signedIn, onReorder }: { 
 /** One song being rearranged: its row in the track list as it was, with a grip where the time was. */
 const SongRow = memo(function SongRow({ track, place, source, disabled }: { track: Track; place: string; source: QueueSource; disabled: boolean }) {
   return (
-    <li className={`${reorderRow} scroll-mt-28 scroll-mb-32 rounded-[12px] ${disabled ? '' : 'cursor-grab'}`}>
-      <Row
-        track={track}
-        variant="playlist"
-        position={0}
-        fallbackArtwork={null}
-        source={source}
-        grip={
-          <span className="-me-2 animate-fade">
-            {/* All a screen reader has of the row, whose cells only show. */}
-            <ReorderGrip name={`${track.title}, ${track.artists.map((a) => a.name).join(', ')}, ${place}`} disabled={disabled} />
-          </span>
-        }
-      />
+    <li className={`${reorderRow} scroll-mt-28 scroll-mb-32 rounded-[12px] hover:bg-tracklist-hover ${disabled ? '' : 'cursor-grab'}`}>
+      {/* The row only shows: nothing in it plays, opens or is selected. Its time gives way to the grip. */}
+      <div inert className="[&_[data-variant]>:last-child]:invisible">
+        <TrackRow track={track} variant="playlist" position={0} fallbackArtwork={null} source={source} onPlayRow={() => {}} />
+      </div>
+      <span className="absolute inset-y-0 end-2.5 grid animate-fade place-items-center">
+        {/* All a screen reader has of the row. */}
+        <ReorderGrip name={`${track.title}, ${track.artists.map((a) => a.name).join(', ')}, ${place}`} disabled={disabled} />
+      </span>
     </li>
   );
 });

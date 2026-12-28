@@ -78,7 +78,7 @@ describe('ReorderSongs', () => {
     execute.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
     await show([track('a'), track('b')]);
     const before = rows();
-    expect(before.map((li) => li.textContent)).toEqual(['Song aArtist aAlbum a', 'Song bArtist bAlbum b']);
+    expect(before.map((li) => li.textContent)).toEqual(['Song aArtist aAlbum a1:00', 'Song bArtist bAlbum b1:00']);
     expect(grip(0).disabled).toBe(true);
     expect(grip(1).getAttribute('aria-label')).toBe('Reorder Song b, Artist b, position 2 of 2');
     await act(async () => answer(playlist('a', 'b', 'c')));

@@ -1,5 +1,5 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { PrefetchLink } from '@/components/PrefetchLink';
 import { PauseIcon, PlayIcon } from '@/components/icons/Transport';
 import type { ArtistRef, Track } from '@/data/music/types';
@@ -95,12 +95,10 @@ interface RowProps {
   fallbackArtwork: string | null | undefined;
   fallbackArtists?: ArtistRef[];
   source?: ListContext['source'];
-  onPlayRow?: () => void;
-  /** While the list is being rearranged: takes the time's place, and the rest of the row only shows. */
-  grip?: ReactNode;
+  onPlayRow: () => void;
 }
 
-export function Row({ track, variant, position, fallbackArtwork, fallbackArtists, source, onPlayRow, grip }: RowProps) {
+function Row({ track, variant, position, fallbackArtwork, fallbackArtists, source, onPlayRow }: RowProps) {
   const current = usePlayer((s) =>
     isTrackRowCurrent(s.nowPlaying, s.nowPlaying ? (s.queue[s.index]?.source ?? null) : null, track, {
       source,
@@ -112,7 +110,7 @@ export function Row({ track, variant, position, fallbackArtwork, fallbackArtists
   const unavailable = track.unavailable;
   // Only the playlist row draws the thumbnail; the album row's first cell is a number.
   const video = variant === 'playlist' && track.video === true;
-  const onPlay = () => (unavailable || grip ? undefined : current ? togglePlay() : onPlayRow?.());
+  const onPlay = () => (unavailable ? undefined : current ? togglePlay() : onPlayRow());
 
   return (
     <div
@@ -123,7 +121,7 @@ export function Row({ track, variant, position, fallbackArtwork, fallbackArtists
       title={unavailable === 'matching' ? 'Looking for this on YouTube Music…' : unavailable === 'missing' ? 'Not found on YouTube Music' : undefined}
       onDoubleClick={onPlay}
     >
-      <div className={`${cell} gap-3`} inert={!!grip}>
+      <div className={`${cell} gap-3`}>
         <div className={`relative grid shrink-0 place-items-center ${video ? 'w-[71px]' : 'w-10'}${variant === 'playlist' ? ' ms-[7px]' : ''}`}>
           {variant === 'playlist' ? (
             <>
@@ -137,7 +135,7 @@ export function Row({ track, variant, position, fallbackArtwork, fallbackArtists
                 // Android's 3-bar now-playing badge centered over the artwork.
                 <PlayingIndicator
                   playing={playing}
-                  className={`pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 ${grip ? '' : 'group-hover/row:invisible'}`}
+                  className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 group-hover/row:invisible"
                 />
               )}
             </>
@@ -150,18 +148,16 @@ export function Row({ track, variant, position, fallbackArtwork, fallbackArtists
               )}
             </span>
           )}
-          {!grip && (
-            <button
-              className={`absolute inset-0 grid place-items-center rounded-artwork-sm opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 group-data-unavailable/row:hidden ${
-                variant === 'playlist' ? 'bg-lockup-hover text-white' : 'text-primary'
-              }`}
-              aria-label={playing ? `Pause ${track.title}` : `Play ${track.title}`}
-              onClick={onPlay}
-              disabled={!!unavailable}
-            >
-              {playing ? <PauseIcon size={variant === 'playlist' ? 18 : 16} /> : <PlayIcon size={variant === 'playlist' ? 18 : 16} />}
-            </button>
-          )}
+          <button
+            className={`absolute inset-0 grid place-items-center rounded-artwork-sm opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 group-data-unavailable/row:hidden ${
+              variant === 'playlist' ? 'bg-lockup-hover text-white' : 'text-primary'
+            }`}
+            aria-label={playing ? `Pause ${track.title}` : `Play ${track.title}`}
+            onClick={onPlay}
+            disabled={!!unavailable}
+          >
+            {playing ? <PauseIcon size={variant === 'playlist' ? 18 : 16} /> : <PlayIcon size={variant === 'playlist' ? 18 : 16} />}
+          </button>
         </div>
         <div
           className={`flex min-w-0 flex-col ${dimmed} group-data-[unavailable=matching]/row:animate-matching motion-reduce:group-data-[unavailable=matching]/row:animate-none`}
@@ -179,12 +175,12 @@ export function Row({ track, variant, position, fallbackArtwork, fallbackArtists
       </div>
       {variant === 'playlist' && (
         <>
-          <div className={`${secondary} ${dimmed}`} inert={!!grip}>
+          <div className={`${secondary} ${dimmed}`}>
             <span className="truncate type-body">
               <Artists artists={track.artists} />
             </span>
           </div>
-          <div className={`${tertiary} ${dimmed}`} inert={!!grip}>
+          <div className={`${tertiary} ${dimmed}`}>
             <span className="truncate type-body">
               {track.album &&
                 (albumHref(track.album.id) ? (
@@ -199,25 +195,24 @@ export function Row({ track, variant, position, fallbackArtwork, fallbackArtists
         </>
       )}
       <div className={`${cell} ${time[variant]} ${dimmed}`}>
-        {grip ?? (
-          <>
-            {/* The ⋯ button (TrackMenu) takes the time's place on hover, as Apple's rows do. */}
-            <span className={unavailable ? undefined : 'group-focus-within/row:invisible group-hover/row:invisible group-has-[[data-open]]/row:invisible'}>
-              {unavailable === 'missing' ? 'Not found' : formatDuration(track.durationSec)}
-            </span>
-            {!unavailable && (
-              <TrackMenu
-                track={prepareTrack(track, { fallbackArtwork, fallbackArtists, source })}
-                source={source}
-                className="absolute end-2.5 hidden size-7 place-items-center rounded-full text-key group-focus-within/row:grid group-hover/row:grid hover:bg-quinary data-open:grid"
-              />
-            )}
-          </>
+        {/* The ⋯ button (TrackMenu) takes the time's place on hover, as Apple's rows do. */}
+        <span className={unavailable ? undefined : 'group-focus-within/row:invisible group-hover/row:invisible group-has-[[data-open]]/row:invisible'}>
+          {unavailable === 'missing' ? 'Not found' : formatDuration(track.durationSec)}
+        </span>
+        {!unavailable && (
+          <TrackMenu
+            track={prepareTrack(track, { fallbackArtwork, fallbackArtists, source })}
+            source={source}
+            className="absolute end-2.5 hidden size-7 place-items-center rounded-full text-key group-focus-within/row:grid group-hover/row:grid hover:bg-quinary data-open:grid"
+          />
         )}
       </div>
     </div>
   );
 }
+
+/** For a list that draws the rows itself (Reorder Songs). */
+export { Row as TrackRow };
 
 function Header() {
   return (
