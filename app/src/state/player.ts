@@ -1467,9 +1467,9 @@ async function startAt(
     if (token !== loadToken || remote()) return;
     const deck = all[active]!;
     all[1 - active]!.engine.stop().catch(() => {});
+    if (startSec === 0) startSec = episodeStartSec(entry.track);
     deck.gain = 1;
     applyVolumes();
-    if (startSec === 0) startSec = episodeStartSec(entry.track);
     const track = await deck.engine.load(entry.track.videoId, { startSec, autoplay, meta: metaOf(entry.track), inParty: inParty() });
     if (token !== loadToken || remote()) {
       if (remote()) void deck.engine.stop().catch(() => {});
