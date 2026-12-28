@@ -55,6 +55,19 @@ describe('HomeShelvesSettings', () => {
     expect(button('Move Similar to… down').disabled).toBe(true);
   });
 
+  it('moves a shelf several places from its grip', () => {
+    const pointer = (target: EventTarget, type: string, clientY: number) =>
+      act(() => void target.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, pointerId: 1, clientY })));
+    vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.tagName === 'LI' ? [...this.parentElement!.children].indexOf(this) * 50 : 0;
+    });
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(50);
+    pointer(button('Reorder Listen again'), 'pointerdown', 125);
+    pointer(window, 'pointerup', 10);
+    expect(rows()).toEqual(['Listen again', 'Quick picks', 'Similar to…']);
+    expect(useHomeShelves.getState().order).toEqual(['t:listen again', 't:quick picks', 't:portishead']);
+  });
+
   it('switches a shelf off', () => {
     act(() => toggle('Quick picks').click());
     expect(useHomeShelves.getState().disabled).toEqual(['t:quick picks']);

@@ -90,7 +90,8 @@ interface HomeShelves extends Layout {
   /** Entries in the feed Home last loaded, in its order (not saved), for "Not on Home right now". */
   present: string[];
   noteShelves: (shelves: readonly ShelfLike[]) => void;
-  move: (id: string, by: -1 | 1) => void;
+  /** Moves a shelf by that many places. */
+  move: (id: string, by: number) => void;
   setEnabled: (id: string, on: boolean) => void;
   hydrate: (saved: Partial<Layout>) => void;
   reset: () => void;
@@ -164,7 +165,7 @@ export const useHomeShelves = create<HomeShelves>()((set, get) => {
       const at = order.indexOf(id);
       const to = at + by;
       if (at < 0 || to < 0 || to >= order.length) return;
-      [order[at], order[to]] = [order[to]!, order[at]!];
+      order.splice(to, 0, ...order.splice(at, 1));
       save({ order });
     },
     setEnabled: (id, on) => save({ disabled: on ? get().disabled.filter((d) => d !== id) : [...new Set([...get().disabled, id])] }),
