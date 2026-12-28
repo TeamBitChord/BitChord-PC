@@ -125,6 +125,19 @@ describe('ReorderList', () => {
     expect(document.activeElement).toBe(grip('a'));
   });
 
+  it("gives a row its own transitions back once it has landed", () => {
+    vi.mocked(window.matchMedia).mockReturnValue({ matches: false } as MediaQueryList);
+    pointer(grip('a'), 'pointerdown', 25);
+    pointer(window, 'pointerup', 130);
+    expect(row('a').style.transition).toContain('transform');
+    const ended = (target: Element) =>
+      act(() => void target.dispatchEvent(Object.assign(new Event('transitionend', { bubbles: true }), { propertyName: 'transform' })));
+    ended(grip('a'));
+    expect(row('a').style.transition).toContain('transform');
+    ended(row('a'));
+    expect(row('a').style.transition).toBe('');
+  });
+
   it('holds still while disabled', () => {
     act(() => root.render(<List disabled />));
     pointer(grip('a'), 'pointerdown', 25);

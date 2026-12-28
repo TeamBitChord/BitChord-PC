@@ -34,7 +34,7 @@ export function HomeShelvesSettings({ onClose }: { onClose: () => void }) {
                   </span>
                   <div className="flex flex-none items-center gap-3">
                     {/* The way to move a shelf without dragging: there on hover, on focus, and always for touch. */}
-                    <span className="flex flex-none items-center gap-0.5 opacity-0 transition-opacity duration-150 group-focus-within/shelf:opacity-100 group-hover/shelf:opacity-100 pointer-coarse:opacity-100">
+                    <span className="flex flex-none items-center gap-0.5 opacity-0 transition-opacity duration-150 group-focus-within/shelf:opacity-100 group-hover/shelf:opacity-100 any-pointer-coarse:opacity-100">
                       <button type="button" className={moveButton} aria-label={`Move ${name} up`} disabled={index === 0} onClick={() => move(id, -1)}>
                         <ArrowUp size={14} />
                       </button>
