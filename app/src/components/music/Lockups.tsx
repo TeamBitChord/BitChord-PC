@@ -190,6 +190,7 @@ export function CircleLockup({ item, width = 160 }: { item: MusicItem; width?: n
 /** A song row inside a shelf (report §2, track lockup): 40px art, title, byline. */
 export function TrackLockup({ item, onPlay }: { item: MusicItem; onPlay?: () => void }) {
   const playable = isPlayable(item);
+  const mark = useEpisodeMark(item.id, item.kind === 'episode');
   const current = usePlayer(
     (s) =>
       playable &&
@@ -202,7 +203,6 @@ export function TrackLockup({ item, onPlay }: { item: MusicItem; onPlay?: () => 
   );
   const playing = usePlayer((s) => current && (s.status === 'playing' || s.status === 'buffering'));
   const togglePlay = usePlayer((s) => s.togglePlay);
-  const mark = useEpisodeMark(item.id, item.kind === 'episode');
   const play = onPlay ?? (() => playTrack(item));
   const onArtClick = () => (current ? togglePlay() : play());
   return (
