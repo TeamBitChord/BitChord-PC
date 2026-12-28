@@ -26,6 +26,9 @@ interface UiState {
   /** The sidebar as a drawer, below 484px where it's otherwise hidden. */
   drawerOpen: boolean;
   setDrawerOpen: (open: boolean) => void;
+  /** The sidebar shrunk to its icons, from 484px up (the `rail:` variant in global.css); remembered. */
+  sidebarCollapsed: boolean;
+  setSidebarCollapsed: (collapsed: boolean) => void;
   /** The extension install banner, dismissed for this tab only. */
   installBannerDismissed: boolean;
   dismissInstallBanner: () => void;
@@ -51,6 +54,7 @@ const BANNER_KEY = 'bitchord:install-banner-dismissed';
 const THEME_KEY = 'bitchord:theme';
 const FS_PANEL_KEY = 'bitchord:fs-panel';
 const FS_THEME_KEY = 'bitchord:fs-theme';
+const SIDEBAR_KEY = 'bitchord:sidebar-collapsed';
 
 function readInitialFsPanel(): FullScreenPanel {
   const saved = localStorage.getItem(FS_PANEL_KEY);
@@ -88,6 +92,17 @@ function readInitialTheme(): ThemePreference {
   return pref;
 }
 
+function applySidebar(collapsed: boolean) {
+  if (collapsed) document.documentElement.dataset.sidebar = 'collapsed';
+  else delete document.documentElement.dataset.sidebar;
+}
+
+function readInitialSidebar(): boolean {
+  const collapsed = localStorage.getItem(SIDEBAR_KEY) === '1';
+  applySidebar(collapsed);
+  return collapsed;
+}
+
 export const useUi = create<UiState>()((set) => ({
   sidePanel: null,
   toggleSidePanel: (panel) => set((s) => ({ sidePanel: s.sidePanel === panel ? null : panel })),
@@ -119,6 +134,13 @@ export const useUi = create<UiState>()((set) => ({
     set((s) => (s.fullScreenPhase === 'closing' ? { fullScreenPhase: 'closed', fullScreen: false } : s)),
   drawerOpen: false,
   setDrawerOpen: (drawerOpen) => set({ drawerOpen }),
+  sidebarCollapsed: readInitialSidebar(),
+  setSidebarCollapsed: (sidebarCollapsed) => {
+    if (sidebarCollapsed) localStorage.setItem(SIDEBAR_KEY, '1');
+    else localStorage.removeItem(SIDEBAR_KEY);
+    applySidebar(sidebarCollapsed);
+    set({ sidebarCollapsed });
+  },
   installBannerDismissed: sessionStorage.getItem(BANNER_KEY) === '1',
   dismissInstallBanner: () => {
     sessionStorage.setItem(BANNER_KEY, '1');
