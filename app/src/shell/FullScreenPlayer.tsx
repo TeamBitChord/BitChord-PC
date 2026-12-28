@@ -940,6 +940,11 @@ export function FullScreenPlayer() {
         className={`absolute top-0 left-0 z-2 h-14 w-14 cursor-pointer touch-none transition-opacity duration-300 focus-visible:outline-none${hidden}`}
         aria-label="Close"
         title="Close"
+        // A red cross marks the invisible region; plain pointer stays the fallback.
+        style={{
+          cursor:
+            'url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'28\' height=\'28\'%3E%3Cpath d=\'M8 8l12 12M20 8L8 20\' stroke=\'%23ff3b30\' stroke-width=\'3\' stroke-linecap=\'round\'/%3E%3C/svg%3E") 14 14, pointer',
+        }}
         onClick={() => setFullScreen(false)}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
