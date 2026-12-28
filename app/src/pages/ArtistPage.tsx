@@ -1,8 +1,9 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useMemo, useState, type CSSProperties } from 'react';
-import { useParams } from 'react-router';
+import { useNavigate, useParams } from 'react-router';
+import { ChevronLeft } from 'lucide-react';
 import { PrefetchLink } from '@/components/PrefetchLink';
-import { BackButton, overlayGlassButtonClass } from '@/components/BackButton';
+import { frostedGroupClass, frostedSegmentClass, navigateBack } from '@/components/BackButton';
 import { ShareIcon } from '@/components/icons/MenuIcons';
 import { PlayIcon } from '@/components/icons/Transport';
 import { desktop } from '@/desktop';
@@ -363,7 +364,7 @@ function ArtistName({
   return (
     <div className="flex w-full flex-col items-center">
       <h1
-        className="type-header-emphasized text-[clamp(34px,5vw,64px)] leading-[1.05] text-primary [[data-tint=dark]_&]:[text-shadow:0_2px_20px_#00000059] [[data-theme=dark]_&]:[text-shadow:0_2px_20px_#00000059] [[data-tint=light]_&]:[text-shadow:none] data-logo:w-full data-logo:[text-shadow:none]"
+        className="type-header-emphasized text-[clamp(34px,5vw,64px)] leading-[1.05] text-primary [[data-tint=dark]_&]:[text-shadow:0_2px_20px_#00000059] [[data-theme=dark]_&]:[text-shadow:0_2px_20px_#00000059] [[data-theme=amoled]_&]:[text-shadow:0_2px_20px_#00000059] [[data-tint=light]_&]:[text-shadow:none] data-logo:w-full data-logo:[text-shadow:none]"
         data-logo={imageShown || undefined}
       >
         {!imageShown && name}
@@ -441,6 +442,7 @@ function AboutSignature({
  */
 export default function ArtistPage() {
   const id = decodeURIComponent(useParams().id ?? '');
+  const navigate = useNavigate();
   const { missing } = useYouTubeReady();
   const artist = useArtist(id);
   const apple = useAppleArtistArt(artist.data?.name);
@@ -518,7 +520,6 @@ export default function ArtistPage() {
     appleMatch ?? (apple ? { width: apple.heroAspect, height: 1 } : null),
   );
 
-  const hasWindowControls = Boolean(desktop?.windowControls && desktop.platform !== 'darwin');
   const shareUrl = data.id.startsWith('UC')
     ? `https://music.youtube.com/channel/${data.id}`
     : `https://music.youtube.com/browse/${data.id}`;
@@ -535,17 +536,27 @@ export default function ArtistPage() {
         className="relative w-full min-h-[340px] max-h-[min(704px,82vh)] overflow-hidden"
         style={heroGlassStyle}
       >
-        <BackButton variant="overlay" className="absolute top-4 left-(--body-gutter) z-2" />
-        <button
-          type="button"
-          className={`${overlayGlassButtonClass} absolute ${hasWindowControls ? 'top-[52px]' : 'top-4'} right-(--body-gutter) z-2`}
-          style={{ WebkitAppRegion: 'no-drag' } as CSSProperties}
-          aria-label="Share artist"
-          title="Share"
-          onClick={() => void copyText(shareUrl, 'Link copied')}
-        >
-          <ShareIcon size={17} />
-        </button>
+        <div className={`${frostedGroupClass} absolute top-4 left-(--body-gutter) z-2 bg-black/40`} role="group" aria-label="Page actions">
+          <button
+            type="button"
+            aria-label="Back"
+            title="Back"
+            onClick={() => navigateBack(navigate)}
+            className={`${frostedSegmentClass} rounded-l-[10px] text-white`}
+          >
+            <ChevronLeft size={18} strokeWidth={2.2} />
+          </button>
+          <button
+            type="button"
+            className={`${frostedSegmentClass} rounded-r-[10px] text-white`}
+            style={{ WebkitAppRegion: 'no-drag' } as CSSProperties}
+            aria-label="Share artist"
+            title="Share"
+            onClick={() => void copyText(shareUrl, 'Link copied')}
+          >
+            <ShareIcon size={17} />
+          </button>
+        </div>
         <div className="relative size-full">
           {ytHeroSrc && (
             <img
