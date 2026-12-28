@@ -566,6 +566,8 @@ function DownloadMenuRow({ track, onClose }: { track: Track; onClose: () => void
     wasDownloading.current = false;
   }, [downloading, downloadedPath, failure, onClose]);
 
+  // A Local Music file is on this computer already.
+  if (isLocalId(track.videoId)) return null;
   if (downloading !== undefined) {
     const pct = downloading > 0 ? `${Math.round(downloading * 100)}%` : undefined;
     return (
@@ -745,7 +747,7 @@ function TrackMenuItems({
       <MenuItem icon={<PlayLastIcon size={17} />} onSelect={() => (onClose(), addToQueue([track]), toast('Added to queue'))}>
         Add to queue
       </MenuItem>
-      {!isLocalId(track.videoId) && <DownloadMenuRow track={track} onClose={onClose} />}
+      <DownloadMenuRow track={track} onClose={onClose} />
       {historyToken && (
         <MenuItem
           icon={<HistoryIcon size={17} />}
