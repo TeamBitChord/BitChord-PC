@@ -66,6 +66,18 @@ describe('ContentSettingsPage', () => {
     expect(rows).toEqual(['Customize Home', 'Prefer Music Only', 'Hide Recents']);
   });
 
+  it('toggles once when tapping the visible switch', () => {
+    render();
+    const input = toggle('Hide Recents');
+    const switchVisual = input.parentElement as HTMLElement;
+    act(() => switchVisual.click());
+    expect(usePlayer.getState().hideRecents).toBe(true);
+    expect(input.checked).toBe(true);
+    act(() => switchVisual.click());
+    expect(usePlayer.getState().hideRecents).toBe(false);
+    expect(input.checked).toBe(false);
+  });
+
   it('persists the switches in player settings and localStorage', () => {
     render();
     flip(toggle('Hide Recents'));

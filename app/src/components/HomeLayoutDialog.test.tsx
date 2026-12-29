@@ -67,6 +67,31 @@ describe('HomeLayoutDialog', () => {
     expect(switchInput.checked).toBe(false);
   });
 
+  it('toggles visibility when the switch itself is tapped', () => {
+    const onClose = vi.fn();
+    renderDialog(onClose);
+    const d = dialog()!;
+    const switchInput = d.querySelector('input[type=checkbox]') as HTMLInputElement;
+    const switchVisual = switchInput.parentElement as HTMLElement;
+    expect(switchInput.checked).toBe(true);
+    act(() => switchVisual.click());
+    expect(switchInput.checked).toBe(false);
+    expect(useHomeLayout.getState().layout.sections[0]?.visible).toBe(false);
+    act(() => switchVisual.click());
+    expect(switchInput.checked).toBe(true);
+    expect(useHomeLayout.getState().layout.sections[0]?.visible).toBe(true);
+  });
+
+  it('toggles visibility on row title and persists immediately', () => {
+    const onClose = vi.fn();
+    renderDialog(onClose);
+    const d = dialog()!;
+    const title = Array.from(d.querySelectorAll('button')).find((b) => b.textContent === 'Recents')!;
+    act(() => title.click());
+    expect(useHomeLayout.getState().layout.sections[0]?.visible).toBe(false);
+    expect(localStorage.getItem('bitchord:home-layout')).toContain('"visible":false');
+  });
+
   it('closes on Done', () => {
     const onClose = vi.fn();
     renderDialog(onClose);

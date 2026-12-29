@@ -108,7 +108,20 @@ export function LiquidSwitch({ checked, onChange, disabled = false }: LiquidSwit
         if (suppressClickRef.current) {
           suppressClickRef.current = false;
           e.preventDefault();
+          e.stopPropagation();
+          return;
         }
+        if (disabled) return;
+        // The hidden input handles its own change (keyboard and direct clicks).
+        if (e.target instanceof HTMLInputElement) return;
+        // When a row's <label> wraps this switch, its activation already toggles
+        // the checkbox; prevent a second toggle.
+        if (e.currentTarget.closest('label')) return;
+        // A tap on the visible switch toggles it, like any other button.
+        e.preventDefault();
+        e.stopPropagation();
+        triggerPulse();
+        onChange(!checked);
       }}
     >
       <input
