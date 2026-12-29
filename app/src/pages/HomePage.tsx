@@ -1,21 +1,19 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { PageHeader } from '@/components/PageHeader';
-import { Shelves, TrackShelf } from '@/components/music/ShelfView';
+import { ShelfView, TrackShelf } from '@/components/music/ShelfView';
 import { LoadError, LoadMoreError, NeedsExtension } from '@/components/music/States';
 import { useHome, useLibrary, useYouTubeReady } from '@/data/music/queries';
-import type { Track } from '@/data/music/types';
 import { HomeSkeleton } from '@/skeletons/PageSkeletons';
 import { ShelfSkeleton } from '@/skeletons/ShelfSkeleton';
+import { useHomeLayout } from '@/data/homeLayout';
+import { arrange, keyForShelf, HomeLayout } from '@/data/homeLayout';
+import { homeNaturalSections, RECENT_TITLE, RECENT_LIMIT } from '@/data/homeSections';
+import { usePlayer } from '@/state/player';
+import type { Shelf, Track } from '@/data/music/types';
 
-const RECENT_TITLE = 'Recently Played';
-const RECENT_LIMIT = 20;
 const RECENT_SOURCE = { title: RECENT_TITLE, type: 'home' as const };
 
-/**
- * The account's listening history, newest first, one row per song
- * (YtMusicRepository.recentlyPlayed): the first 20, signed in only. The same
- * query as Library's Recently Played, so either page warms the other.
- */
+/** The account's listening history, newest first, one row per song. */
 function useRecentlyPlayed(): Track[] {
   const history = useLibrary('recent');
   const first = history.data?.pages[0]?.data.tracks ?? [];
@@ -28,10 +26,29 @@ export default function HomePage() {
   const { missing } = useYouTubeReady();
   const home = useHome();
   const recent = useRecentlyPlayed();
+  const hideRecents = usePlayer((s) => s.hideRecents);
+  const layout = useHomeLayout((s) => s.layout);
   const sentinel = useRef<HTMLDivElement>(null);
 
-  // Loads the next shelves before the bottom comes into view; after a failed
-  // page it waits for Try Again rather than retrying on every scroll.
+  const feedShelves = useMemo(() => home.data?.pages.flatMap((page) => page.data) ?? [], [home.data]);
+
+  const shelves = useMemo(() => {
+    // A dedicated Recents row (drawn from history) replaces YouTube's stale one.
+    const withoutStaleRecents = feedShelves.filter(
+      (s) => recent.length === 0 || hideRecents || s.title.trim().toLowerCase() !== RECENT_TITLE.toLowerCase(),
+    );
+    return !hideRecents && recent.length > 0
+      ? [{ title: RECENT_TITLE }, ...withoutStaleRecents]
+      : withoutStaleRecents;
+  }, [feedShelves, recent, hideRecents]);
+
+  const natural = useMemo(
+    () => homeNaturalSections(shelves, { includeRecents: !hideRecents }),
+    [shelves, hideRecents],
+  );
+  const arranged = useMemo(() => arrange(layout, natural), [layout, natural]);
+
+  // Loads the next shelves before the bottom comes into view.
   useEffect(() => {
     const el = sentinel.current;
     if (!el || !home.hasNextPage || home.isFetchNextPageError) return;
@@ -53,7 +70,6 @@ export default function HomePage() {
       </>
     );
   }
-  // Only a failed first page replaces the feed; a later one is shown under it.
   if (home.isError && !home.data) {
     return (
       <>
@@ -64,15 +80,28 @@ export default function HomePage() {
   }
   if (!home.data) return <HomeSkeleton />;
 
-  // YouTube's feed can carry its own, older Recently Played; the history wins, as on the phone.
-  const shelves = home.data.pages
-    .flatMap((page) => page.data)
-    .filter((shelf) => !(recent.length > 0 && shelf.title.trim().toLowerCase() === RECENT_TITLE.toLowerCase()));
+  const showRecents = !hideRecents && layout.isVisible(HomeLayout.RECENTS);
+  const shelfByKey = new Map<string, Shelf>(
+    feedShelves
+      .filter((s) => !(!hideRecents && recent.length > 0 && s.title.trim().toLowerCase() === RECENT_TITLE.toLowerCase()))
+      .map((s) => [keyForShelf(s.title, RECENT_TITLE), s]),
+  );
+
   return (
     <>
       <PageHeader title="Home" />
-      {recent.length > 0 && <TrackShelf title={RECENT_TITLE} to="/library/recent" tracks={recent} source={RECENT_SOURCE} />}
-      <Shelves shelves={shelves} />
+      {arranged.map((section) => {
+        if (section.key === HomeLayout.RECENTS) {
+          if (!showRecents) return null;
+          if (recent.length > 0) {
+            return <TrackShelf key="recents" title={RECENT_TITLE} to="/library/recent" tracks={recent} source={RECENT_SOURCE} />;
+          }
+          const feedRecents = shelfByKey.get(HomeLayout.RECENTS);
+          return feedRecents ? <ShelfView key="recents" shelf={feedRecents} /> : null;
+        }
+        const shelf = shelfByKey.get(section.key);
+        return shelf ? <ShelfView key={section.key} shelf={shelf} /> : null;
+      })}
       <div ref={sentinel} />
       {home.isFetchingNextPage && <ShelfSkeleton kind="square" />}
       {home.isFetchNextPageError && <LoadMoreError onRetry={() => void home.fetchNextPage()} />}

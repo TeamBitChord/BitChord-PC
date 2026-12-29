@@ -78,17 +78,25 @@ export default function SettingsPage() {
   const [query, setQuery] = useState('');
   const q = query.trim().toLowerCase();
   const match = (title: string) => !q || title.toLowerCase().includes(q);
+  /** Android's Content Preferences rows are searchable from Settings by their keywords. */
+  const contentKeywords = [
+    'content preferences', 'customize home', 'home', 'feed', 'sections', 'reorder', 'layout',
+    'prefer music only', 'video', 'audio', 'music video', 'convert', 'song', 'replace', 'track',
+    'hide recents', 'recents', 'recent', 'history',
+  ];
   const accountMatch = match('Accounts') || match('Account & Integrations');
   const listenTogetherMatch = match('Listen Together');
   const addonsMatch = config.desktop && (match('Addons') || match('Sources'));
   const desktopMatch = config.desktop && (match('Desktop') || match('Tray') || match('Menu Bar'));
   const playbackMatch =
     match('Playback') || (config.desktop && (match('Bit-Perfect') || match('Bit Perfect') || match('DAC') || match('WASAPI')));
+  const contentMatch = match('Content Preferences') || (!q ? false : contentKeywords.some((word) => word.includes(q) || q.includes(word)));
   const generalMatch =
     addonsMatch ||
     desktopMatch ||
     playbackMatch ||
-    ['Downloads', 'Content Preference', 'Appearance'].some((title) => match(title));
+    contentMatch ||
+    ['Downloads', 'Appearance'].some((title) => match(title));
   const connectMatch = config.desktop && match('Connect to Phone');
   const anyMatch = accountMatch || listenTogetherMatch || connectMatch || generalMatch;
 
@@ -148,8 +156,8 @@ export default function SettingsPage() {
             {playbackMatch && (
               <LinkRow to="/settings/playback" icon={<PlayCircle size={20} />} title="Playback" value="Autoplay, crossfade, Automix" />
             )}
-            {match('Content Preference') && (
-              <LinkRow to="/settings/content" icon={<Video size={20} />} title="Content Preference" value="Music-only playback" />
+            {contentMatch && (
+              <LinkRow to="/settings/content" icon={<Video size={20} />} title="Content Preferences" value="Home sections, music-only playback" />
             )}
             {match('Appearance') && (
               <LinkRow to="/settings/appearance" icon={<Palette size={20} />} title="Appearance" value="Theme and artwork" />
