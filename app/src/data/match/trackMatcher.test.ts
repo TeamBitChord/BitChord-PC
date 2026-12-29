@@ -148,6 +148,31 @@ describe('TrackMatcher', () => {
     // One word of a longer aside is not the whole title.
     expect(matches(song('Night', 'Singer', '4:20'), '夜に駆ける (Racing Into The Night)', 'Singer', 260)).toBe(false);
   });
+
+  it('refuses uncredited candidates when matching a video with a known artist', () => {
+    const uncredited = song('Kings & Queens', '', '2:40', 'KIZZT');
+    const credited = song('Kings & Queens', 'Ava Max', '2:43', 'Heaven & Hell');
+    expect(
+      best([uncredited], { title: 'Kings & Queens', artist: 'Ava Max', durationSec: 162, isVideo: true }),
+    ).toBeNull();
+    expect(
+      best([uncredited, credited], { title: 'Kings & Queens', artist: 'Ava Max', durationSec: 162, isVideo: true }),
+    ).toBe(credited);
+  });
+
+  it('refuses candidates whose artist reduces to empty after dropping single-letter tokens', () => {
+    // Punctuated initialisms like "D.E.A.R." reduce to empty in artistNames()
+    // and must not score as a verified artist match or get video-drift allowance.
+    const initialismArtist = song('Talk to Me (First Contact Radio)', 'D.E.A.R.', '3:40');
+    const credited = song('Talk To Me', 'Young Stunners', '4:36');
+    expect(
+      best([initialismArtist], { title: 'Talk To Me', artist: 'Young Stunners', durationSec: 278, isVideo: true }),
+    ).toBeNull();
+    expect(matches(initialismArtist, 'Talk To Me', 'Young Stunners', 278)).toBe(false);
+    expect(
+      best([initialismArtist, credited], { title: 'Talk To Me', artist: 'Young Stunners', durationSec: 278, isVideo: true }),
+    ).toBe(credited);
+  });
 });
 
 describe('Latin accents (TrackMatcherAccentsTest)', () => {

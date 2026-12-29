@@ -482,7 +482,8 @@ export function romajiOf(text: string): string {
 function artistScore(wanted: string, got: string): number | null {
   const want = artistNames(wanted);
   const have = artistNames(got);
-  if (!want.length || !have.length) return 0;
+  if (!want.length) return 0;
+  if (!have.length) return null;
   if (!sharesArtist(wanted, got)) return null;
   const key = (names: string[][]) => names.map((n) => n.join(' ')).sort().join('|');
   return key(want) === key(have) ? ARTIST_EXACT : ARTIST_SHARED;
