@@ -1,4 +1,9 @@
 import { create } from 'zustand';
+import {
+  normalizeRomanizedLanguages,
+  type RomanizedLanguage,
+  type RomanizedLanguages,
+} from './beautiful/languages';
 import { LYRICS_SOURCES, orderedSources, type LyricsSourceId } from './sources';
 
 export const MIN_LYRICS_OFFSET_MS = -5_000;
@@ -36,16 +41,52 @@ interface LyricsSettings {
   preferSyllables: boolean;
   /** Positive values delay synced lyrics; negative values bring them forward. */
   offsetMs: number;
+  /** Replace the whole lyrics block with the Apple Music-style view (shell/BeautifulLyrics.tsx) instead of am-lyrics. */
+  beautifulLyrics: boolean;
+  /** Show the translated row under each line in the Beautiful Lyrics view. */
+  showTranslations: boolean;
+  /** Reveal each translated row only when its line is sung, instead of ahead of time. */
+  revealTranslations: boolean;
+  /** Per-language Beautiful Lyrics romanization, as upstream remembers it. */
+  romanizedLanguages: RomanizedLanguages;
   setEnabled: (id: LyricsSourceId, on: boolean) => void;
   move: (id: LyricsSourceId, by: -1 | 1) => void;
   setPreferSyllables: (on: boolean) => void;
   setOffsetMs: (ms: number) => void;
-  hydrate: (saved: Partial<Pick<LyricsSettings, 'order' | 'disabled' | 'preferSyllables' | 'offsetMs'>>) => void;
+  setBeautifulLyrics: (on: boolean) => void;
+  setShowTranslations: (on: boolean) => void;
+  setRevealTranslations: (on: boolean) => void;
+  setRomanizedLanguage: (language: RomanizedLanguage, on: boolean) => void;
+  hydrate: (
+    saved: Partial<
+      Pick<
+        LyricsSettings,
+        | 'order'
+        | 'disabled'
+        | 'preferSyllables'
+        | 'offsetMs'
+        | 'beautifulLyrics'
+        | 'showTranslations'
+        | 'revealTranslations'
+        | 'romanizedLanguages'
+      >
+    >,
+  ) => void;
   reset: () => void;
 }
 
 const KEY = 'bitchord:lyrics';
-type Saved = Pick<LyricsSettings, 'order' | 'disabled' | 'preferSyllables' | 'offsetMs'>;
+type Saved = Pick<
+  LyricsSettings,
+  | 'order'
+  | 'disabled'
+  | 'preferSyllables'
+  | 'offsetMs'
+  | 'beautifulLyrics'
+  | 'showTranslations'
+  | 'revealTranslations'
+  | 'romanizedLanguages'
+>;
 const OFFERED = new Set<string>(LYRICS_SOURCES.map((s) => s.id));
 
 const DEFAULTS: Saved = {
@@ -53,6 +94,10 @@ const DEFAULTS: Saved = {
   disabled: [],
   preferSyllables: false,
   offsetMs: 0,
+  beautifulLyrics: false,
+  showTranslations: true,
+  revealTranslations: true,
+  romanizedLanguages: { Chinese: false, Japanese: false, Korean: false },
 };
 
 function sanitize(saved: Partial<Saved>): Saved {
@@ -61,6 +106,12 @@ function sanitize(saved: Partial<Saved>): Saved {
     disabled: (saved.disabled ?? DEFAULTS.disabled).filter((id): id is LyricsSourceId => OFFERED.has(id)),
     preferSyllables: typeof saved.preferSyllables === 'boolean' ? saved.preferSyllables : DEFAULTS.preferSyllables,
     offsetMs: typeof saved.offsetMs === 'number' ? normalizeLyricsOffsetMs(saved.offsetMs) : DEFAULTS.offsetMs,
+    beautifulLyrics: typeof saved.beautifulLyrics === 'boolean' ? saved.beautifulLyrics : DEFAULTS.beautifulLyrics,
+    showTranslations:
+      typeof saved.showTranslations === 'boolean' ? saved.showTranslations : DEFAULTS.showTranslations,
+    revealTranslations:
+      typeof saved.revealTranslations === 'boolean' ? saved.revealTranslations : DEFAULTS.revealTranslations,
+    romanizedLanguages: normalizeRomanizedLanguages(saved.romanizedLanguages),
   };
 }
 
@@ -75,8 +126,11 @@ function load(): Saved {
 export const useLyricsSettings = create<LyricsSettings>()((set, get) => {
   const save = (change: Partial<Saved>) => {
     set(change);
-    const { order, disabled, preferSyllables, offsetMs } = get();
-    localStorage.setItem(KEY, JSON.stringify({ order, disabled, preferSyllables, offsetMs }));
+    const { order, disabled, preferSyllables, offsetMs, beautifulLyrics, showTranslations, revealTranslations, romanizedLanguages } = get();
+    localStorage.setItem(
+      KEY,
+      JSON.stringify({ order, disabled, preferSyllables, offsetMs, beautifulLyrics, showTranslations, revealTranslations, romanizedLanguages }),
+    );
   };
   return {
     ...load(),
@@ -94,9 +148,25 @@ export const useLyricsSettings = create<LyricsSettings>()((set, get) => {
       const normalized = normalizeLyricsOffsetMs(value);
       if (normalized !== get().offsetMs) save({ offsetMs: normalized });
     },
+    setBeautifulLyrics: (beautifulLyrics) => save({ beautifulLyrics }),
+    setShowTranslations: (showTranslations) => save({ showTranslations }),
+    setRevealTranslations: (revealTranslations) => save({ revealTranslations }),
+    setRomanizedLanguage: (language, on) => save({ romanizedLanguages: { ...get().romanizedLanguages, [language]: on } }),
     hydrate: (saved) => {
       const current = get();
-      save(sanitize({ order: current.order, disabled: current.disabled, preferSyllables: current.preferSyllables, offsetMs: current.offsetMs, ...saved }));
+      save(
+        sanitize({
+          order: current.order,
+          disabled: current.disabled,
+          preferSyllables: current.preferSyllables,
+          offsetMs: current.offsetMs,
+          beautifulLyrics: current.beautifulLyrics,
+          showTranslations: current.showTranslations,
+          revealTranslations: current.revealTranslations,
+          romanizedLanguages: current.romanizedLanguages,
+          ...saved,
+        }),
+      );
     },
     reset: () => save({ order: DEFAULTS.order, disabled: DEFAULTS.disabled, preferSyllables: DEFAULTS.preferSyllables }),
   };

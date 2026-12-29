@@ -1,5 +1,4 @@
-﻿import { ChevronDown, Maximize, Minimize } from 'lucide-react';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+﻿import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { useLocation } from 'react-router';
 import {
   BackwardIcon,
@@ -28,6 +27,7 @@ import { desktop } from '@/desktop';
 import { useHasVideo } from '@/state/video';
 import { useLyrics } from '@/lyrics/useLyrics';
 import { Credits, PageLink, pageLink } from './Lcd';
+import { frostedGroupClass, frostedSegmentClass } from '../components/BackButton';
 import { LyricsPanel, preloadLyricFont } from './LyricsPanel';
 import { MeshBackdrop } from './MeshBackdrop';
 import { MixingLabel } from './MixingLabel';
@@ -119,7 +119,7 @@ function Scrubber({ paused = false }: { paused?: boolean }) {
       {/* A taller hit area than the line it carries. */}
       <div className="group/hit flex h-4 cursor-pointer touch-none items-center" {...handlers}>
         <div
-          className="relative h-1 flex-1 overflow-hidden rounded-pill bg-quaternary transition-[height] duration-120 ease-in group-hover/hit:h-2 group-data-dragging/scrub:h-2"
+          className="relative h-1.5 flex-1 overflow-hidden rounded-pill bg-quaternary transition-[height] duration-120 ease-in group-hover/hit:h-2.5 group-data-dragging/scrub:h-2.5"
           aria-hidden="true"
         >
           <MixWindowHighlight />
@@ -150,6 +150,129 @@ function Scrubber({ paused = false }: { paused?: boolean }) {
       </div>
     </div>
   );
+}
+
+/** The track's name: truncated, or scrolling in place when too long for the column. */
+function MarqueeTitle({
+  title,
+  href,
+  resolve,
+  className,
+}: {
+  title: string;
+  href: string | null;
+  resolve: () => Promise<string>;
+  className: string;
+}) {
+  const box = useRef<HTMLSpanElement>(null);
+  const copy = useRef<HTMLSpanElement>(null);
+  const track = useRef<HTMLSpanElement>(null);
+  // 0 when the name fits; otherwise the scrolling seconds, paced by its width.
+  const [loopSec, setLoopSec] = useState(0);
+  useLayoutEffect(() => {
+    // The truncating span clips, and clipped boxes don't report their text's
+    // width — so measure the text node itself with a Range instead.
+    const check = () => {
+      const view = box.current;
+      const node = copy.current?.firstChild;
+      if (!view || !node) return;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const textW = range.getBoundingClientRect().width;
+      const overflow = textW - view.clientWidth;
+      setLoopSec(overflow > 1 ? Math.min(18, Math.max(5, (textW + 32) / 45)) : 0);
+    };
+    check();
+    const el = box.current;
+    const ro = new ResizeObserver(check);
+    if (el) ro.observe(el);
+    // A webfont swap changes the width without resizing the box: `ready`
+    // covers the initial batch, `loadingdone` every late one, so a title
+    // measured in a fallback font re-checks once the real one lands.
+    let live = true;
+    const recheck = () => {
+      if (live) check();
+    };
+    document.fonts?.ready.then(recheck).catch(() => undefined);
+    document.fonts?.addEventListener('loadingdone', recheck);
+    return () => {
+      live = false;
+      ro.disconnect();
+      document.fonts?.removeEventListener('loadingdone', recheck);
+    };
+  }, [title]);
+  // The scroll runs on the Web Animations API so every loop — not just the
+  // first — opens with the 2.2s hold at the starting position (CSS
+  // animation-delay only fires once). Both copies must stay identical, gap
+  // included, for the -50% wrap to be seamless.
+  useLayoutEffect(() => {
+    const el = track.current;
+    if (!el || loopSec <= 0) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const holdMs = 2200;
+    const scrollMs = Math.max(1, Math.round(loopSec * 1000));
+    const holdEnd = holdMs / (holdMs + scrollMs);
+    const animation = el.animate(
+      [
+        { transform: 'translateX(0)' },
+        { transform: 'translateX(0)', offset: holdEnd },
+        { transform: 'translateX(-50%)' },
+      ],
+      { duration: holdMs + scrollMs, iterations: Infinity },
+    );
+    const pause = () => animation.pause();
+    const resume = () => animation.play();
+    el.addEventListener('mouseenter', pause);
+    el.addEventListener('mouseleave', resume);
+    return () => {
+      el.removeEventListener('mouseenter', pause);
+      el.removeEventListener('mouseleave', resume);
+      animation.cancel();
+    };
+  }, [title, loopSec]);
+  return (
+    <PageLink className={className} href={href} resolve={resolve}>
+      <span ref={box} className="block min-w-0 overflow-hidden">
+        {loopSec > 0 ? (
+          <span ref={track} className="flex w-max whitespace-nowrap will-change-transform motion-reduce:block motion-reduce:truncate">
+            <span ref={copy} className="shrink-0 pr-8 motion-reduce:pr-0">
+              {title}
+            </span>
+            <span aria-hidden="true" className="shrink-0 pr-8 motion-reduce:hidden">
+              {title}
+            </span>
+          </span>
+        ) : (
+          <span ref={copy} className="block truncate">
+            {title}
+          </span>
+        )}
+      </span>
+    </PageLink>
+  );
+}
+
+/** Natural card tilt: the cover leans toward the pointer, easing back on leave. */
+const MAX_TILT_DEG = 16;
+function useArtTilt() {
+  const ref = useRef<HTMLDivElement>(null);
+  const onPointerMove = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
+    const el = ref.current;
+    if (!el || event.pointerType !== 'mouse') return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const rect = el.getBoundingClientRect();
+    const px = (event.clientX - rect.left) / rect.width - 0.5;
+    const py = (event.clientY - rect.top) / rect.height - 0.5;
+    el.style.setProperty('--tilt-y', `${(px * MAX_TILT_DEG).toFixed(2)}deg`);
+    el.style.setProperty('--tilt-x', `${(-py * MAX_TILT_DEG).toFixed(2)}deg`);
+  }, []);
+  const onPointerLeave = useCallback(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.setProperty('--tilt-x', '0deg');
+    el.style.setProperty('--tilt-y', '0deg');
+  }, []);
+  return { ref, onPointerMove, onPointerLeave };
 }
 
 const transportButton =
@@ -374,7 +497,7 @@ export function FullScreenPlayer() {
   const { maximized: windowMaximized, fullscreen: windowFullScreen, toggle: toggleWindowFullScreen } = useWindowFullScreen(
     fullScreenPhase === 'open',
   );
-  const close = useRef<HTMLButtonElement>(null);
+  const cornerClose = useRef<HTMLButtonElement>(null);
 
   const rootRef = useRef<HTMLDivElement>(null);
   const playerColRef = useRef<HTMLElement>(null);
@@ -641,7 +764,7 @@ export function FullScreenPlayer() {
   }, []);
   // Focus after the open spring settles so Frame 0 skips focus/accessibility style recalc.
   useEffect(() => {
-    if (settled) close.current?.focus({ preventScroll: true });
+    if (settled) cornerClose.current?.focus({ preventScroll: true });
   }, [settled]);
 
   // A title, artist or album link went somewhere: get out of the way so the page shows.
@@ -665,8 +788,8 @@ export function FullScreenPlayer() {
     if (!root || fullScreenPhase !== 'open' || modalOpen || e.button !== 0) return;
 
     const target = e.target as HTMLElement;
-    const fromGrabber = Boolean(target.closest('[data-fs-grabber]'));
-    if (!fromGrabber && (e.clientY > 128 || target.closest('button, a, input, [role="slider"]'))) return;
+    const fromCloser = Boolean(target.closest('[data-fs-close]'));
+    if (!fromCloser && (e.clientY > 128 || target.closest('button, a, input, [role="slider"]'))) return;
 
     pullCleanupRef.current?.();
     if (pullSettleRef.current) {
@@ -699,7 +822,7 @@ export function FullScreenPlayer() {
       const dy = ev.clientY - startY;
       const dx = Math.abs(ev.clientX - startX);
       if (!dragging) {
-        if (dy <= 6 || (!fromGrabber && dx > dy)) return;
+        if (dy <= 6 || (!fromCloser && dx > dy)) return;
         dragging = true;
         root.style.transition = 'none';
         root.style.willChange = 'transform, border-radius';
@@ -745,7 +868,7 @@ export function FullScreenPlayer() {
         }
         return;
       }
-      if (fromGrabber && Math.abs(dy) < 6 && dx < 6) {
+      if (fromCloser && Math.abs(dy) < 6 && dx < 6) {
         setFullScreen(false);
       }
     };
@@ -773,15 +896,26 @@ export function FullScreenPlayer() {
   // ...and hides the controls and the pointer while it plays undisturbed.
   const hidden = theater && playing && idle ? ' pointer-events-none opacity-0' : '';
   const glassy = fullScreenTheme === 'glassy' && !theater;
-  const chromeStyle = glassy
-    ? 'grid size-8 place-items-center rounded-full bg-white/10 text-secondary ring-1 ring-white/18 [backdrop-filter:blur(18px)_saturate(1.5)] shadow-[inset_0_1px_0_rgba(255,255,255,0.22)] transition-[background-color,color] duration-100 ease-in hover:bg-white/18 hover:text-primary'
-    : chromeButton;
+  // One shared frosted control: the inset ring reads as a single crisp edge
+  // over busy artwork (an outer ring shimmers against bright covers), the
+  // drop shadow lifts it off the blur, and pressed/focus states match the
+  // transport buttons' feedback.
+  const glassSurface =
+    'bg-white/12 [backdrop-filter:blur(18px)_saturate(1.5)] shadow-[0_4px_16px_rgba(0,0,0,0.28),inset_0_0_0_1px_rgba(255,255,255,0.22),inset_0_1px_0_rgba(255,255,255,0.28)] hover:bg-white/20 enabled:active:scale-90 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-key aria-pressed:bg-white/20';
+  const glassHover = 'transition-[background-color,color,scale] duration-100 ease-in';
+  // White frost over the dark backdrop; the shared shape lives in BackButton.
+  const glassGroup = `${frostedGroupClass} bg-white/10`;
+  const glassSegment = frostedSegmentClass;
+  const glassyChrome = `grid size-8 flex-none place-items-center rounded-full text-secondary ${glassSurface} hover:text-primary`;
+  const chromeStyle = glassy ? `${glassyChrome} ${glassHover}` : chromeButton;
   const actionPillStyle = glassy
-    ? 'grid size-8 flex-none place-items-center rounded-full bg-white/12 text-primary ring-1 ring-white/20 [backdrop-filter:blur(18px)_saturate(1.5)] shadow-[inset_0_1px_0_rgba(255,255,255,0.22)] hover:bg-white/20'
+    ? `grid size-8 flex-none place-items-center rounded-full text-primary ${glassSurface} ${glassHover}`
     : 'grid size-8 flex-none place-items-center rounded-full bg-quinary text-primary hover:bg-quaternary';
-  const corner = `absolute z-3 ${chromeStyle} transition-[background-color,color,opacity,right] duration-300 ease-panel${hidden}`;
   const showWindowFullScreen =
     !(windowMaximized && !windowFullScreen) && (Boolean(desktop?.window) || document.fullscreenEnabled);
+  // Window full screen moved onto the artwork: songs only, so video clicks keep working.
+  const artFullScreen = showWindowFullScreen && !video;
+  const artTilt = useArtTilt();
 
   const isClosing = fullScreenPhase === 'closing';
 
@@ -821,26 +955,30 @@ export function FullScreenPlayer() {
         </div>
       )}
 
+      {/* Invisible close corner: clicking the top left exits full screen. */}
       <button
+        ref={cornerClose}
         type="button"
-        data-fs-grabber
-        className={`group/grabber absolute top-0 left-1/2 z-2 flex h-9 w-28 -translate-x-1/2 touch-none cursor-grab items-start justify-center pt-2.5 transition-opacity duration-300 focus-visible:outline-none active:cursor-grabbing${hidden}`}
-        aria-label="Minimize player"
-        title="Slide down or click to minimize"
+        data-fs-close
+        className={`absolute top-0 left-0 z-2 h-14 w-14 cursor-pointer touch-none transition-opacity duration-300 focus-visible:outline-none${hidden}`}
+        aria-label="Close"
+        title="Close"
+        // A red cross marks the invisible region; plain pointer stays the fallback.
+        style={{
+          cursor:
+            'url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'28\' height=\'28\'%3E%3Cpath d=\'M8 8l12 12M20 8L8 20\' stroke=\'%23ff3b30\' stroke-width=\'3\' stroke-linecap=\'round\'/%3E%3C/svg%3E") 14 14, pointer',
+        }}
+        onClick={() => setFullScreen(false)}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
             setFullScreen(false);
           }
         }}
-      >
-        <span className="h-1 w-9 rounded-pill bg-white/30 transition-[width,background-color] duration-150 group-hover/grabber:w-11 group-hover/grabber:bg-white/55 group-focus-visible/grabber:bg-white/65" />
-      </button>
+      />
 
-      <button ref={close} data-fs-corner className={`${corner} top-4 left-5`} aria-label="Close" onClick={() => setFullScreen(false)}>
-        <ChevronDown size={22} />
-      </button>
-      {/* The music video's quality, just inside the full-screen button. */}
+
+      {/* The music video's quality, top right. */}
       {video && (
         <div
           data-fs-corner
@@ -857,20 +995,6 @@ export function FullScreenPlayer() {
           <VideoQuality />
         </div>
       )}
-      {/* Shown except when the window is already maximized (the player already fills the
-          screen there). In OS full screen it becomes an exit toggle, so the user can
-          leave full screen from the app. */}
-      {showWindowFullScreen && (
-        <button
-          data-fs-corner
-          className={`${corner} top-4 ${videoLyricsOpen ? 'right-5 sm:right-[360px]' : 'right-5'}`}
-          aria-label={windowFullScreen ? 'Exit full screen' : 'Enter full screen'}
-          onClick={toggleWindowFullScreen}
-        >
-          {windowFullScreen ? <Minimize size={18} /> : <Maximize size={18} />}
-        </button>
-      )}
-
       {/* Apple's grid areas "controls lyrics": the artwork column, then the lyrics. */}
       <div
         className={
@@ -878,7 +1002,7 @@ export function FullScreenPlayer() {
             ? `absolute inset-x-0 bottom-0 flex justify-center bg-[linear-gradient(to_top,rgb(0_0_0/0.72),rgb(0_0_0/0.35)_55%,transparent)] px-6 pt-32 pb-16 transition-[opacity,padding] duration-300 ease-panel${hidden}${videoLyricsOpen ? ' sm:pe-[364px]' : ''}`
             : `grid h-full items-center justify-center gap-x-[clamp(48px,7vw,144px)] px-[clamp(24px,9vw,144px)] py-16 max-md:px-6 max-md:pb-18 ${
                 column
-                  ? 'grid-cols-[var(--art)_minmax(0,38vw)] max-md:grid-cols-[minmax(0,1fr)] max-md:grid-rows-[minmax(0,1fr)_auto] max-md:items-stretch max-md:gap-y-4'
+                  ? 'grid-cols-[var(--art)_minmax(0,42vw)] max-md:grid-cols-[minmax(0,1fr)] max-md:grid-rows-[minmax(0,1fr)_auto] max-md:items-stretch max-md:gap-y-4'
                   : 'grid-cols-[var(--art)]'
               }`
         }
@@ -893,11 +1017,30 @@ export function FullScreenPlayer() {
         >
           <div ref={artSlotRef} className={`w-(--art)${column ? ' max-md:hidden' : ''}${theater ? ' hidden' : ''}`}>
             <div ref={artFlyRef} className="origin-center">
-              {/* Shrinks a touch while paused, as Apple's does. Beside a column, a music video plays here at 16:9. */}
+              {/* Shrinks a touch while paused, as Apple's does. Beside a column, a music video plays here at 16:9.
+                  Clicking the cover toggles window full screen (videos excluded). */}
               <div
-                className={`relative w-(--art) rounded-[10px] shadow-[0_8px_32px_#00000040] transition-[scale] duration-450 ease-[cubic-bezier(0.34,1.3,0.64,1)] motion-reduce:transition-none${
+                role={artFullScreen ? 'button' : undefined}
+                tabIndex={artFullScreen ? 0 : undefined}
+                title={artFullScreen ? (windowFullScreen ? 'Exit full screen' : 'Enter full screen') : undefined}
+                aria-label={artFullScreen ? (windowFullScreen ? 'Exit full screen' : 'Enter full screen') : undefined}
+                onClick={artFullScreen ? toggleWindowFullScreen : undefined}
+                onKeyDown={
+                  artFullScreen
+                    ? (event) => {
+                        if (event.key === 'Enter' || event.key === ' ') {
+                          event.preventDefault();
+                          toggleWindowFullScreen();
+                        }
+                      }
+                    : undefined
+                }
+                ref={video ? undefined : artTilt.ref}
+                onPointerMove={video ? undefined : artTilt.onPointerMove}
+                onPointerLeave={video ? undefined : artTilt.onPointerLeave}
+                className={`relative w-(--art) rounded-[6px] shadow-[0_2px_6px_rgba(0,0,0,0.45),0_24px_80px_rgba(0,0,0,0.55)] transition-[scale,box-shadow,transform] duration-450 ease-[cubic-bezier(0.34,1.3,0.64,1)] will-change-transform [transform:perspective(900px)_rotateX(var(--tilt-x,0deg))_rotateY(var(--tilt-y,0deg))] hover:scale-[1.02] hover:shadow-[0_4px_12px_rgba(0,0,0,0.45),0_32px_96px_rgba(0,0,0,0.65)] motion-reduce:transition-none motion-reduce:hover:scale-100 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-key${
                   video ? ' aspect-video overflow-hidden bg-black' : ' aspect-square'
-                }${playing ? '' : ' scale-92'}`}
+                }${artFullScreen ? ' cursor-pointer' : ''}${playing ? '' : ' scale-92'}`}
               >
                 {nowPlaying.artworkUrl && (
                   <>
@@ -952,13 +1095,12 @@ export function FullScreenPlayer() {
             {/* As the mini player's: the title opens the album, each credited name its artist. */}
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
               <div className="flex min-w-0 items-center">
-                <PageLink
-                  className={`min-w-0 max-w-full self-start truncate type-[600_17px/22px] ${pageLink}`}
+                <MarqueeTitle
+                  title={title}
                   href={albumHref(album?.id ?? null)}
                   resolve={() => albumPageFor(videoId, album, [title, artist].filter(Boolean).join(' '))}
-                >
-                  {title}
-                </PageLink>
+                  className={`min-w-0 max-w-full self-start type-[600_17px/22px] ${pageLink}`}
+                />
                 {track?.explicit && <ExplicitBadge size={14} />}
               </div>
               <span className="truncate type-title-3 text-secondary">
@@ -980,19 +1122,25 @@ export function FullScreenPlayer() {
               </span>
               <NerdStats />
             </div>
-            <FavoriteButton
-              videoId={nowPlaying.videoId}
-              className={actionPillStyle}
-              size={18}
-            />
-            {track && (
-              <TrackMenu
-                track={track}
-                className={actionPillStyle}
-                placement="above-end"
-                variant="now-playing"
+            <div className={glassy ? glassGroup : 'contents'} role="group" aria-label="Song actions">
+              <FavoriteButton
+                videoId={nowPlaying.videoId}
+                className={
+                  glassy
+                    ? `${glassSegment} rounded-l-[10px] text-primary${track ? '' : ' rounded-r-[10px]'}`
+                    : actionPillStyle
+                }
+                size={18}
               />
-            )}
+              {track && (
+                <TrackMenu
+                  track={track}
+                  className={glassy ? `${glassSegment} rounded-r-[10px] text-primary` : actionPillStyle}
+                  placement="above-end"
+                  variant="now-playing"
+                />
+              )}
+            </div>
           </div>
 
             <div className="mt-3.5">
@@ -1037,19 +1185,10 @@ export function FullScreenPlayer() {
         </aside>
       )}
 
-      <button
-        data-fs-corner
-        className={`${corner} bottom-5 left-5 aria-pressed:text-primary`}
-        aria-label="Lyrics"
-        aria-pressed={showLyrics}
-        onClick={() => togglePanel('lyrics')}
-      >
-        {showLyrics ? <LyricsActiveIcon size={18} /> : <LyricsIcon size={18} />}
-      </button>
-      {/* Volume on the left (slider opens to its left), Up Next on the right. */}
+      {/* Lyrics, volume (the level slides out to its left), Up Next on the right. */}
       <div
         data-fs-corner
-        className={`group/actions absolute bottom-5 z-3 flex items-center gap-1 [--volume-gap:36px] transition-[opacity,right] duration-300 ease-panel${hidden}${
+        className={`group/actions absolute bottom-5 z-3 flex items-center gap-2 [--volume-gap:36px] transition-[opacity,right] duration-300 ease-panel${hidden}${
           videoLyricsOpen ? ' right-5 sm:right-[360px]' : ' right-5'
         }`}
         data-volume-open={volumeOpen || undefined}
@@ -1072,28 +1211,39 @@ export function FullScreenPlayer() {
           if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setVolumeOpen(false);
         }}
       >
-        <div className="relative">
-          <VolumeControl
-            open={volumeOpen}
-            onOpen={() => {
-              if (volumeHideTimer.current) {
-                clearTimeout(volumeHideTimer.current);
-                volumeHideTimer.current = null;
-              }
-              setVolumeOpen(true);
-            }}
-            className={chromeStyle}
-            iconSize={18}
-          />
+        <div className={glassy ? glassGroup : 'contents'} role="group" aria-label="Playback options">
+          <div className="relative">
+            <VolumeControl
+              open={volumeOpen}
+              onOpen={() => {
+                if (volumeHideTimer.current) {
+                  clearTimeout(volumeHideTimer.current);
+                  volumeHideTimer.current = null;
+                }
+                setVolumeOpen(true);
+              }}
+              className={glassy ? `${glassSegment} rounded-l-[10px] text-secondary hover:text-primary` : chromeStyle}
+              iconSize={18}
+            />
+          </div>
+          <button
+            data-fs-corner
+            className={`${glassy ? `${glassSegment} text-secondary hover:text-primary` : chromeStyle} aria-pressed:text-primary`}
+            aria-label="Lyrics"
+            aria-pressed={showLyrics}
+            onClick={() => togglePanel('lyrics')}
+          >
+            {showLyrics ? <LyricsActiveIcon size={18} /> : <LyricsIcon size={18} />}
+          </button>
+          <button
+            className={`${glassy ? `${glassSegment} rounded-r-[10px] text-secondary hover:text-primary` : chromeStyle} aria-pressed:text-primary`}
+            aria-label="Up Next"
+            aria-pressed={showQueue}
+            onClick={() => togglePanel('queue')}
+          >
+            <UpNextIcon size={18} />
+          </button>
         </div>
-        <button
-          className={`${chromeStyle} aria-pressed:text-primary`}
-          aria-label="Up Next"
-          aria-pressed={showQueue}
-          onClick={() => togglePanel('queue')}
-        >
-          <UpNextIcon size={18} />
-        </button>
       </div>
       </div>
     </>

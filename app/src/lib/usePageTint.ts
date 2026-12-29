@@ -22,7 +22,7 @@ export function useCurrentPageTint(): ArtworkColor | null {
   );
 }
 
-/** Reactive check whether the app's resolved theme (`data-theme`) is dark. */
+/** Reactive check whether the app's resolved theme (`data-theme`) is dark (AMOLED counts as dark). */
 export function useIsDarkTheme(): boolean {
   return useSyncExternalStore(
     (onChange) => {
@@ -30,7 +30,10 @@ export function useIsDarkTheme(): boolean {
       observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
       return () => observer.disconnect();
     },
-    () => document.documentElement.dataset.theme === 'dark',
+    () => {
+      const theme = document.documentElement.dataset.theme;
+      return theme === 'dark' || theme === 'amoled';
+    },
     () => false,
   );
 }

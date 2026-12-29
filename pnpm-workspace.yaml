@@ -13,6 +13,9 @@ minimumReleaseAgeExclude:
 # unapproved install script, so it is declined here, explicitly.
 allowBuilds:
   protobufjs: false
+  # sass's file watcher (via @parcel/watcher) only watches in watch mode; Vite
+  # compiles the stylesheets without it.
+  '@parcel/watcher': false
   # The desktop app (desktop): esbuild's postinstall checks its native
   # binary; electron-winstaller's is for Squirrel installers, which the
   # NSIS build doesn't use.

@@ -13,7 +13,7 @@ import { getBridge } from '@/extension/bridge';
  *   that send no CORS headers or need headers a page can't set.
  */
 
-/** Hosts the page can't reach itself: KuGou, Genius and Apple's catalogue. */
+/** Hosts the page can't reach itself: KuGou, Genius, Apple's catalogue and Google Translate. */
 export const LYRIC_EXTENSION_ORIGINS = [
   'https://mobileservice.kugou.com',
   'https://lyrics.kugou.com',
@@ -22,6 +22,7 @@ export const LYRIC_EXTENSION_ORIGINS = [
   'https://amp-api.music.apple.com',
   'https://lyrics-api.boidu.dev',
   'https://unison.boidu.dev',
+  'https://translate.googleapis.com',
 ];
 
 const DIRECT_TIMEOUT_MS = 6000;
@@ -67,6 +68,8 @@ export interface GetOptions {
   headers?: Record<string, string>;
   /** Longer deadline for slower upstream lookups. */
   patient?: boolean;
+  /** Cancels the direct request when the caller no longer needs the answer. */
+  signal?: AbortSignal;
 }
 
 async function viaExtension(url: string, headers: Record<string, string> | undefined): Promise<string | null> {
@@ -92,12 +95,13 @@ async function viaExtension(url: string, headers: Record<string, string> | undef
   }
 }
 
-export async function lyricsGet(url: string, { route = 'direct', headers, patient }: GetOptions = {}): Promise<string | null> {
+export async function lyricsGet(url: string, { route = 'direct', headers, patient, signal }: GetOptions = {}): Promise<string | null> {
   if (route === 'extension') return viaExtension(url, headers);
+  const timeout = AbortSignal.timeout(patient ? EXTENSION_TIMEOUT_MS : DIRECT_TIMEOUT_MS);
   try {
     const response = await fetch(url, {
       headers: { Accept: 'application/json, text/plain, */*', ...headers },
-      signal: AbortSignal.timeout(patient ? EXTENSION_TIMEOUT_MS : DIRECT_TIMEOUT_MS),
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       referrerPolicy: 'no-referrer',
     });
     return response.ok ? await response.text() : null;

@@ -33,10 +33,21 @@ export interface LyricLine {
   /** The answering vocal, drawn under the lead; never nested. */
   background: LyricLine | null;
   alignment: LyricAlignment;
+  /** The line in another language, when the source carries it (TTML's x-translation). */
+  translation?: string | null;
 }
 
 export function line(timeMs: number, text: string, extra: Partial<LyricLine> = {}): LyricLine {
-  return { timeMs, text, words: [], sungUntilMs: null, background: null, alignment: 'start', ...extra };
+  return {
+    timeMs,
+    text,
+    words: [],
+    sungUntilMs: null,
+    background: null,
+    alignment: 'start',
+    translation: null,
+    ...extra,
+  };
 }
 
 export const isGap = (l: LyricLine) => l.text.length === 0;

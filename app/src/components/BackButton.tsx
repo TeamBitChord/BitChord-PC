@@ -1,5 +1,5 @@
 import { ChevronLeft } from 'lucide-react';
-import { useNavigate } from 'react-router';
+import { useNavigate, type NavigateFunction } from 'react-router';
 
 const base =
   'inline-grid size-9 flex-none place-items-center rounded-full transition-[background-color,color] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-key';
@@ -14,6 +14,24 @@ const variants = {
 
 /** Pure frosted-glass circular icon button shared by hero overlay controls. */
 export const overlayGlassButtonClass = `${base} ${variants.overlay}`;
+
+/**
+ * Joined frosted segments with a hairline outline and dividers, but no ring
+ * or shadow. The fill and text come from each use (white frost over dark
+ * backdrops, smoky fill over bright hero artwork). Rounding is explicit per
+ * edge so wrapper elements (like the volume slider's) never break it.
+ */
+export const frostedGroupClass =
+  'flex h-8 items-center divide-x divide-white/10 rounded-[10px] border border-white/15 [backdrop-filter:blur(18px)_saturate(1.5)]';
+export const frostedSegmentClass =
+  'grid h-8 w-8 flex-none place-items-center transition-colors duration-100 ease-in hover:bg-white/15 focus-visible:bg-white/20 focus-visible:outline-none disabled:opacity-40 aria-pressed:bg-white/20';
+
+/** Steps back through the history it came from, falling back when opened directly. */
+export function navigateBack(navigate: NavigateFunction, fallback = '/home') {
+  const index = (window.history.state as { idx?: number } | null)?.idx ?? 0;
+  if (index > 0) navigate(-1);
+  else navigate(fallback);
+}
 
 /**
  * The chevron at the top of a detail page. It steps back through the history
@@ -38,11 +56,7 @@ export function BackButton({
       className={`${base} ${variants[variant]} ${className}`}
       aria-label={label}
       title={label}
-      onClick={() => {
-        const index = (window.history.state as { idx?: number } | null)?.idx ?? 0;
-        if (index > 0) navigate(-1);
-        else navigate(fallback);
-      }}
+      onClick={() => navigateBack(navigate, fallback)}
     >
       <ChevronLeft size={20} strokeWidth={2.2} />
     </button>

@@ -39,7 +39,7 @@
   --body-gutter: 25px;
   --player-pill-height: 56px;
   --player-bottom-offset: 20px;
-  --side-panel-width: 300px;
+  --side-panel-width: 340px;
   --mobile-top-bar-height: 52px;
   --mini-player-height: 52px;
 
@@ -223,6 +223,71 @@
     --skeleton-shimmer: #ffffff14;
 }
 
+/* AMOLED: the dark palette on a true-black page, so OLED pixels stay off. */
+:root[data-theme='amoled'] {
+  color-scheme: dark;
+
+  --pageBG: #000000;
+  --pageBG-rgb: 0, 0, 0;
+
+  --systemPrimary: #ffffffeb;
+  --systemSecondary: #ffffffa3;
+  --systemTertiary: #ffffff66;
+  --systemQuaternary: #ffffff1a;
+  --systemQuinary: #ffffff0d;
+
+  --keyColor: #fa586a;
+  --keyColor-rgb: 250, 88, 106;
+  --keyColor-rollover: #ff5f7a;
+  --keyColor-pressed: #ff4661;
+  --keyColorBG: #fa233b;
+  --selectionColor: #c11b2e;
+
+  --systemRed: #ff453a;
+  --systemGreen: #32d74b;
+  --systemBlue: #0a84ff;
+  --systemGray: #98989d;
+  --systemGray2: #636366;
+  --systemGray3: #48484a;
+  --systemGray4: #3a3a3c;
+  --systemGray5: #2c2c2e;
+  --systemGray6: #1c1c1e;
+
+  --labelDivider: #ffffff1a;
+  --vibrantDivider: #ebebf530;
+
+  --glassMaterialBackground: #10101299;
+  --glassMaterialShadowColor: #00000066;
+  --glassMaterialInnerStroke: #ffffff;
+  --glassMaterialInnerStrokeAlpha: 0.25;
+  --liquidGlassTint: #ffffff0f;
+
+  --systemStandardThinMaterialSover: #10101280;
+  --systemStandardThickMaterialSover: #101012b3;
+  --menuMaterialBackground: #1010146e;
+  --systemHeaderMaterialSover: #000000cc;
+
+  --navSidebarSelectedState: #ffffff0d;
+  --tracklistHoverColor: #ffffff0f;
+  --shelfBG: #ffffff0d;
+  --opaqueShelfBG: #000000;
+  --footerBg: #000000;
+  --genericJoeColor: #0a0a0a;
+  --searchBarBorderColor: #ffffff26;
+  --segmentedControlBG: #7676803d;
+  --segmentedControlSelectedBG: #3a3a3c;
+  --button-pill-color: #000000;
+  --button-pill-background-color: #ffffff;
+  --radiosityShadowColor: #0000004d;
+  --dialogShadowColor: #0000008c;
+
+  --containerInnerStroke: #ffffff;
+  --containerInnerStrokeAlpha: 0.25;
+
+  --skeleton-fill: #ffffff12;
+  --skeleton-shimmer: #ffffff14;
+}
+
 /* Increased contrast: drop the translucency, as Apple's _IC tokens do. */
 @media (prefers-contrast: more) {
   :root {
@@ -234,7 +299,8 @@
     --labelDivider: #0000004d;
   }
 
-  :root[data-theme='dark'] {
+  :root[data-theme='dark'],
+  :root[data-theme='amoled'] {
     --glassMaterialBackground: #0e0e0e;
     --menuMaterialBackground: #141414;
     --liquidGlassTint: #0e0e0e;

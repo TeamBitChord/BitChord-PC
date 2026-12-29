@@ -14,6 +14,11 @@ import {
 const FRAME_MS = 1000 / 30;
 const FADE_MS = 1400;
 const MAX_BACKING_DIM = 1440;
+/** Glassy backdrop crossfade length; the old layer clears on its end (or just after). */
+const BACKDROP_FADE_MS = 1000;
+/** Failed backdrop loads remount for another try, backing off, this many times. */
+const MAX_BACKDROP_RETRIES = 3;
+const BACKDROP_RETRY_MS = 1200;
 
 const reducedMotion = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
 function useReducedMotion(): boolean {
@@ -505,6 +510,9 @@ function GlassyArtworkBackdrop({ artworkUrl }: { artworkUrl: string | null }) {
     prev: null,
     ready: false,
   }));
+  // A failed load retries (remount) with backoff; the old art stays up meanwhile.
+  const [attempt, setAttempt] = useState(0);
+  const [errored, setErrored] = useState(false);
 
   useEffect(() => {
     setLayer((state) => {
@@ -515,40 +523,64 @@ function GlassyArtworkBackdrop({ artworkUrl }: { artworkUrl: string | null }) {
         ready: false,
       };
     });
+    setAttempt(0);
+    setErrored(false);
   }, [src]);
 
   useEffect(() => {
+    if (!errored || layer.ready || attempt >= MAX_BACKDROP_RETRIES) return;
+    const id = setTimeout(() => {
+      setErrored(false);
+      setAttempt((n) => n + 1);
+    }, BACKDROP_RETRY_MS * (attempt + 1));
+    return () => clearTimeout(id);
+  }, [errored, layer.ready, attempt]);
+
+  useEffect(() => {
     if (!layer.ready || !layer.prev) return;
+    // Backstop for fades that never run (cached-instant paints); the normal
+    // path clears prev in onTransitionEnd the moment the fade lands.
     const id = setTimeout(() => {
       setLayer((state) => (state.ready ? { ...state, prev: null } : state));
-    }, 340);
+    }, BACKDROP_FADE_MS + 150);
     return () => clearTimeout(id);
   }, [layer.ready, layer.prev]);
 
   const blurClass =
-    'pointer-events-none absolute -inset-24 size-[calc(100%+12rem)] max-w-none object-cover [filter:blur(52px)_saturate(1.22)]';
+    'pointer-events-none absolute inset-0 size-full max-w-none object-cover [filter:blur(52px)_saturate(1.22)]';
 
   return (
     <>
-      {layer.prev && <img src={layer.prev} alt="" decoding="async" className={blurClass} />}
-      {layer.current && (
-        <img
-          key={layer.current}
-          ref={(el) => {
-            if (el?.complete && el.naturalWidth > 0 && !layer.ready && layer.current === src) {
-              setLayer((state) => (state.current === src && !state.ready ? { ...state, ready: true } : state));
-            }
-          }}
-          src={layer.current}
-          alt=""
-          decoding="async"
-          onLoad={() => setLayer((state) => (state.current === src ? { ...state, ready: true } : state))}
-          onTransitionEnd={() => setLayer((state) => (state.ready ? { ...state, prev: null } : state))}
-          className={`${blurClass} transition-opacity duration-300 ease-out ${
-            layer.ready ? 'opacity-100' : 'opacity-0'
-          }`}
-        />
-      )}
+      {/* Motion lives on wrappers so track-change crossfades don't restart it:
+          the outer square rotates (sized past the viewport diagonal so the
+          spin never exposes an edge), the inner one drifts. */}
+      <div className="pointer-events-none absolute top-1/2 left-1/2 aspect-square w-[150vmax] max-w-none -translate-x-1/2 -translate-y-1/2 animate-glassy-rotate will-change-transform motion-reduce:animate-none">
+      <div className="pointer-events-none absolute -inset-24 animate-glassy-drift motion-reduce:animate-none">
+        {layer.prev && (
+          <img src={layer.prev} alt="" decoding="async" referrerPolicy="no-referrer" className={blurClass} />
+        )}
+        {layer.current && (
+          <img
+            key={`${layer.current}#${attempt}`}
+            ref={(el) => {
+              if (el?.complete && el.naturalWidth > 0 && !layer.ready && layer.current === src) {
+                setLayer((state) => (state.current === src && !state.ready ? { ...state, ready: true } : state));
+              }
+            }}
+            src={layer.current}
+            alt=""
+            decoding="async"
+            referrerPolicy="no-referrer"
+            onLoad={() => setLayer((state) => (state.current === src ? { ...state, ready: true } : state))}
+            onError={() => setErrored(true)}
+            onTransitionEnd={() => setLayer((state) => (state.ready ? { ...state, prev: null } : state))}
+            className={`${blurClass} transition-opacity duration-1000 ease-in-out ${
+              layer.ready ? 'opacity-100' : 'opacity-0'
+            }`}
+          />
+        )}
+      </div>
+      </div>
       <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(0,0,0,0.34)_0%,rgba(0,0,0,0.48)_55%,rgba(0,0,0,0.64)_100%)]" />
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(115%_55%_at_50%_0%,rgba(255,255,255,0.08)_0%,transparent_60%)]" />
     </>
