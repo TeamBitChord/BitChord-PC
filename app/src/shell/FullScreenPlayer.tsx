@@ -166,7 +166,8 @@ function MarqueeTitle({
 }) {
   const box = useRef<HTMLSpanElement>(null);
   const copy = useRef<HTMLSpanElement>(null);
-  // 0 when the name fits; otherwise the loop's seconds, paced by its width.
+  const track = useRef<HTMLSpanElement>(null);
+  // 0 when the name fits; otherwise the scrolling seconds, paced by its width.
   const [loopSec, setLoopSec] = useState(0);
   useLayoutEffect(() => {
     // The truncating span clips, and clipped boxes don't report their text's
@@ -200,22 +201,44 @@ function MarqueeTitle({
       document.fonts?.removeEventListener('loadingdone', recheck);
     };
   }, [title]);
+  // The scroll runs on the Web Animations API so every loop — not just the
+  // first — opens with the 2.2s hold at the starting position (CSS
+  // animation-delay only fires once). Both copies must stay identical, gap
+  // included, for the -50% wrap to be seamless.
+  useLayoutEffect(() => {
+    const el = track.current;
+    if (!el || loopSec <= 0) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const holdMs = 2200;
+    const scrollMs = Math.max(1, Math.round(loopSec * 1000));
+    const holdEnd = holdMs / (holdMs + scrollMs);
+    const animation = el.animate(
+      [
+        { transform: 'translateX(0)' },
+        { transform: 'translateX(0)', offset: holdEnd },
+        { transform: 'translateX(-50%)' },
+      ],
+      { duration: holdMs + scrollMs, iterations: Infinity },
+    );
+    const pause = () => animation.pause();
+    const resume = () => animation.play();
+    el.addEventListener('mouseenter', pause);
+    el.addEventListener('mouseleave', resume);
+    return () => {
+      el.removeEventListener('mouseenter', pause);
+      el.removeEventListener('mouseleave', resume);
+      animation.cancel();
+    };
+  }, [title, loopSec]);
   return (
     <PageLink className={className} href={href} resolve={resolve}>
       <span ref={box} className="block min-w-0 overflow-hidden">
         {loopSec > 0 ? (
-          <span
-            key={title}
-            className="flex animate-title-marquee hover:[animation-play-state:paused] motion-reduce:block motion-reduce:truncate motion-reduce:animate-none"
-            // The loop restarts per track, so the delay holds the starting
-            // position for 2.2s at the top of every song. Both copies must
-            // stay identical (gap included) for the -50% loop to be seamless.
-            style={{ animationDuration: `${loopSec}s`, animationDelay: '2.2s' }}
-          >
-            <span ref={copy} className="shrink-0 whitespace-nowrap pr-8 motion-reduce:pr-0">
+          <span ref={track} className="flex w-max whitespace-nowrap will-change-transform motion-reduce:block motion-reduce:truncate">
+            <span ref={copy} className="shrink-0 pr-8 motion-reduce:pr-0">
               {title}
             </span>
-            <span aria-hidden="true" className="shrink-0 whitespace-nowrap pr-8 motion-reduce:hidden">
+            <span aria-hidden="true" className="shrink-0 pr-8 motion-reduce:hidden">
               {title}
             </span>
           </span>
