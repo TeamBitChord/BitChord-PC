@@ -1717,6 +1717,25 @@ export class YouTubeEngine {
     };
   }
 
+  /**
+   * Silences the deck immediately and drops the current track's in-flight
+   * work, before its replacement starts loading. Instant Song Switch uses this
+   * so the previous song doesn't keep playing while the picked one resolves.
+   */
+  interrupt(): void {
+    this.generation++;
+    this.loading = false;
+    this.abandonTrack();
+    this.current = null;
+    this.direct = null;
+    this.addonPlaying = null;
+    this.onYouTube = null;
+    this.clearExclusiveSession(true);
+    this.clearLocalAudio();
+    this.audio.pause();
+    this.audio.muted = true;
+  }
+
   /** Stops the loaded track cleanly without leaving an audio element playing. */
   async stop(): Promise<void> {
     this.generation++;

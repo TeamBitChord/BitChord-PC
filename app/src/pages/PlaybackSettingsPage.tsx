@@ -1,4 +1,4 @@
-import { AudioLines, AudioWaveform, Gauge, ListMusic, MonitorSmartphone, RefreshCw, Speaker } from 'lucide-react';
+import { AudioLines, AudioWaveform, Gauge, ListMusic, MonitorSmartphone, RefreshCw, Speaker, Zap } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
 import { PageHeader } from '@/components/PageHeader';
 import { Select } from '@/components/Select';
@@ -38,7 +38,9 @@ export default function PlaybackSettingsPage() {
   const automixBars = usePlayer((s) => s.automixBars);
   const showNerdStats = usePlayer((s) => s.showNerdStats);
   const syncSong = usePlayer((s) => s.syncSong);
-  const { setAutoplay, setCrossfade, setAutomix, setAutomixBars, setShowNerdStats, setSyncSong } = usePlayer.getState();
+  const instantSongSwitch = usePlayer((s) => s.instantSongSwitch);
+  const { setAutoplay, setCrossfade, setAutomix, setAutomixBars, setShowNerdStats, setSyncSong, setInstantSongSwitch } =
+    usePlayer.getState();
   const automixWarning = useTurnOnAutomix();
 
   const settings = useDesktopSettings();
@@ -129,6 +131,13 @@ export default function PlaybackSettingsPage() {
             icon={<ListMusic size={18} />}
             checked={autoplay}
             onChange={setAutoplay}
+          />
+          <Toggle
+            label="Instant Song Switch"
+            detail="Switch to a newly picked song immediately, stopping the current song while the new stream loads."
+            icon={<Zap size={18} />}
+            checked={instantSongSwitch}
+            onChange={setInstantSongSwitch}
           />
           <label
             className={`${settingsUi.controlRow} ${crossfadeHeld ? 'cursor-not-allowed opacity-50 hover:bg-transparent' : ''}`}

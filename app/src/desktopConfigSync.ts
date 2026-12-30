@@ -31,6 +31,7 @@ export function startConfigSync(): (() => void) | undefined {
         showNerdStats: s.showNerdStats,
         preferMusicOnly: s.preferMusicOnly,
         syncSong: s.syncSong,
+        instantSongSwitch: s.instantSongSwitch,
       },
     });
   };

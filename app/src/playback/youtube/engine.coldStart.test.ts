@@ -418,3 +418,31 @@ describe('YouTubeEngine cold-start fast playback + background addon fusion', () 
     expect(ensureAddonsLoadedMock).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('YouTubeEngine interrupt', () => {
+  it('silences the deck immediately and supersedes in-flight work', () => {
+    const audio = makeAudio();
+    const engine = new YouTubeEngine(audio);
+    const abort = new AbortController();
+    const internals = engine as unknown as {
+      generation: number;
+      loading: boolean;
+      current: unknown;
+      trackAbort: AbortController | null;
+    };
+    internals.generation = 3;
+    internals.loading = true;
+    internals.current = { videoId: 'vid', client: 'VISIONOS', signed: false };
+    internals.trackAbort = abort;
+
+    engine.interrupt();
+
+    expect(internals.generation).toBe(4);
+    expect(internals.loading).toBe(false);
+    expect(internals.current).toBeNull();
+    expect(abort.signal.aborted).toBe(true);
+    expect(internals.trackAbort).toBeNull();
+    expect(audio.pause).toHaveBeenCalledTimes(1);
+    expect(audio.muted).toBe(true);
+  });
+});
