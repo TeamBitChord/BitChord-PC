@@ -92,6 +92,8 @@ interface Settings {
   preferMusicOnly: boolean;
   /** Sync the last played song across Desktop and Mobile signed in with the same YouTube account. */
   syncSong: boolean;
+  /** Stop the current song as soon as another track is picked, before the new stream resolves (the phone's behavior). */
+  instantSongSwitch: boolean;
 }
 
 interface PlayerState extends Settings {
@@ -156,6 +158,7 @@ interface PlayerState extends Settings {
   setShowNerdStats: (on: boolean) => void;
   setPreferMusicOnly: (on: boolean) => void;
   setSyncSong: (on: boolean) => void;
+  setInstantSongSwitch: (on: boolean) => void;
 }
 
 // ---- Settings, kept across visits ---------------------------------------------------
@@ -173,6 +176,7 @@ const DEFAULT_SETTINGS: Settings = {
   showNerdStats: false,
   preferMusicOnly: false,
   syncSong: true,
+  instantSongSwitch: true,
 };
 
 function loadSettings(): Settings {
@@ -184,11 +188,16 @@ function loadSettings(): Settings {
 }
 
 function saveSettings(state: Settings) {
-  const { shuffle, repeat, autoplay, volume, muted, crossfadeSec, automix, automixBars, showNerdStats, preferMusicOnly, syncSong } =
-    state;
+  const {
+    shuffle, repeat, autoplay, volume, muted, crossfadeSec, automix, automixBars, showNerdStats,
+    preferMusicOnly, syncSong, instantSongSwitch,
+  } = state;
   localStorage.setItem(
     SETTINGS_KEY,
-    JSON.stringify({ shuffle, repeat, autoplay, volume, muted, crossfadeSec, automix, automixBars, showNerdStats, preferMusicOnly, syncSong }),
+    JSON.stringify({
+      shuffle, repeat, autoplay, volume, muted, crossfadeSec, automix, automixBars, showNerdStats,
+      preferMusicOnly, syncSong, instantSongSwitch,
+    }),
   );
 }
 
@@ -204,6 +213,8 @@ interface Deck {
 let decks: Deck[] | null = null;
 let decksPromise: Promise<Deck[]> | null = null;
 let active = 0;
+/** Decks whose stale element events are ignored while Instant Song Switch loads a replacement track, with their load token. */
+const suppressedDecks = new WeakMap<Deck, number>();
 /**
  * Position in seconds for a track restored on startup before the audio deck is
  * loaded. Cleared once `startAt` or `prefetchRestoredTrack` finishes loading.
@@ -938,11 +949,11 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
     if (shuffle) {
       canonical = positions(built.timeline);
       set({ queue: shuffledStartingOrder(built.timeline, built.startIndex), radioActive: false });
-      void startAt(0);
+      void startAt(0, { instant: true });
     } else {
       canonical = null;
       set({ queue: built.timeline, radioActive: false });
-      void startAt(built.startIndex);
+      void startAt(built.startIndex, { instant: true });
     }
     intent();
   },
@@ -989,7 +1000,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
     const { queue, index } = get();
     canonical = null;
     set({ queue: buildOneOffQueue(queue, index, track, source), radioActive: false });
-    void startAt(0);
+    void startAt(0, { instant: true });
     intent();
   },
 
@@ -1164,6 +1175,8 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
     // A loop mix holds both elements paused: settle it onto a playing song first.
     if (graph?.dj.loopMixing) cancelCrossfade();
     const front = decks?.[active] ?? null;
+    // An instant switch silenced the old song while the picked one resolves; don't revive it.
+    if (front && suppressedDecks.has(front)) return;
     const audio = front?.audio ?? null;
     const exclusive = front?.engine.isExclusiveActive() ?? false;
     const { nowPlaying, status, index } = get();
@@ -1345,6 +1358,11 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
     saveSettings(get());
   },
 
+  setInstantSongSwitch(instantSongSwitch) {
+    set({ instantSongSwitch });
+    saveSettings(get());
+  },
+
   setPreferMusicOnly(preferMusicOnly) {
     set({ preferMusicOnly });
     saveSettings(get());
@@ -1396,10 +1414,29 @@ function insertUser(tracks: Track[], source: QueueSource | null, isNext: boolean
 
 // ---- Loading and moving through the queue -------------------------------------------
 
+/**
+ * Silences both decks immediately. With a load token the front deck is also
+ * marked so the old track's element events (pause, ended) can't touch the new
+ * track's state.
+ */
+function silenceDecksForSwitch(token?: number): Deck | null {
+  if (!decks) return null;
+  const front = decks[active]!;
+  if (token !== undefined) suppressedDecks.set(front, token);
+  front.engine.interrupt();
+  // A crossfade or AutoMix blend may have the other deck audible too.
+  decks[1 - active]!.engine.interrupt();
+  return front;
+}
+
+function clearDeckSuppression(deck: Deck | null, token: number): void {
+  if (deck && suppressedDecks.get(deck) === token) suppressedDecks.delete(deck);
+}
+
 /** Loads queue[at] into the deck in front and plays it. `auto` marks a move the player made on its own. */
 async function startAt(
   at: number,
-  { startSec = 0, auto = false, autoplay = true, preserveDisplay = false } = {},
+  { startSec = 0, auto = false, autoplay = true, preserveDisplay = false, instant = false } = {},
 ): Promise<void> {
   if (remote()) return;
   const state = usePlayer.getState();
@@ -1412,6 +1449,10 @@ async function startAt(
   cancelNextPrefetch(false);
   cancelCrossfade();
   const token = ++loadToken;
+  const instantSwitch = instant && state.instantSongSwitch;
+  const frontDeck = decks?.[active] ?? null;
+  // A load started after an interrupted one takes over the deck's events.
+  if (frontDeck && !instantSwitch) suppressedDecks.delete(frontDeck);
 
   if (!extensionReady() && !hasLocalDownload(entry.track.videoId)) {
     usePlayer.setState({
@@ -1420,6 +1461,7 @@ async function startAt(
       status: 'error',
       error: 'YouTube playback needs the BitChord extension.',
     });
+    if (instantSwitch) silenceDecksForSwitch(token);
     return;
   }
 
@@ -1432,6 +1474,7 @@ async function startAt(
     error: null,
   }));
   updateMediaSession(usePlayer.getState().nowPlaying);
+  const silencedDeck = instantSwitch ? silenceDecksForSwitch(token) : null;
   try {
     const decksReady = getDecks();
     if (extensionReady()) {
@@ -1460,9 +1503,15 @@ async function startAt(
       if (remote()) void deck.engine.stop().catch(() => {});
       return;
     }
+    const wasSuppressed = suppressedDecks.get(deck) === token;
+    clearDeckSuppression(deck, token);
     applyTrack(track, entry.track);
     if (deck.engine.isExclusiveActive()) usePlayer.setState({ status: autoplay ? 'playing' : 'paused' });
     else if (!autoplay) usePlayer.setState({ status: 'paused' });
+    else if (wasSuppressed) {
+      // The new track's `playing` event may have fired while the old deck's events were suppressed.
+      usePlayer.setState({ status: deck.engine.isPaused() ? 'paused' : 'playing' });
+    }
     if (preserveDisplay || startSec > 0) {
       usePlayer.setState((s) => ({ deck: s.deck + 1 }));
       deck.audio.dispatchEvent(new Event('seeked'));
@@ -1483,6 +1532,8 @@ async function startAt(
         if (token === loadToken) void advance(true);
       }, 1500);
     }
+  } finally {
+    clearDeckSuppression(silencedDeck, token);
   }
 }
 
@@ -2470,7 +2521,7 @@ function bindElement(deck: Deck, n: number) {
   const element = deck.audio;
   const inFront = () => active === n;
   const set = (status: PlayerStatus) => {
-    if (!inFront() || holding || remote() || deck.engine.isExclusiveActive()) return;
+    if (!inFront() || holding || remote() || deck.engine.isExclusiveActive() || suppressedDecks.has(deck)) return;
     if (prefetching && !prefetching.startPlay) return;
     if (usePlayer.getState().status === 'error' && status !== 'playing') return;
     usePlayer.setState({ status });
@@ -2485,7 +2536,7 @@ function bindElement(deck: Deck, n: number) {
   });
   element.addEventListener('waiting', () => set('buffering'));
   element.addEventListener('ended', () => {
-    if (!inFront() || holding || remote() || deck.engine.isExclusiveActive()) return;
+    if (!inFront() || holding || remote() || deck.engine.isExclusiveActive() || suppressedDecks.has(deck)) return;
     handleFrontEnded();
   });
   element.addEventListener('timeupdate', () => {
