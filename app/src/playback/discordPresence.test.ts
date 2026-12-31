@@ -114,6 +114,7 @@ describe('discord presence', () => {
     await vi.advanceTimersByTimeAsync(500);
 
     expect(calls).toHaveLength(1);
+    expect((calls[0]!.track as { title: string; audioQuality: string | null }).title).toBe('t');
     expect((calls[0]!.track as { audioQuality: string | null }).audioQuality).toBeNull();
     discordOptions.set({ showAudioQuality: true });
   });
