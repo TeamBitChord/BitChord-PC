@@ -10,6 +10,7 @@ import { PrefetchLink } from '@/components/PrefetchLink';
 import { Artwork } from '@/components/music/Artwork';
 import { CategoryTiles } from '@/components/music/CategoryTiles';
 import { hrefFor } from '@/components/music/links';
+import { trackContextMenu } from '@/components/music/TrackContextMenu';
 import { playTrack, toTrack } from '@/components/music/play';
 import { SearchField } from '@/components/music/SearchField';
 import { Shelves } from '@/components/music/ShelfView';
@@ -103,7 +104,7 @@ function TopResult({ item }: { item: MusicItem }) {
     </>
   );
   return (
-    <div className={topCard}>
+    <div className={topCard} onContextMenu={trackContextMenu(playable ? toTrack(item) : null)}>
       {href ? (
         <PrefetchLink to={href} className={top}>
           {body}

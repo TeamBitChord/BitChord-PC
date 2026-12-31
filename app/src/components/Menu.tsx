@@ -1,6 +1,7 @@
 import { Check } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { placeMenu } from './menuPlacement';
 
 export type MenuPlacement = 'above-start' | 'above-end' | 'below-start' | 'below-end';
 
@@ -8,6 +9,8 @@ interface MenuProps {
   /** The element the menu opens from. */
   anchor: HTMLElement;
   placement?: MenuPlacement;
+  /** Opens at this point instead (a right-click), beside the row rather than over it; the anchor stays as it is. */
+  point?: { x: number; y: number };
   onClose: () => void;
   label: string;
   /** At least as wide as the anchor (a pop-up button's menu). */
@@ -26,16 +29,17 @@ function originFor(placement: MenuPlacement): string {
   return 'top right';
 }
 
-function anchorRadiusPx(anchor: HTMLElement, rect: DOMRect): number {
+function anchorRadiusPx(anchor: HTMLElement, rect: { width: number; height: number }): number {
   const raw = parseFloat(getComputedStyle(anchor).borderRadius) || 0;
   const maxR = Math.min(rect.width, rect.height) / 2;
   return Math.min(maxR, raw > 0 ? raw : 10);
 }
 
-/** Contextual glass menu that morphs from its trigger button's bounds. */
+/** Contextual glass menu that morphs from its trigger button's bounds, or grows from the pointer for a right-click. */
 export function Menu({
   anchor,
   placement = 'below-end',
+  point,
   onClose,
   label,
   matchWidth,
@@ -48,9 +52,13 @@ export function Menu({
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const revealAnchorTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [closing, setClosing] = useState(false);
+  // A right-click's anchor is the row, which can't take the focus back; what had it can.
+  const [opener] = useState(() => (point ? (document.activeElement as HTMLElement | null) : anchor));
 
   // Anchor the menu's corner directly onto the trigger button so the circle expands out of its exact spot.
   const [position] = useState<React.CSSProperties>(() => {
+    // A right-click's menu is placed once it can be measured, below.
+    if (point) return {};
     const rect = anchor.getBoundingClientRect();
     const pad = 8;
     const width = matchWidth ? { minWidth: rect.width } : {};
@@ -81,12 +89,12 @@ export function Menu({
       if (!el || reducedMotion) {
         anchor.style.opacity = '';
         onClose();
-        if (refocus) anchor.focus();
+        if (refocus) opener?.focus();
         return;
       }
 
       const menuRect = el.getBoundingClientRect();
-      const anchorRect = anchor.getBoundingClientRect();
+      const anchorRect = point ? { width: 0, height: 0 } : anchor.getBoundingClientRect();
       const targetR = anchorRadiusPx(anchor, anchorRect);
 
       // Lock inner width so items don't wrap while collapsing.
@@ -121,11 +129,32 @@ export function Menu({
 
       closeTimer.current = setTimeout(() => {
         onClose();
-        if (refocus) anchor.focus();
+        if (refocus) opener?.focus();
       }, 310);
     },
     [anchor, onClose],
   );
+
+  // A right-click's menu: measured once as it opens, then pinned by the corner it grows from, flipped to whichever
+  // side has room.
+  useLayoutEffect(() => {
+    const el = panel.current;
+    if (!el || !point) return;
+    const viewport = { width: window.innerWidth, height: window.innerHeight };
+    // Its own height, not one an earlier placing capped (React StrictMode mounts twice).
+    el.style.maxHeight = '';
+    const size = { width: el.offsetWidth, height: el.offsetHeight };
+    const place = placeMenu(anchor.getBoundingClientRect(), size, viewport, point);
+    const [x, y] = place.origin.split(' ');
+    Object.assign(el.style, {
+      left: x === 'left' ? `${place.left}px` : '',
+      right: x === 'right' ? `${viewport.width - place.left - size.width}px` : '',
+      top: y === 'top' ? `${place.top}px` : '',
+      bottom: y === 'bottom' ? `${viewport.height - place.top - Math.min(size.height, place.maxHeight)}px` : '',
+      maxHeight: `${place.maxHeight}px`,
+    });
+    if (content.current) content.current.style.transformOrigin = place.origin;
+  }, []);
 
   useLayoutEffect(() => {
     const el = panel.current;
@@ -135,8 +164,11 @@ export function Menu({
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const prevAnchorTransition = anchor.style.transition;
 
-    anchor.style.transition = 'none';
-    anchor.style.opacity = '0';
+    // The button turns into its menu; a right-clicked row stays put.
+    if (!point) {
+      anchor.style.transition = 'none';
+      anchor.style.opacity = '0';
+    }
 
     if (reducedMotion) {
       return () => {
@@ -155,7 +187,7 @@ export function Menu({
 
     const fullW = el.offsetWidth;
     const fullH = el.offsetHeight;
-    const anchorRect = anchor.getBoundingClientRect();
+    const anchorRect = point ? { width: 0, height: 0 } : anchor.getBoundingClientRect();
     const startR = anchorRadiusPx(anchor, anchorRect);
 
     if (inner) {
@@ -261,6 +293,8 @@ export function Menu({
       <div
         className={`fixed inset-0 z-[calc(var(--z-contextual-menus)-1)] ${closing ? 'pointer-events-none' : ''}`}
         onPointerDown={() => requestClose()}
+        // React sends the menu's events on to the row that opened it, which would open its own.
+        onContextMenu={(event) => (event.preventDefault(), event.stopPropagation(), requestClose())}
         aria-hidden="true"
       />
       <div
@@ -269,6 +303,7 @@ export function Menu({
         style={position}
         role="menu"
         aria-label={label}
+        onContextMenu={(event) => (event.preventDefault(), event.stopPropagation())}
       >
         <div ref={content} style={{ transformOrigin: originFor(placement) }}>
           {children}

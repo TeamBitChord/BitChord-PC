@@ -35,6 +35,12 @@ function keepPlaylistQueueFilled(context: ListContext, tracks: Track[], ordered:
   });
 }
 
+/** Just these songs: a playlist still loading its later pages no longer adds them to the queue. */
+export function playSelection(tracks: Track[], source: QueueSource) {
+  playlistFillToken++;
+  usePlayer.getState().playTracks(tracks, 0, source);
+}
+
 /** A shelf or search item as a queue track. */
 export function toTrack(item: Track | MusicItem, fallbackArtwork?: string | null): Track {
   if ('videoId' in item) return item.thumbnail || !fallbackArtwork ? item : { ...item, thumbnail: fallbackArtwork };

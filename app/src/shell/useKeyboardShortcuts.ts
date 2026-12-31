@@ -5,7 +5,7 @@ import { useUi } from '@/state/ui';
 import { nextVolumeFromWheel } from './wheelVolume';
 
 /** Typing in a field shouldn't trigger the player. */
-function typing(target: EventTarget | null): boolean {
+export function typing(target: EventTarget | null): boolean {
   const element = target as HTMLElement | null;
   if (!element) return false;
   return Boolean(element.isContentEditable || (typeof element.tagName === 'string' && /^(INPUT|TEXTAREA|SELECT)$/.test(element.tagName)));

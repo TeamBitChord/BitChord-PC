@@ -12,6 +12,7 @@ import {
 } from '@/components/icons/Transport';
 import { FavoriteButton } from '@/components/music/FavoriteButton';
 import { PillLoader } from '@/components/PillLoader';
+import { trackContextMenu } from '@/components/music/TrackContextMenu';
 import { TrackMenu } from '@/components/music/TrackMenu';
 import { highestArtwork } from '@/lib/artwork';
 import { meshPalette } from '@/lib/meshPalette';
@@ -268,7 +269,7 @@ export function PlayerBar() {
           </button>
         </div>
 
-        <div className="h-full min-w-0 px-4">
+        <div className="h-full min-w-0 px-4" onContextMenu={trackContextMenu(track, { variant: 'now-playing' })}>
           <Lcd />
         </div>
 

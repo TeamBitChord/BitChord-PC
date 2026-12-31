@@ -102,6 +102,7 @@ const isAddonKey = (videoId: string) => videoId.startsWith('src:');
 /** The link YouTube Music's own Share gives. */
 const shareUrl = (videoId: string) => `https://music.youtube.com/watch?v=${videoId}`;
 
+/** The account's playlists, to add [videoId] to; [onBack] adds a Back row (a menu's submenu). */
 export function PlaylistChoices({
   videoId,
   onDone,
@@ -109,7 +110,7 @@ export function PlaylistChoices({
 }: {
   videoId: string | string[];
   onDone: () => void;
-  onBack: () => void;
+  onBack?: () => void;
 }) {
   const firstId = Array.isArray(videoId) ? (videoId[0] ?? '') : videoId;
   const options = usePlaylistOptions(firstId, Boolean(firstId));
@@ -117,10 +118,14 @@ export function PlaylistChoices({
   const count = Array.isArray(videoId) ? videoId.length : 1;
   return (
     <>
-      <MenuItem icon={<ChevronLeft size={14} />} onSelect={onBack}>
-        Back
-      </MenuItem>
-      <MenuSeparator />
+      {onBack && (
+        <>
+          <MenuItem icon={<ChevronLeft size={14} />} onSelect={onBack}>
+            Back
+          </MenuItem>
+          <MenuSeparator />
+        </>
+      )}
       <MenuHeader>Add to Playlist</MenuHeader>
       {options.isPending && (
         <MenuItem disabled onSelect={() => {}}>
@@ -620,7 +625,7 @@ function DownloadMenuRow({ track, onClose }: { track: Track; onClose: () => void
   );
 }
 
-function TrackMenuItems({
+export function TrackMenuItems({
   track,
   variant,
   source,
