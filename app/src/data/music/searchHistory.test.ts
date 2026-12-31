@@ -31,11 +31,13 @@ describe('recent searches (SearchHistory.kt)', () => {
   it('counts a click on the card or its own link as a pick, not its menu or a byline link', () => {
     document.body.innerHTML = `
       <div><button id="play">Play</button><a id="own" href="/album/A">A</a><a id="artist" href="/artist/B">B</a>
-      <button id="menu" aria-haspopup="menu"><svg id="dots"></svg></button></div>`;
+      <button id="menu" aria-haspopup="menu"><svg id="dots"></svg></button></div>
+      <div role="menu"><button id="menu-item"></button></div>`;
     const el = (id: string) => document.getElementById(id)!;
     expect(isPickOf(el('play'), null)).toBe(true);
     expect(isPickOf(el('own'), '/album/A')).toBe(true);
     expect(isPickOf(el('artist'), '/album/A')).toBe(false);
     expect(isPickOf(el('dots'), null)).toBe(false);
+    expect(isPickOf(el('menu-item'), null)).toBe(false);
   });
 });

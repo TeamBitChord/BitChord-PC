@@ -38,10 +38,11 @@ export const SearchPick = createContext<((item: MusicItem) => void) | null>(null
 
 /**
  * A click inside [item]'s card that picks the item itself: its play button or
- * its own link, not its ⋯ menu or a link to someone else (a byline's artist).
+ * its own link, not its ⋯ menu (whose clicks React passes up from its portal)
+ * or a link to someone else (a byline's artist).
  */
 export function isPickOf(target: EventTarget, href: string | null): boolean {
-  if (!(target instanceof Element) || target.closest('[aria-haspopup]')) return false;
+  if (!(target instanceof Element) || target.closest('[aria-haspopup], [role="menu"]')) return false;
   const link = target.closest('a');
   return !link || link.getAttribute('href') === href;
 }

@@ -55,7 +55,6 @@ export function useShelfScroll<T extends HTMLElement>() {
   }, [measure]);
 
   useEffect(() => {
-    measure();
     const el = ref.current;
     if (!el) return;
     const observer = new ResizeObserver(measure);

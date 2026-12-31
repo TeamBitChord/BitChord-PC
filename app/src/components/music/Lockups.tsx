@@ -180,7 +180,7 @@ export function VideoLockup({ item, width = 300, frame }: { item: MusicItem; wid
 /** Circular artist lockup (report §2, type H). */
 export function CircleLockup({ item, width = 160 }: { item: MusicItem; width?: number }) {
   return (
-    <PrefetchLink to={hrefFor(item) ?? '#'} onClickCapture={usePickRecorder(item, hrefFor(item) ?? '#')} className="group/circle flex min-w-0 flex-col items-center gap-2.5 [contain:layout_style]">
+    <PrefetchLink to={hrefFor(item) ?? '#'} onClick={usePick(item)} className="group/circle flex min-w-0 flex-col items-center gap-2.5 [contain:layout_style]">
       <Artwork src={item.thumbnail} displayWidth={Math.max(width, 280)} radius="50%" />
       <span className="max-w-full truncate text-center type-body group-hover/circle:underline">{item.title}</span>
     </PrefetchLink>
