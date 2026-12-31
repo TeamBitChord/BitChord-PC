@@ -47,8 +47,9 @@ export default function HomePage() {
     if (items.length) noteShelves(items);
   }, [items, noteShelves]);
   // Placed shelves wait for the ones placed above them (a later page, or the
-  // history) rather than drawing early and being pushed down.
-  const moreComing = (home.hasNextPage && !home.isFetchNextPageError) || historyLoading;
+  // history) rather than drawing early and being pushed down. Not past the third
+  // page: one missing from today's feed would hold back all the others to its end.
+  const moreComing = (home.hasNextPage && !home.isFetchNextPageError && (pages?.length ?? 0) < 3) || historyLoading;
   const { shelves: list, waiting } = orderShelves(items, matchShelves(items, seen).ids, { order, disabled }, !moreComing);
   const fetchAhead = waiting && pages && home.hasNextPage && !home.isFetchingNextPage && !home.isFetchNextPageError;
   useEffect(() => {

@@ -51,6 +51,10 @@ describe('matchShelves', () => {
     expect(matchShelves([shelf('Quick picks', 'Ciaran')], seen).ids).toEqual(['b']);
   });
 
+  it('keeps different shelves apart when they share a strapline', () => {
+    expect(matchShelves([shelf('Listen again', 'Ciaran'), shelf('Mixed for you', 'Ciaran')], []).ids).toEqual(['t:listen again', 't:mixed for you']);
+  });
+
   it('gives a new shelf a fresh id when its title id is taken', () => {
     const seen: ShelfEntry[] = [{ id: 't:mixes', title: 'Mixed for you', strapline: null, browseId: null }];
     const { ids } = matchShelves([shelf('Mixes')], seen);

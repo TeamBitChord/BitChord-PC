@@ -136,6 +136,18 @@ describe('HomePage shelves', () => {
     expect(titles()).toEqual(['A', 'C']);
   });
 
+  it('stops waiting after three pages for a placed shelf that may not be in the feed', () => {
+    feed.pages = [{ data: [shelf('A')] }, { data: [shelf('C')] }];
+    feed.more = true;
+    useHomeShelves.setState({ order: ['t:a', 't:b', 't:c'] });
+    render();
+    expect(titles()).toEqual(['A']);
+    feed.pages = [...feed.pages, { data: [shelf('D')] }];
+    render();
+    expect(titles()).toEqual(['A', 'C', 'D']);
+    expect(feed.fetchNextPage).toHaveBeenCalledTimes(1);
+  });
+
   it('waits for the history before drawing shelves placed below Recently Played', () => {
     feed.pages = [{ data: [shelf('A'), shelf('B')] }];
     feed.historyLoading = true;

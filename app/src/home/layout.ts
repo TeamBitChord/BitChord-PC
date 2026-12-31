@@ -24,8 +24,10 @@ const fixedFeed = (s: ShelfLike) => (s.seeAll?.browseId.startsWith('FEmusic_') ?
 
 /**
  * Which remembered entry each shelf belongs to: the same title, else the same
- * fixed YouTube feed, else the same strapline. Unmatched shelves become new
- * entries; matched ones update their entry's latest title and strapline.
+ * fixed YouTube feed, else "Similar to", whose title is an artist that changes;
+ * other straplines (the account's name) are shared by different shelves.
+ * Unmatched shelves become new entries; matched ones update their entry's
+ * latest title and strapline.
  */
 export function matchShelves(shelves: readonly ShelfLike[], seen: readonly ShelfEntry[]): { ids: string[]; seen: ShelfEntry[] } {
   const entries = seen.map((e) => ({ ...e }));
@@ -35,7 +37,7 @@ export function matchShelves(shelves: readonly ShelfLike[], seen: readonly Shelf
     const strap = s.strapline ? norm(s.strapline) : null;
     const byTitle = entries.find((e) => norm(e.title) === title);
     const byFeed = !byTitle && feed ? entries.find((e) => e.browseId === feed) : undefined;
-    const byStrap = !byTitle && !byFeed && strap ? entries.find((e) => e.strapline && norm(e.strapline) === strap) : undefined;
+    const byStrap = !byTitle && !byFeed && strap === 'similar to' ? entries.find((e) => e.strapline && norm(e.strapline) === strap) : undefined;
     const entry = byTitle ?? byFeed ?? byStrap;
     if (entry) {
       if (byStrap && norm(entry.title) !== title) entry.varies = true;
