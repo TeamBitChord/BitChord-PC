@@ -72,7 +72,10 @@ export function markedPlayed(prev: EpisodeProgress | null | undefined, now: numb
 }
 
 const listeners = new Set<() => void>();
-let version = 0;
+let episodes: Record<string, EpisodeProgress> | null = null;
+
+/** Every episode's progress, parsed once per change rather than once per row. */
+export const allEpisodes = () => (episodes ??= load(localStorage));
 
 /** Called after any episode's progress changes in this tab. */
 export function onEpisodesChange(listener: () => void): () => void {
@@ -80,16 +83,13 @@ export function onEpisodesChange(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-/** Bumped on every change, so readers can cache what they parsed. */
-export const episodesVersion = () => version;
-
 function save(all: Record<string, EpisodeProgress>, storage: Store) {
   try {
     storage.setItem(KEY, JSON.stringify(all));
   } catch {
     // Storage full or blocked: the episode just won't resume.
   }
-  version++;
+  episodes = null;
   for (const listener of listeners) listener();
 }
 
@@ -100,10 +100,6 @@ function load(storage: Store): Record<string, EpisodeProgress> {
   } catch {
     return {}; // A corrupt entry costs the resume points, never playback.
   }
-}
-
-export function getAllEpisodes(storage: Store = localStorage): Record<string, EpisodeProgress> {
-  return load(storage);
 }
 
 export function getEpisode(videoId: string, storage: Store = localStorage): EpisodeProgress | null {
