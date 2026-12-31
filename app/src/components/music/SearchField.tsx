@@ -5,6 +5,7 @@ import { useSuggestions } from '@/data/music/queries';
 import type { MusicItem } from '@/data/music/types';
 import { Artwork } from './Artwork';
 import { hrefFor } from './links';
+import { isPlayable } from './nowPlayingMatch';
 import { playTrack, toTrack } from './play';
 import { TrackMenu } from './TrackMenu';
 
@@ -123,7 +124,7 @@ export function SearchField({ initial, onSearch }: { initial: string; onSearch: 
         >
           {options.map((option, i) => {
             const item = option.kind === 'item' ? option.item : null;
-            const playable = item !== null && (item.kind === 'song' || item.kind === 'video');
+            const playable = item !== null && isPlayable(item);
             return (
             <li
               key={option.kind === 'query' ? `q-${option.text}` : `i-${option.item.id}`}
