@@ -176,6 +176,7 @@ export async function transferTo(id: string) {
 
 /** No longer a phone's remote: this computer's own volume, repeat and shuffle come back. */
 function exitRemote() {
+  remoteUnmutedVolume = null;
   useConnect.setState({ remote: null });
   if (localSettings) connectPlayer.restoreSettings(localSettings);
   localSettings = null;
@@ -208,7 +209,6 @@ function leaveRemote(play: boolean) {
   const id = useConnect.getState().remote;
   if (!id) return;
   const device = deviceOf(id);
-  remoteUnmutedVolume = null;
   exitRemote();
   const queue = device?.queue;
   if (!device || !queue || !queue.tracks[queue.index]) return;
@@ -531,7 +531,6 @@ function onEvent(event: ConnectEvent) {
       return;
     case 'error':
       if (message.code === 'unplayable' && useConnect.getState().remote === from) {
-        remoteUnmutedVolume = null;
         exitRemote();
         toast(`That track can’t play on ${deviceOf(from)?.name ?? 'the phone'}`);
       }

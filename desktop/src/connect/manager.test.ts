@@ -60,8 +60,7 @@ describe('ConnectManager', () => {
     seed();
     manager = new ConnectManager(() => {});
     manager.start();
-    await vi.waitFor(() => expect(resumed).toBeTypeOf('function'));
-    await new Promise((r) => setTimeout(r, 0));
+    await vi.waitFor(() => expect(Link.resume).toHaveBeenCalled());
     manager.set({ enabled: false });
     resumed();
     await vi.waitFor(() => expect(link.close).toHaveBeenCalledWith('off'));
