@@ -108,6 +108,12 @@ vi.mock('./youtube/premium', () => ({
   premiumRouteActive: () => false,
 }));
 
+const mockLocalCopy = vi.fn();
+
+vi.mock('@/data/local/library', () => ({
+  localCopy: (...args: unknown[]) => mockLocalCopy(...args),
+}));
+
 import { useDownloads } from './download';
 import { fetchTrackAudio } from './automix/fetchAudio';
 import { YouTubeEngine } from './youtube/engine';
@@ -261,6 +267,44 @@ describe('local download playback & transitions', () => {
     expect(mockShakaUnload).toHaveBeenCalled();
     expect(mockShakaDetach).toHaveBeenCalledTimes(1);
     expect(audio.src).toContain('bitchord-local://track/Artist%20-%20Local%20Song.flac');
+  });
+
+  it('plays a Local Music file from a blob URL as a download plays, and lets the URL go with the next track', async () => {
+    mockLocalCopy.mockResolvedValue({
+      track: {
+        videoId: 'local:abc',
+        title: 'Folder Song',
+        artists: [{ id: 'local:group:artist', name: 'Someone' }],
+        album: null,
+        durationSec: 180,
+        explicit: false,
+        thumbnail: null,
+        index: null,
+        plays: null,
+      },
+      ext: 'mp3',
+      blob: new Blob([new Uint8Array(8)]),
+    });
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:local-music');
+    const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+
+    const audio = makeFakeAudio();
+    const engine = new YouTubeEngine(audio);
+    const loaded = await engine.load('local:abc', { autoplay: true });
+    expect(audio.src).toBe('blob:local-music');
+    expect(loaded.title).toBe('Folder Song');
+    expect(loaded.stream).toMatchObject({ mode: 'local', codec: 'MP3' });
+    expect(mockShakaLoad).not.toHaveBeenCalled();
+    expect(mockGetInnertube).not.toHaveBeenCalled();
+    expect(revoke).not.toHaveBeenCalled();
+
+    await engine.stop();
+    expect(revoke).toHaveBeenCalledWith('blob:local-music');
+
+    // A file that's gone is an error, never a search for the song somewhere else.
+    mockLocalCopy.mockRejectedValue(new Error('This song isn’t in your Local Music folder any more.'));
+    await expect(engine.load('local:abc', { autoplay: true })).rejects.toThrow('Local Music folder');
+    expect(mockGetInnertube).not.toHaveBeenCalled();
   });
 
   it('reads local download bytes directly in fetchTrackAudio for Automix transitions', async () => {

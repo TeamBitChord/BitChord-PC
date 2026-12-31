@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { isLocalId } from '@/data/local/ids';
 import { desktop, type ScrobbleRules, type ScrobbleService, type ScrobbleSnapshot, type ScrobbleTrack } from '@/desktop';
 import { getAudio, isRemote, onAutoHandoff, onTrackEnded, usePlayer } from '@/state/player';
 import { trackLog } from './trackLog';
@@ -92,6 +93,8 @@ const MAX_TICK_SEC = 2;
 function currentTrack(): { videoId: string; track: ScrobbleTrack } | null {
   const { nowPlaying, queue, index } = usePlayer.getState();
   if (!nowPlaying || !nowPlaying.title || !nowPlaying.artist) return null;
+  // A local file without tags has no artist to credit, only the name shown in its place.
+  if (isLocalId(nowPlaying.videoId) && nowPlaying.artist === 'Unknown Artist') return null;
   const audio = getAudio();
   const durationSec = audio && Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : nowPlaying.durationSec || 0;
   return {

@@ -49,6 +49,7 @@ import {
 } from '@/data/music/queries';
 import type { Track } from '@/data/music/types';
 import { ensureAddonsLoaded, useAddons } from '@/addons/store';
+import { isLocalId } from '@/data/local/ids';
 import { useUpgrades } from '@/addons/upgrade';
 import { config } from '@/config';
 import { getDesktopLogHeading } from '@/desktop';
@@ -97,7 +98,8 @@ import { useUi } from '@/state/ui';
 
 export type TrackMenuVariant = 'outside' | 'now-playing';
 
-const isAddonKey = (videoId: string) => videoId.startsWith('src:');
+// An addon's row, or a Local Music file: not YouTube Music's, so nothing to rate, share, add to a playlist, download or switch.
+const isAddonKey = (videoId: string) => videoId.startsWith('src:') || isLocalId(videoId);
 
 /** The link YouTube Music's own Share gives. */
 const shareUrl = (videoId: string) => `https://music.youtube.com/watch?v=${videoId}`;
@@ -564,6 +566,8 @@ function DownloadMenuRow({ track, onClose }: { track: Track; onClose: () => void
     wasDownloading.current = false;
   }, [downloading, downloadedPath, failure, onClose]);
 
+  // A Local Music file is on this computer already.
+  if (isLocalId(track.videoId)) return null;
   if (downloading !== undefined) {
     const pct = downloading > 0 ? `${Math.round(downloading * 100)}%` : undefined;
     return (

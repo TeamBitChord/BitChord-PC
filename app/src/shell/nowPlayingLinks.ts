@@ -1,4 +1,5 @@
 import { albumHref, artistHref } from '@/components/music/links';
+import { isLocalId } from '@/data/local/ids';
 import { fetchTrackLinks, findArtistPageId } from '@/data/music/api';
 import type { AlbumRef, ArtistRef } from '@/data/music/types';
 import { isExactArtistMatch, normalizedArtistName } from '@/lib/artistCredits';
@@ -18,7 +19,7 @@ function searchHref(query: string): string {
 /** Resolves the track's album route, or null if the track does not belong to an album. */
 export async function resolveAlbumHref(videoId: string, album: AlbumRef | null): Promise<string | null> {
   if (album?.id) return albumHref(album.id)!;
-  if (videoId.startsWith('src:')) return null;
+  if (videoId.startsWith('src:') || isLocalId(videoId)) return null;
   const linked = await trackLinks(videoId);
   return albumHref(linked?.album?.id ?? null);
 }

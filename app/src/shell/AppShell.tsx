@@ -9,6 +9,7 @@ import { startScrobbling } from '@/playback/scrobbling';
 import { Outlet, useNavigate } from 'react-router';
 import { PrefetchLink } from '@/components/PrefetchLink';
 import { config } from '@/config';
+import { localMusicSupported, useLocalSettings } from '@/data/local/settings';
 import { useExtension } from '@/extension/useExtension';
 import { isMobileBrowser } from '@/lib/platform';
 import { useUi } from '@/state/ui';
@@ -66,6 +67,10 @@ export function AppShell() {
   useEffect(() => startConnect(), []);
   // Desktop app: persist & restore last played track + timestamp (local or YouTube account).
   useDesktopPlaybackSync(navigate);
+  // Local Music's index, and a rescan if the folder may be read: only once a folder has been chosen.
+  useEffect(() => {
+    if (useLocalSettings.getState().folder && localMusicSupported()) void import('@/data/local/library').then((m) => m.startLocalLibrary());
+  }, []);
   const extension = useExtension();
   const bannerDismissed = useUi((s) => s.installBannerDismissed);
   const dismissBanner = useUi((s) => s.dismissInstallBanner);
