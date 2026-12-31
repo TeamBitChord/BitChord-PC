@@ -737,10 +737,10 @@ function TrackMenuItems({
           Start radio
         </MenuItem>
       )}
-      <MenuItem icon={<PlayNextIcon size={17} />} onSelect={() => (onClose(), playNext([track]), toast('Playing next'))}>
+      <MenuItem icon={<PlayNextIcon size={17} />} onSelect={() => (onClose(), playNext([track]) && toast('Playing next'))}>
         Play next
       </MenuItem>
-      <MenuItem icon={<PlayLastIcon size={17} />} onSelect={() => (onClose(), addToQueue([track]), toast('Added to queue'))}>
+      <MenuItem icon={<PlayLastIcon size={17} />} onSelect={() => (onClose(), addToQueue([track]) && toast('Added to queue'))}>
         Add to queue
       </MenuItem>
       <DownloadMenuRow track={track} onClose={onClose} />
