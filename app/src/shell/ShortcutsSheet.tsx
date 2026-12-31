@@ -3,11 +3,7 @@ import { create } from 'zustand';
 import { Dialog, DialogButton } from '@/components/Dialog';
 
 /** Whether the shortcuts sheet is up: opened by "?" (useKeyboardShortcuts) or the account menu. */
-export const useShortcutsSheet = create<{ open: boolean; toggle: () => void; setOpen: (open: boolean) => void }>((set) => ({
-  open: false,
-  toggle: () => set((s) => ({ open: !s.open })),
-  setOpen: (open) => set({ open }),
-}));
+export const useShortcutsSheet = create(() => ({ open: false }));
 
 // The command key as this computer names it.
 const MOD = /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘' : 'Ctrl';
@@ -116,6 +112,5 @@ function ShortcutsSheet({ onClose }: { onClose: () => void }) {
 /** Mounted once in the shell, so the sheet can open from any page. */
 export function ShortcutsHost() {
   const open = useShortcutsSheet((s) => s.open);
-  const setOpen = useShortcutsSheet((s) => s.setOpen);
-  return open ? <ShortcutsSheet onClose={() => setOpen(false)} /> : null;
+  return open ? <ShortcutsSheet onClose={() => useShortcutsSheet.setState({ open: false })} /> : null;
 }

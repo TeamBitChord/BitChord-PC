@@ -159,7 +159,7 @@ export function AccountButton() {
           >
             Add Account
           </MenuItem>
-          <MenuItem trailing="?" onSelect={() => (close(), useShortcutsSheet.getState().setOpen(true))}>
+          <MenuItem trailing="?" onSelect={() => (close(), useShortcutsSheet.setState({ open: true }))}>
             Keyboard Shortcuts
           </MenuItem>
           <MenuItem

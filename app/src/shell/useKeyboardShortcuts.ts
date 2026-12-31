@@ -21,11 +21,11 @@ function inBlockingControl(target: EventTarget | null): boolean {
 }
 
 /** Seconds ← and → move the playhead, as YouTube Music's own web player steps. */
-export const SEEK_STEP = 10;
+const SEEK_STEP = 10;
 
 /** Widgets that step with ← and → themselves, and dialogs over the app (the full-screen player aside). */
 const ARROW_WIDGETS =
-  '[role="menu"], [role="menubar"], [role="listbox"], [role="combobox"], [role="tablist"], [role="radiogroup"], [role="grid"], [role="tree"], [role="dialog"]:not([data-full-screen]), [role="alertdialog"]';
+  '[role="menu"], [role="listbox"], [role="combobox"], [role="tablist"], [role="radiogroup"], [role="dialog"]:not([data-full-screen]), [role="alertdialog"]';
 
 function focusSearch(navigate: ReturnType<typeof useNavigate>) {
   const field = document.querySelector<HTMLInputElement>('input[type="search"]');
@@ -101,30 +101,22 @@ export function useKeyboardShortcuts() {
           event.preventDefault();
           return ui.setFullScreen(!ui.fullScreen);
         }
-        if (key === 'l') {
+        if (key === 'l' || key === 'q') {
           if (closestMatch(event.target, '[role="menu"], [role="dialog"]:not([data-full-screen]), [role="alertdialog"]')) return;
           const ui = useUi.getState();
           event.preventDefault();
           if (ui.fullScreen) {
-            return ui.setFullScreenPanel(ui.fullScreenPanel === 'lyrics' ? null : 'lyrics');
+            const panel = key === 'l' ? 'lyrics' : 'queue';
+            return ui.setFullScreenPanel(ui.fullScreenPanel === panel ? null : panel);
           }
-          return ui.toggleSidePanel('lyrics');
-        }
-        if (key === 'q') {
-          if (closestMatch(event.target, '[role="menu"], [role="dialog"]:not([data-full-screen]), [role="alertdialog"]')) return;
-          const ui = useUi.getState();
-          event.preventDefault();
-          if (ui.fullScreen) {
-            return ui.setFullScreenPanel(ui.fullScreenPanel === 'queue' ? null : 'queue');
-          }
-          return ui.toggleSidePanel('up-next');
+          return ui.toggleSidePanel(key === 'l' ? 'lyrics' : 'up-next');
         }
       }
 
       if (event.key === '?' && !command) {
         if (closestMatch(event.target, '[role="menu"], [role="dialog"]:not([data-full-screen]), [role="alertdialog"]')) return;
         event.preventDefault();
-        return useShortcutsSheet.getState().toggle();
+        return useShortcutsSheet.setState({ open: true });
       }
 
       if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && !command) {

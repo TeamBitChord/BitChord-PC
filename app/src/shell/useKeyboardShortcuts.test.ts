@@ -71,7 +71,7 @@ beforeEach(() => {
   playerMocks.next.mockClear();
   playerMocks.previous.mockClear();
   playerMocks.seek.mockClear();
-  useShortcutsSheet.getState().setOpen(false);
+  useShortcutsSheet.setState({ open: false });
   uiMocks.fullScreen = false;
   uiMocks.sidePanel = null;
   uiMocks.fullScreenPanel = null;
@@ -202,7 +202,7 @@ describe('useKeyboardShortcuts', () => {
   });
 
   it('keeps Tab on the open shortcuts sheet and closes it on Esc', () => {
-    act(() => useShortcutsSheet.getState().setOpen(true));
+    act(() => useShortcutsSheet.setState({ open: true }));
     expect(press('Tab').defaultPrevented).toBe(true);
     act(() => void press('Escape'));
     expect(useShortcutsSheet.getState().open).toBe(false);
