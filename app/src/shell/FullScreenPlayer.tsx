@@ -35,6 +35,7 @@ import { albumPageFor } from './nowPlayingLinks';
 import { UpNext } from './UpNext';
 import { MixWindowHighlight, NerdStats } from './NerdStats';
 import { QualityBadge } from './QualityBadge';
+import { SpeedButton } from './SpeedButton';
 import { useScrubber } from './useScrubber';
 import { VersionLoadingSheen, useVersionSwitching } from './VersionSheen';
 import { VideoQuality } from './VideoQuality';
@@ -113,6 +114,7 @@ function useWindowFullScreen(open: boolean): { maximized: boolean; fullscreen: b
 /** The seek line under the track's names: thicker on hover, with the times beneath its ends. */
 function Scrubber({ paused = false }: { paused?: boolean }) {
   const { bar, elapsed, remaining, mixLabel, qualityLabel, dragging, handlers } = useScrubber(paused);
+  const episodeSpeed = usePlayer((s) => s.episodeSpeed);
   const { sheenVisible } = useVersionSwitching();
   return (
     <div className="group/scrub" data-dragging={dragging || undefined}>
@@ -143,7 +145,8 @@ function Scrubber({ paused = false }: { paused?: boolean }) {
           ref={qualityLabel}
           className="pointer-events-none absolute inset-x-0 flex justify-center will-change-[opacity,transform] [&[data-hidden]_button]:pointer-events-none"
         >
-          <QualityBadge preserveDuringMix />
+          {/* An episode's speed takes the badge's place, as on the phone. */}
+          {episodeSpeed !== null ? <SpeedButton className="pointer-events-auto text-secondary hover:text-primary" /> : <QualityBadge preserveDuringMix />}
         </span>
         <MixingLabel labelRef={mixLabel} className="absolute inset-x-0 flex justify-center text-secondary" />
         <span ref={remaining} />
