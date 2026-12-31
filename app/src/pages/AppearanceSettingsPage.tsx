@@ -1,5 +1,5 @@
 ﻿import { lazy, Suspense, useEffect, useState } from 'react';
-import { AudioLines, ChevronRight, Gauge, Layers, Link2, Palette, PenTool, Quote, ShieldCheck } from 'lucide-react';
+import { AudioLines, ChevronRight, Gauge, Layers, Link2, Palette, PenTool, Quote, Rows3, ShieldCheck } from 'lucide-react';
 import { config } from '@/config';
 import { PageHeader } from '@/components/PageHeader';
 import { useAppleSettings, type MotionQuality } from '@/data/apple/motionArt';
@@ -17,6 +17,7 @@ import { settingsUi } from './settingsStyles';
 import { useUi, type FullScreenTheme, type ThemePreference } from '@/state/ui';
 
 const LyricsSettings = lazy(() => import('@/shell/LyricsSettings').then((m) => ({ default: m.LyricsSettings })));
+const HomeShelvesSettings = lazy(() => import('@/shell/HomeShelvesSettings').then((m) => ({ default: m.HomeShelvesSettings })));
 
 const THEME_OPTIONS: { value: ThemePreference; label: string }[] = [
   { value: 'dark', label: 'Dark' },
@@ -185,6 +186,7 @@ export default function AppearanceSettingsPage() {
   const extension = useExtension();
   const present = extension.state === 'present';
   const [lyrics, setLyrics] = useState(false);
+  const [homeShelves, setHomeShelves] = useState(false);
   const theme = useUi((s) => s.theme);
   const setTheme = useUi((s) => s.setTheme);
   const fullScreenTheme = useUi((s) => s.fullScreenTheme);
@@ -204,6 +206,18 @@ export default function AppearanceSettingsPage() {
             <span className={settingsUi.rowLabel}>Theme</span>
             <SegmentedPills label="Theme" value={theme} options={THEME_OPTIONS} onChange={setTheme} />
           </div>
+          <button
+            type="button"
+            className={`${settingsUi.controlRow} w-full text-start`}
+            onClick={() => setHomeShelves(true)}
+          >
+            <span className={settingsUi.rowIcon} aria-hidden="true"><Rows3 size={18} /></span>
+            <span className={settingsUi.rowText}>
+              <span>Home Shelves</span>
+              <span className={settingsUi.rowDetail}>Order and visibility</span>
+            </span>
+            <ChevronRight size={16} className={settingsUi.chevron} />
+          </button>
         </section>
 
         <section className={`${settingsUi.group} mt-3`}>
@@ -274,6 +288,11 @@ export default function AppearanceSettingsPage() {
       {lyrics && (
         <Suspense fallback={null}>
           <LyricsSettings onClose={() => setLyrics(false)} />
+        </Suspense>
+      )}
+      {homeShelves && (
+        <Suspense fallback={null}>
+          <HomeShelvesSettings onClose={() => setHomeShelves(false)} />
         </Suspense>
       )}
     </div>
