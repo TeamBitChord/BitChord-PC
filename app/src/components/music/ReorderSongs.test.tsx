@@ -108,7 +108,9 @@ describe('ReorderSongs', () => {
   it('takes the focus, so Escape leaves', async () => {
     execute.mockResolvedValue(playlist('a'));
     await show([track('a')]);
-    key(document.activeElement!, 'Escape');
+    const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    act(() => void document.activeElement!.dispatchEvent(escape));
     expect(onClose).toHaveBeenCalled();
+    expect(escape.defaultPrevented).toBe(true);
   });
 });

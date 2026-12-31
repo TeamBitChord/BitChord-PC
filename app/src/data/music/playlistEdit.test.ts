@@ -118,11 +118,11 @@ describe('ownership and the open page', () => {
   });
 
   it('puts the loaded rows in the new order, telling repeats apart', () => {
-    const track = (videoId: string, title: string) => ({ videoId, title }) as Track;
-    const rows = [track('x', 'first x'), track('y', 'y'), track('x', 'second x')];
+    const track = (videoId: string, setVideoId: string) => ({ videoId, removal: { playlistId: 'PLmine', setVideoId } }) as Track;
+    const rows = [track('x', '1'), track('y', '2'), track('x', '3')];
     const entry = (videoId: string, setVideoId: string) => ({ videoId, setVideoId, title: '', byline: '', thumbnail: null });
-    const order = [entry('y', '2'), entry('x', '1'), entry('x', '3')];
-    expect(reorderedTracks(rows, order)?.map((t) => t.title)).toEqual(['y', 'first x', 'second x']);
+    const order = [entry('x', '3'), entry('y', '2'), entry('x', '1')];
+    expect(reorderedTracks(rows, order)?.map((t) => t.removal?.setVideoId)).toEqual(['3', '2', '1']);
     expect(reorderedTracks(rows.slice(0, 2), order)).toBeNull();
   });
 });

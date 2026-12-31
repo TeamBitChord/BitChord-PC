@@ -166,16 +166,14 @@ type PlaylistData = InfiniteData<{ header: PlaylistPage | null; tracks: Track[];
 const playlistKey = (id: string) => ['music', 'playlist', id];
 
 /**
- * The page's loaded rows in [order], each entry matched to a row of its song
- * in turn (the same song twice is two rows). Null when the page doesn't hold
- * exactly those entries, as when it hasn't loaded them all yet.
+ * The page's loaded rows in [order], matched by entry id: the same song twice
+ * is two rows, and each is removed by its own id. Null when the page doesn't
+ * hold exactly those entries, as when it hasn't loaded them all yet.
  */
 export function reorderedTracks(tracks: Track[], order: PlaylistEntry[]): Track[] | null {
-  if (tracks.length !== order.length) return null;
-  const rows = new Map<string, Track[]>();
-  for (const track of tracks) rows.set(track.videoId, [...(rows.get(track.videoId) ?? []), track]);
-  const out = order.map((entry) => rows.get(entry.videoId)?.shift());
-  return out.every((t) => t !== undefined) ? out : null;
+  const rows = new Map(tracks.map((track) => [track.removal?.setVideoId, track]));
+  const out = order.map((entry) => rows.get(entry.setVideoId));
+  return tracks.length === order.length && out.every((t) => t !== undefined) ? out : null;
 }
 
 /**

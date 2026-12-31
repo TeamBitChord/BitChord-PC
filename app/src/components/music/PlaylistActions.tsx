@@ -229,7 +229,11 @@ export function ReorderSongs({ id, tracks, source, onClose }: { id: string; trac
       tabIndex={-1}
       className="mx-(--body-gutter) type-callout text-secondary outline-none"
       aria-label="Reorder songs"
-      onKeyDown={(event) => event.key === 'Escape' && !reorder.isPending && onClose()}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || reorder.isPending) return;
+        event.preventDefault(); // Or the same press closes an open Lyrics panel too.
+        onClose();
+      }}
     >
       {/* As tall as the column titles it stands in for, less the space above them: the rows don't move. */}
       <div
