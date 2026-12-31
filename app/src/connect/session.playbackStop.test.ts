@@ -328,6 +328,15 @@ describe('Connect local/remote exclusivity when starting playback on phone', () 
     expect(usePlayer.getState().status).not.toBe('loading');
   });
 
+  it("stops showing the phone's track as playing once the phone says it cannot play it", async () => {
+    await transferTo('phone-1');
+    usePlayer.setState({ status: 'playing' });
+    eventListener?.({ kind: 'message', from: 'phone-1', message: { t: 'error', code: 'unplayable' } });
+
+    expect(useConnect.getState().remote).toBeNull();
+    expect(usePlayer.getState().status).toBe('paused');
+  });
+
   it('does not pause local desktop playback when an already-playing phone newly connects', () => {
     const initialDevice: ConnectDevice = { ...makePhoneDevice({ active: false, playing: false }), state: null };
     mockSnapshot = { ...mockSnapshot, devices: [initialDevice] };

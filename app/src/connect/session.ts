@@ -533,6 +533,7 @@ function onEvent(event: ConnectEvent) {
         if (localSettings) connectPlayer.restoreSettings(localSettings);
         localSettings = null;
         toast(`That track can’t play on ${deviceOf(from)?.name ?? 'the phone'}`);
+        connectPlayer.pause(); // As in leaveRemote.
       }
       return;
     default:
