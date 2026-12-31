@@ -211,6 +211,9 @@ function Row({ track, variant, position, fallbackArtwork, fallbackArtists, sourc
   );
 }
 
+/** For a list that draws the rows itself (Reorder Songs). */
+export { Row as TrackRow };
+
 function Header() {
   return (
     <div className={`grid h-8 items-center ${playlistColumns} type-callout-emphasized text-secondary max-md:hidden`} aria-hidden="true">
@@ -239,13 +242,16 @@ export function TrackList({ tracks, variant, fallbackArtwork, fallbackArtists, o
     playTrack(track.artists.length || !fallbackArtists ? track : { ...track, artists: fallbackArtists }, fallbackArtwork);
   };
   const container = useRef<HTMLDivElement>(null);
-  const [scrollElement, setScrollElement] = useState<HTMLElement | null>(null);
+  // Found at once where it can be, so a list drawn into an open page (after a reorder) has its rows in the first frame.
+  const [scrollElement, setScrollElement] = useState(() => document.getElementById('scrollable-page'));
   useEffect(() => setScrollElement(document.getElementById('scrollable-page')), []);
   const virtual = tracks.length >= VIRTUALIZE_FROM;
 
   const virtualizer = useVirtualizer({
     count: virtual ? tracks.length : 0,
     getScrollElement: () => scrollElement,
+    // Where the page already is: the virtualizer scrolls to this as it mounts, and its default is the top.
+    initialOffset: () => scrollElement?.scrollTop ?? 0,
     estimateSize: () => ROW_HEIGHT[variant],
     overscan: 10,
     scrollMargin: container.current?.offsetTop ?? 0,

@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router';
 import { AlbumActions, playlistShareUrl, useTrackListControls } from '@/components/music/AlbumActions';
 import { DetailHeader } from '@/components/music/DetailHeader';
+import { ReorderSongs, usePlaylistActions } from '@/components/music/PlaylistActions';
 import { playList, shuffleList } from '@/components/music/play';
 import { LoadError, LoadMoreError, NeedsExtension } from '@/components/music/States';
 import { TrackList } from '@/components/music/TrackList';
-import { drainPlaylist, usePlaylist, useYouTubeReady } from '@/data/music/queries';
+import { isOwnedPlaylist } from '@/data/music/playlistEdit';
+import { drainPlaylist, usePlaylist, useSignedIn, useYouTubeReady } from '@/data/music/queries';
 import { useArtworkColor } from '@/lib/artworkColor';
 import { usePageTint } from '@/lib/usePageTint';
 import { PlaylistSkeleton } from '@/skeletons/PageSkeletons';
@@ -15,7 +17,12 @@ import { detailFooter } from './pageStyles';
 export default function PlaylistPage() {
   const id = decodeURIComponent(useParams().id ?? '');
   const { missing } = useYouTubeReady();
+  const signedIn = useSignedIn();
   const playlist = usePlaylist(id);
+  // Which playlist is being reordered: moving on to another playlist's page leaves it.
+  const [reorderingId, setReorderingId] = useState<string | null>(null);
+  const reordering = reorderingId === id;
+  const headerActions = useRef<HTMLDivElement>(null);
   const header = playlist.data?.pages[0]?.header ?? null;
   usePageTint(useArtworkColor(header?.thumbnail));
 
@@ -36,6 +43,26 @@ export default function PlaylistPage() {
     };
   }, [id, playlist.data?.pages.length, hasNextPage, isFetchNextPageError]);
 
+  const actions = usePlaylistActions({
+    id,
+    title: header?.title ?? '',
+    owned: !!header && isOwnedPlaylist(id, header, signedIn),
+    signedIn,
+    onReorder: () => {
+      // It is the playlist's own order that gets rearranged, all of it.
+      controls.setSortOrder('default');
+      controls.closeSearch();
+      setReorderingId(id);
+    },
+  });
+
+  // Back to the ⋯ that opened it, once that can be reached again; not to another playlist's.
+  const wasReordering = useRef<string | null>(null);
+  useEffect(() => {
+    if (wasReordering.current === id && !reordering) headerActions.current?.querySelector<HTMLElement>(':scope > button:last-of-type')?.focus({ preventScroll: true });
+    wasReordering.current = reordering ? id : null;
+  }, [id, reordering]);
+
   if (missing) return <NeedsExtension />;
   if (playlist.isError && !playlist.data) return <LoadError error={playlist.error} onRetry={() => void playlist.refetch()} />;
   if (!playlist.data || !header) return <PlaylistSkeleton />;
@@ -50,26 +77,32 @@ export default function PlaylistPage() {
         onPlay={() => playList(controls.sortedTracks, 0, context)}
         onShuffle={() => shuffleList(controls.sortedTracks, context)}
         rightActions={
-          <AlbumActions
-            albumId={id}
-            albumTitle={header.title}
-            tracks={controls.sortedTracks}
-            context={context}
-            sort={controls.sortOrder}
-            onChangeSort={controls.setSortOrder}
-            searchOpen={controls.searchOpen}
-            searchQuery={controls.searchQuery}
-            matchCount={controls.visibleTracks.length}
-            totalCount={controls.sortedTracks.length}
-            onOpenSearch={controls.openSearch}
-            onSearchChange={controls.setSearchQuery}
-            onCloseSearch={controls.closeSearch}
-            kind="playlist"
-            shareUrl={playlistShareUrl(id)}
-          />
+          <div ref={headerActions} inert={reordering} className="flex items-center gap-2.5 transition-opacity duration-200 inert:opacity-0">
+            <AlbumActions
+              albumId={id}
+              albumTitle={header.title}
+              tracks={controls.sortedTracks}
+              context={context}
+              sort={controls.sortOrder}
+              onChangeSort={controls.setSortOrder}
+              searchOpen={controls.searchOpen}
+              searchQuery={controls.searchQuery}
+              matchCount={controls.visibleTracks.length}
+              totalCount={controls.sortedTracks.length}
+              onOpenSearch={controls.openSearch}
+              onSearchChange={controls.setSearchQuery}
+              onCloseSearch={controls.closeSearch}
+              kind="playlist"
+              shareUrl={playlistShareUrl(id)}
+              moreItems={actions.menuItems}
+            />
+          </div>
         }
       />
-      {controls.visibleTracks.length > 0 || !controls.normalizedQuery ? (
+      {actions.dialogs}
+      {reordering ? (
+        <ReorderSongs id={id} tracks={tracks} source={context.source} onClose={() => setReorderingId(null)} />
+      ) : controls.visibleTracks.length > 0 || !controls.normalizedQuery ? (
         <TrackList
           tracks={controls.visibleTracks}
           variant="playlist"
@@ -89,8 +122,8 @@ export default function PlaylistPage() {
           No songs matching “{controls.searchQuery.trim()}”
         </div>
       )}
-      {isFetchingNextPage && <div className="flex justify-center py-5 type-callout text-secondary">Loading more songs…</div>}
-      {playlist.isFetchNextPageError && <LoadMoreError onRetry={() => void fetchNextPage()} />}
+      {!reordering && isFetchingNextPage && <div className="flex justify-center py-5 type-callout text-secondary">Loading more songs…</div>}
+      {!reordering && playlist.isFetchNextPageError && <LoadMoreError onRetry={() => void fetchNextPage()} />}
       <footer className={detailFooter}>
         <p>{header.meta}</p>
       </footer>
