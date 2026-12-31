@@ -52,6 +52,8 @@ export const useLocalLibrary = create<LocalState>()(() => ({
 }));
 
 let root: PermissionHandle | null = null;
+/** Aborted when the folder is changed or removed: a scan of the old one stops there. */
+let chosen = new AbortController();
 /** Object URLs for the stored covers, by art key, made once per visit. */
 const artUrls = new Map<string, string>();
 
@@ -192,13 +194,14 @@ export function rescan(): Promise<void> {
 }
 
 async function scanOnce() {
-  const folder = root;
-  if (!folder || useLocalLibrary.getState().access !== 'granted') return;
+  const { signal } = chosen;
+  if (!root || useLocalLibrary.getState().access !== 'granted') return;
   const started = performance.now();
   const { files } = useLocalLibrary.getState();
   useLocalLibrary.setState({ scanning: 0, error: null });
   try {
-    const result = await scanFolder(folder as unknown as DirectoryEntry, {
+    const result = await scanFolder(root as unknown as DirectoryEntry, {
+      signal,
       previous: new Map(files.map((f) => [f.path, f])),
       // What the store holds, not artUrls: that also keeps covers of the last folder still on screen.
       knownArt: new Set(files.flatMap((f) => f.art ?? [])),
@@ -207,13 +210,13 @@ async function scanOnce() {
         if (seen % 100 === 0) useLocalLibrary.setState({ scanning: seen });
       },
     });
-    // Changed or removed during the scan: what it found is no longer the library.
-    if (root !== folder) return;
+    signal.throwIfAborted(); // What it found is no longer the library.
     await saveScan(result);
     keepArt(result.art);
     useLocalLibrary.setState({ files: result.files });
     trackLog.i(`local music: ${result.files.length} files, ${result.read} read, in ${Math.round(performance.now() - started)} ms`);
   } catch (error) {
+    if (signal.aborted) return;
     // A folder deleted or moved away answers NotFoundError; the index stays as it was.
     useLocalLibrary.setState({ error: error instanceof Error ? error.message : String(error) });
   } finally {
@@ -251,7 +254,7 @@ async function granted() {
 
 let started: Promise<void> | null = null;
 
-/** Reads the index and, if this visit may read the folder, rescans it. Once per visit; later calls wait for it. */
+/** Reads the index and, if this visit may read the folder, starts a rescan, which it doesn't wait for (minutes on a network drive). Once per visit. */
 export function startLocalLibrary(): Promise<void> {
   started ??= (async () => {
     try {
@@ -263,14 +266,20 @@ export function startLocalLibrary(): Promise<void> {
       refreshQueueArtwork();
       if (!root) return;
       const access = await root.queryPermission({ mode: 'read' });
-      // Finish the rescan before anyone can swap the root out from under it.
-      if (access === 'granted') await granted();
+      if (access === 'granted') void granted();
       else useLocalLibrary.setState({ access });
     } catch (error) {
       useLocalLibrary.setState({ loaded: true, error: error instanceof Error ? error.message : String(error) });
     }
   })();
   return started;
+}
+
+function setRoot(next: PermissionHandle | null) {
+  chosen.abort();
+  chosen = new AbortController();
+  root = next;
+  useLocalLibrary.setState({ access: null }); // No scan until the index is emptied for it.
 }
 
 /** Settings' Change, and Library's first Choose a folder. Read-only: nothing here ever writes to it. */
@@ -287,7 +296,7 @@ export async function chooseFolder(): Promise<void> {
     return;
   }
   await startLocalLibrary();
-  root = picked as PermissionHandle; // Before the save, so a scan ending meanwhile doesn't store the old folder's files.
+  setRoot(picked as PermissionHandle); // Before the save, so a scan ending meanwhile doesn't store the old folder's files.
   await saveRoot(picked);
   forgetArt();
   useLocalLibrary.setState({ folder: picked.name, files: [], error: null });
@@ -307,7 +316,7 @@ export async function allowAccess(): Promise<void> {
 export async function forgetFolder(): Promise<void> {
   observer?.disconnect();
   observer = null;
-  root = null; // Before the save, as in chooseFolder.
+  setRoot(null); // Before the save, as in chooseFolder.
   await saveRoot(null);
   forgetArt();
   useLocalLibrary.setState({ folder: null, access: null, files: [], error: null });
@@ -325,13 +334,7 @@ const GONE = 'This song isn’t in your Local Music folder any more.';
  * isn't held: a Play click still counts as the gesture that needs.
  */
 export async function localCopy(videoId: string): Promise<{ track: Track; ext: string; blob: Blob }> {
-  // The saved index is enough to play from; the launch's rescan can take minutes on a network drive.
-  void startLocalLibrary();
-  if (!useLocalLibrary.getState().loaded) {
-    await new Promise<void>((resolve) => {
-      const off = useLocalLibrary.subscribe(({ loaded }) => loaded && (off(), resolve()));
-    });
-  }
+  await startLocalLibrary();
   const file = byId().get(videoId);
   if (!file || !root) throw new Error(GONE);
   if ((await root.queryPermission({ mode: 'read' })) !== 'granted') {

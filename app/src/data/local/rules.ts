@@ -12,8 +12,8 @@ import { LOCAL_GROUP_PREFIX } from './ids';
 /** LocalMusicRules.MIN_LOCAL_MUSIC_DURATION_MS. */
 const MIN_MUSIC_MS = 30_000;
 
-/** LocalMusicRules.localMusicExtensions. WAV is left out on purpose: the filter hides it, as the phone's does. */
-const MUSIC_EXTENSIONS = new Set(['mp3', 'm4a', 'mp4', 'flac', 'ogg', 'opus', 'aac', 'webm', 'dsf', 'dff']);
+/** LocalMusicRules.localMusicExtensions, of the formats the scan lists (scan.ts AUDIO_FILE). WAV is left out on purpose: the filter hides it, as the phone's does. */
+const MUSIC_EXTENSIONS = new Set(['mp3', 'm4a', 'mp4', 'flac', 'ogg', 'oga', 'opus', 'aac']);
 
 const NON_MUSIC_PATH_SEGMENTS = [
   '/alarms/',

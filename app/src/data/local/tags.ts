@@ -9,7 +9,7 @@
  * and only the length of a WAV. Only the headers are read, with
  * `Blob.slice()`, never the whole file: a library can be gigabytes.
  *
- * Every reader gives up quietly: a file it can't read still lists, under its
+ * Every reader gives up quietly: a file it can't make sense of still lists, under its
  * file name (see rules.ts localTitle), and the player times it when it plays.
  */
 
@@ -85,7 +85,9 @@ export async function readTags(file: Blob, name: string): Promise<LocalTags> {
     if (ascii(head, 0, 4) === 'RIFF' && ascii(head, 8, 4) === 'WAVE') return await readWav(file);
     // A bare MP3 (no ID3v2): only its length is there to read.
     if (/\.mp3$/i.test(name)) return { ...empty(), durationSec: await mp3Duration(file, 0) };
-  } catch {
+  } catch (error) {
+    // The disk refused (locked, or in the cloud and offline): the scan asks again next time.
+    if (error instanceof DOMException) throw error;
     // A damaged or unusual file lists under its name.
   }
   return empty();

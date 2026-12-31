@@ -81,8 +81,7 @@ function ChooseFolder() {
     <div className={stateStyles.state}>
       <p className={stateStyles.title}>Play the music on this computer</p>
       <p className={stateStyles.detail}>
-        Choose a folder and BitChord lists its songs here, with their albums, artists and covers. It only ever reads the folder; nothing leaves
-        this computer.
+        Choose a folder and BitChord lists its songs here, with their albums, artists and covers. It only ever reads the folder.
       </p>
       <button type="button" className={stateStyles.button} onClick={() => void chooseFolder()}>
         Choose a Folder

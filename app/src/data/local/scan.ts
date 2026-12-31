@@ -153,26 +153,23 @@ export async function scanFolder(root: DirectoryEntry, options: ScanOptions): Pr
       const i = next++;
       const { path, entry } = found[i]!;
       const old = previous.get(path);
-      const file = await entry.getFile().catch((error: unknown) => {
+      try {
+        const file = await entry.getFile();
+        if (old && old.size === file.size && old.lastModified === file.lastModified) {
+          files[i] = old;
+        } else {
+          readCount++;
+          const { picture, ...tags } = await read(file, entry.name);
+          let key: string | null = null;
+          if (picture) {
+            key = artKey(picture.data);
+            if (!knownArt.has(key) && !art.has(key)) art.set(key, await shrink(picture));
+          }
+          files[i] = { ...tags, path, name: entry.name, size: file.size, lastModified: file.lastModified, art: key };
+        }
+      } catch (error) {
         // Renamed or deleted since the walk: gone. Locked or unreadable for now: as last indexed.
         if (old && !isGone(error)) files[i] = old;
-        return null;
-      });
-      if (!file) {
-        onProgress?.(++seen);
-        continue;
-      }
-      if (old && old.size === file.size && old.lastModified === file.lastModified) {
-        files[i] = old;
-      } else {
-        readCount++;
-        const { picture, ...tags } = await read(file, entry.name);
-        let key: string | null = null;
-        if (picture) {
-          key = artKey(picture.data);
-          if (!knownArt.has(key) && !art.has(key)) art.set(key, await shrink(picture));
-        }
-        files[i] = { ...tags, path, name: entry.name, size: file.size, lastModified: file.lastModified, art: key };
       }
       onProgress?.(++seen);
     }

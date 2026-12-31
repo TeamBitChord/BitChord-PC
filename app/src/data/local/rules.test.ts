@@ -26,6 +26,7 @@ describe('the non-music filter (LocalMediaFilterTest, from the web)', () => {
     expect(isEligibleLocalMusic(180_000, 'memo.mp3', '/Phone/Voice Recorder/memo.mp3')).toBe(false);
     expect(isEligibleLocalMusic(50_000, 'Song.flac', '/Music/Artist/Song.flac')).toBe(true);
     expect(isEligibleLocalMusic(0, 'Starboy.m4a', '/Music/Starboy.m4a')).toBe(true);
+    expect(isEligibleLocalMusic(0, 'Song.oga', '/Music/Song.oga')).toBe(true);
   });
 });
 

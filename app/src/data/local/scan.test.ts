@@ -118,4 +118,14 @@ describe('scanFolder', () => {
     // A first scan has nothing to fall back on, and still lists the rest.
     expect((await scanFolder(root, { ...options, previous: new Map() })).files.map((f) => f.path)).toEqual(['/Music/ok.mp3']);
   });
+
+  it('asks again next time for a file it could open but not read', async () => {
+    const refused = { arrayBuffer: () => Promise.reject(new DOMException('', 'NotReadableError')) };
+    const locked: FileEntry = { ...file('a.mp3'), getFile: async () => ({ size: 10, lastModified: 2, slice: () => refused }) as unknown as File };
+    const options = { knownArt: new Set<string>(), shrink: keep };
+    expect((await scanFolder(dir('Music', [locked]), { ...options, previous: new Map() })).files).toEqual([]);
+    const { files } = await scanFolder(dir('Music', [file('a.mp3')]), { ...options, previous: new Map(), read: fakeReader() });
+    const previous = new Map(files.map((f) => [f.path, f]));
+    expect((await scanFolder(dir('Music', [locked]), { ...options, previous })).files).toEqual(files);
+  });
 });
