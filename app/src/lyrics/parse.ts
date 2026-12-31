@@ -188,7 +188,6 @@ const VOICE_TAG = /^\s*(v\d+):\s*/i;
 
 /** Sides from the singers, the rule TTML duets are laid out by (LrcLib.parseLrc). */
 function placeSingers(lines: LyricLine[], singers: Map<LyricLine, string>): void {
-  if (!singers.size) return;
   const sides = lineAlignments(lines.map((l) => singers.get(l)), {});
   lines.forEach((l, i) => {
     if (singers.has(l)) l.alignment = sides[i]!;
