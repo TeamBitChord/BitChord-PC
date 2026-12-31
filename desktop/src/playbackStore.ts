@@ -12,7 +12,7 @@ export interface SavedPlaybackTrack {
   thumbnail: string | null;
   index: number | null;
   plays: string | null;
-  /** A podcast episode: kept so a restored episode still saves its progress. */
+  /** A podcast episode: kept so a restored one is still treated as one. */
   isPodcast?: boolean;
 }
 
