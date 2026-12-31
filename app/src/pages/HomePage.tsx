@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { PageHeader } from '@/components/PageHeader';
 import { Shelves, TrackShelf } from '@/components/music/ShelfView';
 import { LoadError, LoadMoreError, NeedsExtension } from '@/components/music/States';
-import { ContinueShelf, useContinueListening } from '@/components/music/ContinueListening';
+import { ContinueShelf } from '@/components/music/ContinueListening';
 import { useHome, useLibrary, useYouTubeReady } from '@/data/music/queries';
 import type { Track } from '@/data/music/types';
 import { HomeSkeleton } from '@/skeletons/PageSkeletons';
@@ -27,7 +27,6 @@ function useRecentlyPlayed(): Track[] {
 /** YouTube Music's home feed, as Apple's Home: shelf after shelf, more as you scroll. */
 export default function HomePage() {
   const { missing } = useYouTubeReady();
-  const continuing = useContinueListening();
   const home = useHome();
   const recent = useRecentlyPlayed();
   const sentinel = useRef<HTMLDivElement>(null);
@@ -73,7 +72,7 @@ export default function HomePage() {
   return (
     <>
       <PageHeader title="Home" />
-      <ContinueShelf tracks={continuing} />
+      <ContinueShelf />
       {recent.length > 0 && <TrackShelf title={RECENT_TITLE} to="/library/recent" tracks={recent} source={RECENT_SOURCE} />}
       <Shelves shelves={shelves} />
       <div ref={sentinel} />

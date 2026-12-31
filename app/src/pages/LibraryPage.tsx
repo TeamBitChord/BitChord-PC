@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Navigate, useParams } from 'react-router';
-import { ContinueShelf, useContinueListening } from '@/components/music/ContinueListening';
+import { ContinueShelf } from '@/components/music/ContinueListening';
 import { PageHeader } from '@/components/PageHeader';
 import { CircleLockup, SquareLockup, VideoLockup } from '@/components/music/Lockups';
 import { EmptyState, LoadError, LoadMoreError, NeedsExtension } from '@/components/music/States';
@@ -34,8 +34,7 @@ export default function LibraryPage() {
   const signedIn = useSignedIn();
   const library = useLibrary(isLibrarySection(section) ? section : 'playlists');
   // On the library's front page, Playlists; it needs no account, so it shows signed out too.
-  const continuing = useContinueListening();
-  const continueShelf = section === 'playlists' && <ContinueShelf tracks={continuing} />;
+  const continueShelf = section === 'playlists' && <ContinueShelf />;
   const loadMore = useLoadMore(
     library.hasNextPage && !library.isFetchingNextPage && !library.isFetchNextPageError
       ? () => void library.fetchNextPage()
