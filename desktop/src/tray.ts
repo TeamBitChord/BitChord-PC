@@ -25,7 +25,6 @@ export interface DesktopSettings {
   closeToTray: boolean;
   bitPerfectAudio: boolean;
   bitPerfectDeviceId: string | null;
-  bitPerfectAutoExternalOnly: boolean;
 }
 
 export type TrayRepeatMode = 'off' | 'all' | 'one';
@@ -81,7 +80,6 @@ const DEFAULTS: DesktopSettings = {
   closeToTray: true,
   bitPerfectAudio: false,
   bitPerfectDeviceId: null,
-  bitPerfectAutoExternalOnly: true,
 };
 const TRAY_POPUP_WIDTH = 268;
 const TRAY_POPUP_DEFAULT_HEIGHT = 290;
@@ -569,9 +567,6 @@ export async function setUpTray(
       ...current,
       ...(typeof change.closeToTray === 'boolean' && { closeToTray: change.closeToTray }),
       ...(typeof change.bitPerfectAudio === 'boolean' && { bitPerfectAudio: change.bitPerfectAudio }),
-      ...(typeof change.bitPerfectAutoExternalOnly === 'boolean' && {
-        bitPerfectAutoExternalOnly: change.bitPerfectAutoExternalOnly,
-      }),
       ...('bitPerfectDeviceId' in change && {
         bitPerfectDeviceId:
           typeof change.bitPerfectDeviceId === 'string' && change.bitPerfectDeviceId.trim()
