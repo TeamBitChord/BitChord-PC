@@ -48,6 +48,9 @@ export function isQueueSourceCurrent(
   return activeSource.type === 'library' && activeSource.id === id;
 }
 
+/** Whether a click on the item plays it, rather than opening a page. */
+export const isPlayable = (item: Pick<MusicItem, 'kind'>) => item.kind === 'song' || item.kind === 'video' || item.kind === 'episode';
+
 /** Whether a catalogue item matches the active playing track or its parent playlist/album source. */
 export function isMusicItemCurrent(
   nowPlayingVideoId: string | null | undefined,
@@ -56,7 +59,7 @@ export function isMusicItemCurrent(
   aliasVideoIds?: readonly string[] | null,
 ): boolean {
   if (!nowPlayingVideoId) return false;
-  if (item.kind === 'song' || item.kind === 'video') {
+  if (isPlayable(item)) {
     return nowPlayingVideoId === item.id || Boolean(aliasVideoIds?.includes(item.id));
   }
   if (item.kind === 'playlist' || item.kind === 'spotify-playlist' || item.kind === 'album') {

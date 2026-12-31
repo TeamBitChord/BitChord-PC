@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { PageHeader } from '@/components/PageHeader';
 import { Shelves, TrackShelf } from '@/components/music/ShelfView';
 import { LoadError, LoadMoreError, NeedsExtension } from '@/components/music/States';
+import { ContinueShelf } from '@/components/music/ContinueListening';
 import { useHome, useLibrary, useYouTubeReady } from '@/data/music/queries';
 import type { Track } from '@/data/music/types';
 import { HomeSkeleton } from '@/skeletons/PageSkeletons';
@@ -71,6 +72,7 @@ export default function HomePage() {
   return (
     <>
       <PageHeader title="Home" />
+      <ContinueShelf />
       {recent.length > 0 && <TrackShelf title={RECENT_TITLE} to="/library/recent" tracks={recent} source={RECENT_SOURCE} />}
       <Shelves shelves={shelves} />
       <div ref={sentinel} />

@@ -6,7 +6,7 @@ import type { MusicItem, Shelf, Track } from '@/data/music/types';
 import type { QueueSource } from '@/playback/queue/timeline';
 import { browseHref } from './links';
 import { CircleLockup, SquareLockup, TrackLockup, VideoLockup } from './Lockups';
-import { playList } from './play';
+import { playList, playTrack } from './play';
 
 // Arrow buttons (report §2): 28×52 glass pills, only ≥1000px, shown on shelf hover.
 const arrow =
@@ -148,10 +148,11 @@ export function ShelfTitle({ title, to, className }: { title: string; to?: strin
 }
 
 export const trackItem = (track: Track): MusicItem => ({
-  kind: 'song',
+  kind: track.isPodcast ? 'episode' : 'song',
   id: track.videoId,
   title: track.title,
-  subtitle: track.album?.name ?? '',
+  // An episode's show has no artist page to link, so the byline falls back to the subtitle.
+  subtitle: track.isPodcast ? track.artists.map((a) => a.name).join(', ') : (track.album?.name ?? ''),
   artists: track.artists,
   album: track.album,
   thumbnail: track.thumbnail,
@@ -169,11 +170,14 @@ export function TrackShelf({
   to,
   tracks,
   source,
+  playOne = false,
 }: {
   title: string;
   to?: string | null;
   tracks: Track[];
   source: QueueSource;
+  /** A tap plays that track on its own (then Autoplay), not the shelf from there. */
+  playOne?: boolean;
 }) {
   return (
     <section className={shelfSection} aria-label={title}>
@@ -181,7 +185,10 @@ export function TrackShelf({
       <ShelfScroller key={tracks.length} kind="tracks">
         {tracks.map((track, i) => (
           <li key={track.videoId}>
-            <TrackLockup item={trackItem(track)} onPlay={() => playList(tracks, i, { source })} />
+            <TrackLockup
+              item={trackItem(track)}
+              onPlay={() => (playOne ? playTrack(track, null, source) : playList(tracks, i, { source }))}
+            />
           </li>
         ))}
       </ShelfScroller>

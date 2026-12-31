@@ -5,12 +5,11 @@ import { usePlayer } from '@/state/player';
 import { Artwork } from './Artwork';
 import { ExplicitBadge } from './ExplicitBadge';
 import { artistHref, hrefFor } from './links';
+import { EpisodeMarkLabel, EpisodeProgressBar, useEpisodeMark } from './EpisodeMark';
 import { playTrack, toTrack } from './play';
-import { isMusicItemCurrent, isTrackRowCurrent } from './nowPlayingMatch';
+import { isMusicItemCurrent, isPlayable, isTrackRowCurrent } from './nowPlayingMatch';
 import { PlayingIndicator } from './PlayingIndicator';
 import { TrackMenu } from './TrackMenu';
-
-const isPlayable = (item: MusicItem) => item.kind === 'song' || item.kind === 'video';
 
 /* Lockups (report §2). */
 const lockup = 'flex min-w-0 flex-col [contain:layout_style]';
@@ -189,6 +188,7 @@ export function CircleLockup({ item, width = 160 }: { item: MusicItem; width?: n
 /** A song row inside a shelf (report §2, track lockup): 40px art, title, byline. */
 export function TrackLockup({ item, onPlay }: { item: MusicItem; onPlay?: () => void }) {
   const playable = isPlayable(item);
+  const mark = useEpisodeMark(item.id, item.kind === 'episode');
   const current = usePlayer(
     (s) =>
       playable &&
@@ -217,6 +217,7 @@ export function TrackLockup({ item, onPlay }: { item: MusicItem; onPlay?: () => 
           aspect={item.wide ? 16 / 9 : 1}
           radius="var(--radius-artwork-small)"
         />
+        <EpisodeProgressBar mark={mark} />
         {current && (
           <PlayingIndicator
             playing={playing}
@@ -236,6 +237,7 @@ export function TrackLockup({ item, onPlay }: { item: MusicItem; onPlay?: () => 
             {item.title}
           </button>
           {item.explicit && <ExplicitBadge />}
+          <EpisodeMarkLabel mark={mark} />
         </div>
         <div className="truncate type-callout text-secondary">
           <Byline item={item} />
