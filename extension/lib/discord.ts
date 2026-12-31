@@ -404,10 +404,10 @@ export async function buildPresence(token: string, track: DiscordNowPlaying, opt
   // An unreachable mirror keeps the raw URL, as RpcImage.ExternalImage does.
   const largeImage = art ? ((await externalAsset(token, art)) ?? art) : null;
   const assets =
-    largeImage || track.audioQuality
+    largeImage || track.title
       ? {
           ...(largeImage && { large_image: largeImage }),
-          ...(track.audioQuality && { large_text: track.audioQuality }),
+          ...(track.title && { large_text: track.title }),
         }
       : undefined;
   return {
@@ -424,9 +424,8 @@ export async function buildPresence(token: string, track: DiscordNowPlaying, opt
           start: Math.round(now - track.positionMs / rate),
           end: Math.round(now + Math.max(0, track.durationMs - track.positionMs) / rate),
         },
-        // The card's optional third information line, as on the phone
-        // (DiscordRPC.updateSong): the page measured the stream and sends the
-        // line only for a premium format, so ordinary lossy streams stay bare.
+        // Hovering the artwork names the current track, as on the phone
+        // (DiscordRPC.updateSong).
         ...(assets && { assets }),
         ...(buttons.length && {
           buttons: buttons.map(([label]) => label),

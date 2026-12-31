@@ -38,8 +38,7 @@ function nowPlaying(): DiscordNowPlaying | null {
     playbackRate: audio?.playbackRate || 1,
     // Read off the decoder's figures at the moment of the push, so an upgrade
     // that lands mid-track is described as what is now playing. Null for
-    // ordinary lossy streams, and when "Show audio quality" is off; the
-    // extension puts it on the card as-is.
+    // ordinary lossy streams, and when "Show audio quality" is off.
     audioQuality: useDiscordOptions.getState().showAudioQuality ? discordAudioQualityLine(np.stream) : null,
   };
 }
@@ -65,9 +64,10 @@ export function startPublisher(): () => void {
     if (status !== 'playing') return; // loading or buffering: wait for the music
     const track = nowPlaying();
     if (!track) return;
-    // The quality is part of the identity: a lossless upgrade of the same
-    // track is a different card, and the phone republishes for it too.
-    const key = `${track.videoId}|${track.audioQuality ?? ''}|${JSON.stringify(options)}`;
+    // The title and quality are part of the identity: the title is the
+    // artwork tooltip, and a lossless upgrade of the same track is a different
+    // card the phone republishes for too.
+    const key = `${track.videoId}|${track.title}|${track.audioQuality ?? ''}|${JSON.stringify(options)}`;
     if (!forced && sent === key) return;
     forced = false;
     sent = key;
@@ -93,7 +93,11 @@ export function startPublisher(): () => void {
   const offPlayer = usePlayer.subscribe((state, before) => {
     // The decks are made on the first play, and a crossfade swaps them: follow the element, not the counter.
     if (getAudio() !== audio) bindAudio();
-    if (state.nowPlaying?.videoId !== before.nowPlaying?.videoId || state.status !== before.status) {
+    if (
+      state.nowPlaying?.videoId !== before.nowPlaying?.videoId ||
+      state.nowPlaying?.title !== before.nowPlaying?.title ||
+      state.status !== before.status
+    ) {
       // Resuming after a pause is a fresh push: the old timestamps are stale.
       soon(before.status === 'paused' && state.status === 'playing');
     } else if (state.nowPlaying?.stream !== before.nowPlaying?.stream) {
