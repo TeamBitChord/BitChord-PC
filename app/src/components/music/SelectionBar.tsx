@@ -6,6 +6,7 @@ import { Menu } from '@/components/Menu';
 import { useSignedIn } from '@/data/music/queries';
 import type { Track } from '@/data/music/types';
 import type { QueueSource } from '@/playback/queue/timeline';
+import { typing } from '@/shell/useKeyboardShortcuts';
 import { usePlayer } from '@/state/player';
 import { toast } from '@/state/toast';
 import { useUi } from '@/state/ui';
@@ -14,10 +15,6 @@ import { PlaylistChoices } from './TrackMenu';
 
 /** A YouTube video id: what a YouTube playlist can hold (an addon's src: row or a local file isn't one). */
 const YOUTUBE_ID = /^[A-Za-z0-9_-]{11}$/;
-
-function typing(element: EventTarget | null): boolean {
-  return element instanceof HTMLElement && (element.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(element.tagName));
-}
 
 /** Esc leaves selection; an open menu or dialog, or a text field, keeps its own Esc. */
 export function useEscapeClears(active: boolean, clear: () => void) {

@@ -28,13 +28,9 @@ const open = (point?: { x: number; y: number }) =>
     root.render(
       <Menu anchor={anchor} point={point} onClose={() => {}} label="Song">
         <MenuItem onSelect={() => {}}>Play next</MenuItem>
-        <MenuItem onSelect={() => {}}>Add to queue</MenuItem>
-        <MenuItem onSelect={() => {}}>Song Info</MenuItem>
       </Menu>,
     ),
   );
-const press = (key: string) =>
-  act(() => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })));
 
 describe('Menu', () => {
   it('opens at a right-click without hiding the row it is for', () => {
@@ -63,16 +59,5 @@ describe('Menu', () => {
   it('hides the button it morphs out of', () => {
     open();
     expect(anchor.style.opacity).toBe('0');
-  });
-
-  it('moves between rows with type-ahead, Home and End', () => {
-    open();
-    expect(document.activeElement?.textContent).toBe('Play next');
-    press('s');
-    expect(document.activeElement?.textContent).toBe('Song Info');
-    press('Home');
-    expect(document.activeElement?.textContent).toBe('Play next');
-    press('End');
-    expect(document.activeElement?.textContent).toBe('Song Info');
   });
 });

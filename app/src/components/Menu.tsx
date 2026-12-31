@@ -5,12 +5,6 @@ import { placeMenu } from './menuPlacement';
 
 export type MenuPlacement = 'above-start' | 'above-end' | 'below-start' | 'below-end';
 
-/** How long typed letters keep adding to one type-ahead search, as a native menu's do. */
-const TYPE_AHEAD_MS = 600;
-
-/** A row's label for type-ahead. */
-const menuLabel = (item: HTMLElement) => (item.textContent || '').trim().toLowerCase();
-
 interface MenuProps {
   /** The element the menu opens from. */
   anchor: HTMLElement;
@@ -263,40 +257,16 @@ export function Menu({
 
   useEffect(() => {
     panel.current?.querySelector<HTMLElement>('[role^="menuitem"]')?.focus({ preventScroll: true });
-    let typed = '';
-    let typedAt = 0;
     const onKey = (event: KeyboardEvent) => {
-      const items = () => [...(panel.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]:not(:disabled)') ?? [])];
-      // A slider or text field inside the menu keeps Home, End and letters for itself.
-      const onRows =
-        event.target instanceof Element && panel.current?.contains(event.target) && !event.target.closest('input, [role="slider"]');
       if (event.key === 'Escape') {
         event.stopPropagation();
         requestClose(true);
       } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault();
-        const all = items();
-        const index = all.indexOf(document.activeElement as HTMLElement);
+        const items = [...(panel.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]:not(:disabled)') ?? [])];
+        const index = items.indexOf(document.activeElement as HTMLElement);
         const next = event.key === 'ArrowDown' ? index + 1 : index - 1;
-        all[(next + all.length) % all.length]?.focus();
-      } else if (onRows && (event.key === 'Home' || event.key === 'End')) {
-        event.preventDefault();
-        const all = items();
-        all[event.key === 'Home' ? 0 : all.length - 1]?.focus();
-      } else if (onRows && event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
-        // Type-ahead: letters typed in quick succession go to the first row whose label starts with them.
-        typed = event.timeStamp - typedAt < TYPE_AHEAD_MS ? typed + event.key.toLowerCase() : event.key.toLowerCase();
-        typedAt = event.timeStamp;
-        if (typed.trim() === '') return;
-        event.preventDefault();
-        const all = items();
-        const from = all.indexOf(document.activeElement as HTMLElement);
-        // One letter again and again steps through the rows starting with it, as a native menu does.
-        const step = [...typed].every((c) => c === typed[0]) ? 1 : 0;
-        const search = step ? typed.charAt(0) : typed;
-        const start = Math.max(0, from + step);
-        const order = [...all.slice(start), ...all.slice(0, start)];
-        order.find((item) => menuLabel(item).startsWith(search))?.focus();
+        items[(next + items.length) % items.length]?.focus();
       }
     };
     const onPointerDown = (event: PointerEvent) => {
