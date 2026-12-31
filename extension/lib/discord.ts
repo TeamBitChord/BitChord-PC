@@ -407,7 +407,7 @@ export async function buildPresence(token: string, track: DiscordNowPlaying, opt
     largeImage || track.audioQuality
       ? {
           ...(largeImage && { large_image: largeImage }),
-          ...(track.audioQuality && { large_text: track.title }),
+          ...(track.audioQuality && { large_text: track.audioQuality }),
         }
       : undefined;
   return {
@@ -424,9 +424,9 @@ export async function buildPresence(token: string, track: DiscordNowPlaying, opt
           start: Math.round(now - track.positionMs / rate),
           end: Math.round(now + Math.max(0, track.durationMs - track.positionMs) / rate),
         },
-        // Hovering the artwork names the current track when the measured
-        // quality line is enabled, as on the phone (DiscordRPC.updateSong);
-        // with Show Audio Quality off the tooltip stays absent as before.
+        // The card's optional third information line, as on the phone
+        // (DiscordRPC.updateSong): the page measured the stream and sends the
+        // line only for a premium format, so ordinary lossy streams stay bare.
         ...(assets && { assets }),
         ...(buttons.length && {
           buttons: buttons.map(([label]) => label),

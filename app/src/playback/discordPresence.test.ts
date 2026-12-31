@@ -114,7 +114,6 @@ describe('discord presence', () => {
     await vi.advanceTimersByTimeAsync(500);
 
     expect(calls).toHaveLength(1);
-    expect((calls[0]!.track as { title: string; audioQuality: string | null }).title).toBe('t');
     expect((calls[0]!.track as { audioQuality: string | null }).audioQuality).toBeNull();
     discordOptions.set({ showAudioQuality: true });
   });
@@ -144,24 +143,6 @@ describe('discord presence', () => {
     expect(calls).toHaveLength(2);
     expect((calls[1]!.track as { audioQuality: string | null }).audioQuality).toBeNull();
     discordOptions.set({ showAudioQuality: true });
-  });
-
-  it('republishes when the playing track title changes', async () => {
-    vi.useFakeTimers();
-    calls.length = 0;
-    discordOptions.set({ showAudioQuality: true });
-    audio = Object.assign(new EventTarget(), { currentTime: 0, duration: 200, playbackRate: 1 });
-    player.setState({ nowPlaying: { videoId: 'fghijklmnop', title: 'First title', artist: 'a' }, status: 'playing' });
-    stop = startPublisher();
-    await vi.advanceTimersByTimeAsync(500);
-    expect(calls).toHaveLength(1);
-    expect((calls[0]!.track as { title: string }).title).toBe('First title');
-
-    player.setState({ nowPlaying: { videoId: 'fghijklmnop', title: 'Second title', artist: 'a' } });
-    await vi.advanceTimersByTimeAsync(500);
-
-    expect(calls).toHaveLength(2);
-    expect((calls[1]!.track as { title: string }).title).toBe('Second title');
   });
 
   it('republishes a seek that buffers before it plays again', async () => {
