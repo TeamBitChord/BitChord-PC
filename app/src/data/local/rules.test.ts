@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 import { albumHref, artistHref, hrefFor } from '@/components/music/links';
-import { isLocalId, LOCAL_FOLDER_ID, localTrackId } from './ids';
+import { isLocalId, localTrackId } from './ids';
 import { localView, trackOf } from './library';
 import {
   isEligibleLocalMusic,
@@ -21,12 +21,12 @@ import type { LocalFile } from './scan';
 
 describe('the non-music filter (LocalMediaFilterTest, from the web)', () => {
   it('drops short clips, WAVs and recorder folders, and keeps music it couldn’t time', () => {
-    expect(isEligibleLocalMusic(29_999, 'effect.mp3', '/Music/effect.mp3')).toBe(false);
-    expect(isEligibleLocalMusic(180_000, 'take.wav', '/Music/take.wav')).toBe(false);
-    expect(isEligibleLocalMusic(180_000, 'memo.mp3', '/Phone/Voice Recorder/memo.mp3')).toBe(false);
-    expect(isEligibleLocalMusic(50_000, 'Song.flac', '/Music/Artist/Song.flac')).toBe(true);
-    expect(isEligibleLocalMusic(0, 'Starboy.m4a', '/Music/Starboy.m4a')).toBe(true);
-    expect(isEligibleLocalMusic(0, 'Song.oga', '/Music/Song.oga')).toBe(true);
+    expect(isEligibleLocalMusic(29_999, '/Music/effect.mp3')).toBe(false);
+    expect(isEligibleLocalMusic(180_000, '/Music/take.wav')).toBe(false);
+    expect(isEligibleLocalMusic(180_000, '/Phone/Voice Recorder/memo.mp3')).toBe(false);
+    expect(isEligibleLocalMusic(50_000, '/Music/Artist/Song.flac')).toBe(true);
+    expect(isEligibleLocalMusic(0, '/Music/Starboy.m4a')).toBe(true);
+    expect(isEligibleLocalMusic(0, '/Music/Song.oga')).toBe(true);
   });
 });
 
@@ -56,7 +56,7 @@ describe('groupings (LocalGroupsTest, from the web)', () => {
   ];
 
   it('groups albums by tag, in release order, with ids that survive colons in the name', () => {
-    const albums = localAlbums(LOCAL_FOLDER_ID, rows);
+    const albums = localAlbums(rows);
     expect(albums.map((a) => a.title)).toEqual(['Live: At The Hall', 'Other']);
     expect(albums[0]!.songs).toEqual([2, 0]);
     expect(albums[0]!.subtitle).toBe('Band');
@@ -68,17 +68,17 @@ describe('groupings (LocalGroupsTest, from the web)', () => {
   });
 
   it('groups artists by name and folders by directory', () => {
-    expect(localArtists(LOCAL_FOLDER_ID, rows).map((a) => [a.title, a.kind, a.songs.length])).toEqual([
+    expect(localArtists(rows).map((a) => [a.title, a.kind, a.songs.length])).toEqual([
       ['Band', 'artist', 3],
       ['Solo', 'artist', 1],
     ]);
-    const folders = localFolders(LOCAL_FOLDER_ID, rows);
+    const folders = localFolders(rows);
     expect(folders.map((f) => [f.title, f.subtitle, f.kind])).toEqual([
       ['Live', 'Music/Band', 'folder'],
       ['Music', '', 'folder'],
       ['Solo', 'Music', 'folder'],
     ]);
-    expect(localGroupKind('local:all')).toBeNull();
+    expect(localGroupKind('local:abc123')).toBeNull();
   });
 });
 
@@ -105,8 +105,8 @@ describe('tracks', () => {
     expect(isLocalId(track.videoId)).toBe(true);
     expect(localTrackId('/Music/a.mp3')).not.toBe(localTrackId('/Music/b.mp3'));
     expect(track).toMatchObject({ title: '01 Song', durationSec: 202, index: 4, thumbnail: null });
-    expect(artistHref(track.artists[0]!.id)).toBe(`/local/${encodeURIComponent('local:group:artist:all:Band')}`);
-    expect(albumHref(track.album!.id)).toBe(`/local/${encodeURIComponent('local:group:album:all:Record')}`);
+    expect(artistHref(track.artists[0]!.id)).toBe(`/local/${encodeURIComponent('local:group:artist:Band')}`);
+    expect(albumHref(track.album!.id)).toBe(`/local/${encodeURIComponent('local:group:album:Record')}`);
     expect(hrefFor({ kind: 'album', id: track.album!.id! })).toBe(albumHref(track.album!.id));
     expect(trackOf(entry('/Music/x.mp3')).artists[0]!.name).toBe('Unknown Artist');
   });

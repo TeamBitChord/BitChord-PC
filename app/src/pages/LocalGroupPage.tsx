@@ -4,7 +4,6 @@ import { DetailHeader } from '@/components/music/DetailHeader';
 import { playList, shuffleList } from '@/components/music/play';
 import { EmptyState } from '@/components/music/States';
 import { TrackList } from '@/components/music/TrackList';
-import { LOCAL_FOLDER_ID } from '@/data/local/ids';
 import { startLocalLibrary, useLocalLibrary, useLocalView } from '@/data/local/library';
 import { localArtistPageId, localGroup, localGroupKind, localUseTrackTags } from '@/data/local/rules';
 import type { HeaderInfo, Track } from '@/data/music/types';
@@ -12,6 +11,7 @@ import { useArtworkColor } from '@/lib/artworkColor';
 import { usePageTint } from '@/lib/usePageTint';
 import type { QueueSourceType } from '@/playback/queue/timeline';
 import { PlainSkeleton } from '@/skeletons/PageSkeletons';
+import { formatTotalDuration } from './DownloadsPage';
 import { detailFooter } from './pageStyles';
 
 const KIND = {
@@ -24,11 +24,7 @@ const KIND = {
 /** "12 songs • 48 min". */
 function countLine(tracks: Track[]): string {
   const sec = tracks.reduce((sum, t) => sum + (t.durationSec ?? 0), 0);
-  const totalMin = Math.round(sec / 60);
-  const h = Math.floor(totalMin / 60);
-  const m = totalMin % 60;
-  const length = sec ? (h ? `${h} hr ${m} min` : `${m} min`) : '';
-  return [`${tracks.length} ${tracks.length === 1 ? 'song' : 'songs'}`, length].filter(Boolean).join(' • ');
+  return [`${tracks.length} ${tracks.length === 1 ? 'song' : 'songs'}`, sec && formatTotalDuration(sec)].filter(Boolean).join(' • ');
 }
 
 /**
@@ -70,7 +66,7 @@ export default function LocalGroupPage() {
     meta: countLine(tracks),
     description: null,
     thumbnail: group.thumbnailUrl,
-    artists: credit ? [{ name: credit, id: linked ? localArtistPageId(LOCAL_FOLDER_ID, credit) : null }] : [],
+    artists: credit ? [{ name: credit, id: linked ? localArtistPageId(credit) : null }] : [],
     explicit: false,
     library: null,
   };

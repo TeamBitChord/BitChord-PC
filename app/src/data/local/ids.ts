@@ -6,12 +6,10 @@
  * folder, so a queue, the Replay or a party message can name it without
  * carrying the path. Android names a file by its content URI instead
  * (LocalMediaRepository.kt AudioColumns); a browser has nothing like one.
- * The grouping pages use LocalGroups.kt's own `local:group:` ids.
+ * The grouping pages use LocalGroups.kt's `local:group:` ids, less its folder part: there is one folder here.
  */
 export const LOCAL_PREFIX = 'local:';
 export const LOCAL_GROUP_PREFIX = 'local:group:';
-/** The Local Music folder's id on the phone (MainActivity.kt "local:all"), which its grouping ids carry. */
-export const LOCAL_FOLDER_ID = 'local:all';
 
 export const isLocalId = (id: string | null | undefined): boolean => !!id?.startsWith(LOCAL_PREFIX);
 export const isLocalGroupId = (id: string | null | undefined): boolean => !!id?.startsWith(LOCAL_GROUP_PREFIX);

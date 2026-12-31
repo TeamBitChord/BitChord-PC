@@ -5,8 +5,8 @@ import { LOCAL_GROUP_PREFIX } from './ids';
  * MediaStore rows: which files count as music and how their tags are cleaned
  * up (shared/.../data/LocalMusicRules.kt), and the albums, artists and
  * folders they group into, with the page ids those groupings are addressed by
- * (shared/.../data/LocalGroups.kt). Ported line for line, so a library groups
- * and names its tracks here as it does on the phone.
+ * (shared/.../data/LocalGroups.kt). A library groups and names its tracks here
+ * as it does on the phone.
  */
 
 /** LocalMusicRules.MIN_LOCAL_MUSIC_DURATION_MS. */
@@ -39,14 +39,12 @@ const extensionOf = (name: string) => after(name, '.', '').toLowerCase();
  * no clip under 30 s (0 is an unknown length, and kept), only music
  * extensions, and nothing from a recorder, ringtone or podcast folder.
  */
-export function isEligibleLocalMusic(durationMs: number, displayName: string, path: string | null): boolean {
+export function isEligibleLocalMusic(durationMs: number, path: string): boolean {
   const ms = Math.trunc(durationMs);
   if (ms >= 1 && ms < MIN_MUSIC_MS) return false;
-  const fileName = (path ? after(path, '/') : '').trim() ? after(path!, '/') : displayName;
-  if (!MUSIC_EXTENSIONS.has(extensionOf(fileName))) return false;
-  if (path === null) return true;
-  const normalized = path.replaceAll('\\', '/').toLowerCase();
-  return !NON_MUSIC_PATH_SEGMENTS.some((segment) => normalized.includes(segment));
+  if (!MUSIC_EXTENSIONS.has(extensionOf(path))) return false;
+  const lower = path.toLowerCase();
+  return !NON_MUSIC_PATH_SEGMENTS.some((segment) => lower.includes(segment));
 }
 
 /** LocalMusicRules.cleanTag: null for a blank tag, or what a scanner writes for none. */
@@ -86,7 +84,7 @@ export interface LocalRow {
   title: string;
   artist: string;
   album: string | null;
-  path: string | null;
+  path: string;
   trackNumber: number | null;
   thumbnailUrl: string | null;
 }
@@ -104,24 +102,18 @@ export interface LocalGroupRow {
   songs: number[];
 }
 
-// `local:group:album:all:Some: Name`: the folder id is always `local:<word>`, so only its word is
-// stored, and the name, which may hold colons of its own, is everything after it.
-const pageId = (kind: LocalGroupKind, folderId: string, name: string) => `${LOCAL_GROUP_PREFIX}${kind}:${folderId.replace(/^local:/, '')}:${name}`;
+// `local:group:album:Some: Name`: the name, which may hold colons of its own, is everything after the kind.
+const pageId = (kind: LocalGroupKind, name: string) => `${LOCAL_GROUP_PREFIX}${kind}:${name}`;
 
-export const localAlbumPageId = (folderId: string, name: string) => pageId('album', folderId, name);
-export const localArtistPageId = (folderId: string, name: string) => pageId('artist', folderId, name);
-const directoryPageId = (folderId: string, path: string) => pageId('folder', folderId, path);
+export const localAlbumPageId = (name: string) => pageId('album', name);
+export const localArtistPageId = (name: string) => pageId('artist', name);
 
-function parse(browseId: string | null | undefined): { kind: LocalGroupKind; folderId: string; name: string } | null {
-  if (!browseId?.startsWith(LOCAL_GROUP_PREFIX)) return null;
+function parse(browseId: string): { kind: LocalGroupKind; name: string } | null {
+  if (!browseId.startsWith(LOCAL_GROUP_PREFIX)) return null;
   const rest = browseId.slice(LOCAL_GROUP_PREFIX.length);
-  const first = rest.indexOf(':');
-  const second = first < 0 ? -1 : rest.indexOf(':', first + 1);
-  if (second < 0) return null;
-  const kind = rest.slice(0, first);
-  const folder = rest.slice(first + 1, second);
-  if ((kind !== 'album' && kind !== 'artist' && kind !== 'folder') || !folder) return null;
-  return { kind, folderId: `local:${folder}`, name: rest.slice(second + 1) };
+  const kind = rest.split(':', 1)[0];
+  if (kind !== 'album' && kind !== 'artist' && kind !== 'folder') return null;
+  return { kind, name: rest.slice(kind.length + 1) };
 }
 
 /** What kind of grouping [browseId] is, or null if it isn't one. */
@@ -144,19 +136,8 @@ function forAlbum(songs: Song[]): Song[] {
   return [...songs].sort((a, b) => (a.trackNumber ?? Number.MAX_SAFE_INTEGER) - (b.trackNumber ?? Number.MAX_SAFE_INTEGER) || caseless(a.title, b.title));
 }
 
-/** The directory a file sits in, or null when its path isn't known. */
-function directoryOf(song: LocalRow): string | null {
-  if (!song.path) return null;
-  const dir = before(song.path.replaceAll('\\', '/'), '/', '');
-  return dir || null;
-}
-
-/** `/storage/emulated/0/Music/Rock` as `Music/Rock`, as the phone shows a path. */
-function readablePath(path: string): string {
-  if (path.startsWith('/storage/emulated/0')) return path.slice('/storage/emulated/0'.length).replace(/^\/+/, '');
-  if (path.startsWith('/storage/')) return path.slice('/storage/'.length);
-  return path.replace(/^\/+/, '');
-}
+/** The directory a file sits in. */
+const directoryOf = (song: LocalRow) => before(song.path, '/');
 
 /** Kotlin's groupBy: first-seen order. */
 function groupBy<K>(songs: Song[], key: (s: Song) => K): Map<K, Song[]> {
@@ -181,34 +162,33 @@ const row = (browseId: string, title: string, subtitle: string, thumbnailUrl: st
 
 const firstArt = (songs: Song[]) => songs.find((s) => s.thumbnailUrl !== null)?.thumbnailUrl ?? null;
 
-const album = (folderId: string, name: string, songs: Song[]) =>
-  row(localAlbumPageId(folderId, name), name, songs[0]?.artist ?? '', firstArt(songs), 'album', forAlbum(songs));
+const album = (name: string, songs: Song[]) =>
+  row(localAlbumPageId(name), name, songs[0]?.artist ?? '', firstArt(songs), 'album', forAlbum(songs));
 
 // No cover of their own: a track's sleeve is not a picture of whoever made it.
-const artist = (folderId: string, name: string, songs: Song[]) => row(localArtistPageId(folderId, name), name, '', null, 'artist', byTitle(songs));
+const artist = (name: string, songs: Song[]) => row(localArtistPageId(name), name, '', null, 'artist', byTitle(songs));
 
-function folder(folderId: string, path: string, songs: Song[]): LocalGroupRow {
-  const name = after(path, '/');
-  return row(directoryPageId(folderId, path), name.trim() ? name : path, readablePath(before(path, '/', '')), firstArt(songs), 'folder', byTitle(songs));
-}
+// The place without its leading slash: `/Music/Rock/Live` is in `Music/Rock`.
+const folder = (path: string, songs: Song[]) =>
+  row(pageId('folder', path), after(path, '/'), before(path, '/').slice(1), firstArt(songs), 'folder', byTitle(songs));
 
 const songsOf = (rows: LocalRow[]): Song[] => rows.map((r, i) => ({ ...r, i }));
 const byGroupTitle = (a: LocalGroupRow, b: LocalGroupRow) => caseless(a.title, b.title);
 
 /** The Albums tab, from the files' album tags; a track that names no album is the Songs tab's alone. */
-export function localAlbums(folderId: string, rows: LocalRow[]): LocalGroupRow[] {
-  const groups = [...groupBy(songsOf(rows), (s) => s.album)].flatMap(([name, songs]) => (name === null ? [] : [album(folderId, name, songs)]));
+export function localAlbums(rows: LocalRow[]): LocalGroupRow[] {
+  const groups = [...groupBy(songsOf(rows), (s) => s.album)].flatMap(([name, songs]) => (name === null ? [] : [album(name, songs)]));
   return groups.sort(byGroupTitle);
 }
 
 /** The Artists tab, by name. */
-export function localArtists(folderId: string, rows: LocalRow[]): LocalGroupRow[] {
-  return [...groupBy(songsOf(rows), (s) => s.artist)].map(([name, songs]) => artist(folderId, name, songs)).sort(byGroupTitle);
+export function localArtists(rows: LocalRow[]): LocalGroupRow[] {
+  return [...groupBy(songsOf(rows), (s) => s.artist)].map(([name, songs]) => artist(name, songs)).sort(byGroupTitle);
 }
 
 /** The Folders tab: every directory holding any of the songs, the subtitle telling same-named ones apart. */
-export function localFolders(folderId: string, rows: LocalRow[]): LocalGroupRow[] {
-  const groups = [...groupBy(songsOf(rows), directoryOf)].flatMap(([path, songs]) => (path === null ? [] : [folder(folderId, path, songs)]));
+export function localFolders(rows: LocalRow[]): LocalGroupRow[] {
+  const groups = [...groupBy(songsOf(rows), directoryOf)].map(([path, songs]) => folder(path, songs));
   return groups.sort((a, b) => byGroupTitle(a, b) || (a.subtitle < b.subtitle ? -1 : a.subtitle > b.subtitle ? 1 : 0));
 }
 
@@ -217,9 +197,9 @@ export function localGroup(browseId: string, rows: LocalRow[]): LocalGroupRow | 
   const group = parse(browseId);
   if (!group) return null;
   const all = songsOf(rows);
-  if (group.kind === 'album') return album(group.folderId, group.name, forAlbum(all.filter((s) => s.album === group.name)));
-  if (group.kind === 'folder') return folder(group.folderId, group.name, all.filter((s) => directoryOf(s) === group.name));
-  return artist(group.folderId, group.name, all.filter((s) => s.artist === group.name));
+  if (group.kind === 'album') return album(group.name, forAlbum(all.filter((s) => s.album === group.name)));
+  if (group.kind === 'folder') return folder(group.name, all.filter((s) => directoryOf(s) === group.name));
+  return artist(group.name, all.filter((s) => s.artist === group.name));
 }
 
 /** Whether the rows are one album's own tracks, numbered by their tags (LocalGroups.kt useTrackTags). */

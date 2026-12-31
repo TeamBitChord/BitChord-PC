@@ -5,7 +5,7 @@ import { PageHeader } from '@/components/PageHeader';
 import { CircleLockup, SquareLockup } from '@/components/music/Lockups';
 import { EmptyState, stateStyles } from '@/components/music/States';
 import { TrackList } from '@/components/music/TrackList';
-import { LOCAL_FOLDER_ID, localGroupHref } from '@/data/local/ids';
+import { localGroupHref } from '@/data/local/ids';
 import { allowAccess, chooseFolder, startLocalLibrary, useLocalLibrary, useLocalView } from '@/data/local/library';
 import { localAlbums, localArtists, localFolders, type LocalGroupRow } from '@/data/local/rules';
 import { localMusicSupported } from '@/data/local/settings';
@@ -120,7 +120,7 @@ export default function LocalMusicPage() {
   const view = useLocalView();
   useEffect(() => void startLocalLibrary(), []);
   const all = useMemo(
-    () => ({ albums: localAlbums(LOCAL_FOLDER_ID, view.rows), artists: localArtists(LOCAL_FOLDER_ID, view.rows), folders: localFolders(LOCAL_FOLDER_ID, view.rows) }),
+    () => ({ albums: localAlbums(view.rows), artists: localArtists(view.rows), folders: localFolders(view.rows) }),
     [view.rows],
   );
   const groups = tab === 'songs' ? [] : all[tab];

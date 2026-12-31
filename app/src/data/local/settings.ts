@@ -5,7 +5,7 @@ import { persist } from 'zustand/middleware';
  * Local Music's settings, kept across visits: the "Filter non-music audio"
  * switch (AppSettings.filterNonMusicAudio, on by default as there), and the
  * chosen folder's name, which tells startup whether there is a library to
- * load at all without opening IndexedDB or the shared Kotlin.
+ * load at all without opening IndexedDB.
  */
 export const useLocalSettings = create<{
   filterNonMusic: boolean;

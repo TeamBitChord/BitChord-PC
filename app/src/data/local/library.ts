@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import type { Track } from '@/data/music/types';
 import { trackLog } from '@/playback/trackLog';
 import { usePlayer } from '@/state/player';
-import { isLocalId, LOCAL_FOLDER_ID, localTrackId } from './ids';
+import { isLocalId, localTrackId } from './ids';
 import { isEligibleLocalMusic, localAlbumPageId, localArtistPageId, localCleanTag, localTitle, localTrackNumber, type LocalRow } from './rules';
 import { fileAt, scanFolder, type DirectoryEntry, type LocalFile } from './scan';
 import { useLocalSettings } from './settings';
@@ -73,8 +73,8 @@ export function trackOf(file: LocalFile, artwork: string | null = file.art ? (ar
   return {
     videoId: localTrackId(file.path),
     title: localTitle(file.title, file.name),
-    artists: [{ name: artist, id: localArtistPageId(LOCAL_FOLDER_ID, artist) }],
-    album: album ? { name: album, id: localAlbumPageId(LOCAL_FOLDER_ID, album) } : null,
+    artists: [{ name: artist, id: localArtistPageId(artist) }],
+    album: album ? { name: album, id: localAlbumPageId(album) } : null,
     durationSec: file.durationSec ? Math.round(file.durationSec) : null,
     explicit: false,
     thumbnail: artwork,
@@ -106,7 +106,7 @@ let viewCache: { files: LocalFile[]; filter: boolean; view: LocalView } | null =
 /** What Local Music shows: the index, less what "Filter non-music audio" hides (LocalMusicRules.isEligibleLocalMusic). */
 export function localView(files: LocalFile[], filter: boolean): LocalView {
   if (viewCache?.files === files && viewCache.filter === filter) return viewCache.view;
-  const kept = (filter ? files.filter((f) => isEligibleLocalMusic((f.durationSec ?? 0) * 1000, f.name, f.path)) : files).map((file) => ({
+  const kept = (filter ? files.filter((f) => isEligibleLocalMusic((f.durationSec ?? 0) * 1000, f.path)) : files).map((file) => ({
     file,
     track: trackOf(file),
   }));
@@ -168,28 +168,17 @@ function forgetArt() {
 
 let scanning: Promise<void> | null = null;
 let again = false;
-let scanSeq = 0;
-let doneSeq = 0;
 
 /** Reads the folder again; a request during a scan runs once more after it. */
 export function rescan(): Promise<void> {
-  if (scanning) {
-    again = true;
-    scanSeq++;
-    return scanning;
-  }
-  scanning = (async () => {
-    do {
+  again = true;
+  scanning ??= (async () => {
+    while (again) {
       again = false;
-      const generation = scanSeq;
       await scanOnce();
-      doneSeq = generation;
-    } while (again || scanSeq > doneSeq);
-  })().finally(() => {
-    scanning = null;
-    // A request landing after the loop's last test still needs a scan.
-    if (scanSeq > doneSeq) void rescan();
-  });
+    }
+    scanning = null; // In step with the last test, so no request falls between.
+  })();
   return scanning;
 }
 
