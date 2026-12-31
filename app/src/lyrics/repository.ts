@@ -98,10 +98,10 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
 
 /**
  * Another device's lookup of the same track (BitChord Connect's phone): a
- * result or null for "none anywhere", or undefined when there was nobody to
- * ask or no answer in time, which leaves the lookup to this computer.
+ * result, or undefined when there was nobody to ask, no answer in time or
+ * nothing found there, which leaves the lookup to this computer.
  */
-export type PeerLyrics = (track: LyricsTrack) => Promise<LyricsResult | null | undefined>;
+export type PeerLyrics = (track: LyricsTrack) => Promise<LyricsResult | undefined>;
 let peerLyrics: PeerLyrics | null = null;
 
 export function setPeerLyrics(peer: PeerLyrics | null) {
@@ -160,8 +160,8 @@ export async function lookupLyrics(
   // from its own lookup. A provider picked by hand is still asked from here.
   if (!only && peerLyrics) {
     const shared = await peerLyrics(track).catch(() => undefined);
-    if (shared !== undefined) {
-      if (shared && shared.source !== 'local') onSource?.(shared.source, 'found');
+    if (shared) {
+      if (shared.source !== 'local') onSource?.(shared.source, 'found');
       cache.set(key, { at: Date.now(), result: shared });
       return shared;
     }
