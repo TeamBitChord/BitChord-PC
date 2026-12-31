@@ -1,5 +1,6 @@
 import shaka from 'shaka-player/dist/shaka-player.compiled';
 import { collectGarbage } from '@/lib/gc';
+import { autoHeight } from './videoHeight';
 import { getVideoElement, qualityLabel, setVideoQuality, useVideo, type VideoQuality } from '@/state/video';
 import { trackLog } from '../trackLog';
 import type { YouTubeEngine } from './engine';
@@ -23,9 +24,8 @@ const MINI_START_BPS = 150_000;
 const MINI_BUFFER_GOAL_SEC = 8;
 const MINI_BUFFER_BEHIND_SEC = 4;
 
-/** Fullscreen Auto parameters: capped to 1080p H.264 with trimmed MSE buffers to contain memory. */
+/** Fullscreen Auto parameters: capped to what the surface needs (videoHeight.ts) with trimmed MSE buffers to contain memory. */
 const AUTO_START_BPS = 6_000_000;
-const AUTO_MAX_HEIGHT = 1080;
 const FULL_BUFFER_GOAL_SEC = 20;
 const FULL_BUFFER_BEHIND_SEC = 10;
 
@@ -69,8 +69,12 @@ async function ensurePlayer(): Promise<shaka.Player> {
   return created;
 }
 
-/** Holds the picture at [quality] or caps cleanly to 144p when only the miniplayer surface is showing. */
-function configureQuality(target: shaka.Player, quality: VideoQuality, miniOnly: boolean) {
+/**
+ * Holds the picture at [quality] or caps cleanly to 144p when only the miniplayer surface is showing.
+ * On a full surface Auto adapts up to what the surface needs.
+ */
+function configureQuality(target: shaka.Player, quality: VideoQuality, miniOnly: boolean, heights = useVideo.getState().heights) {
+  const { displayHeight } = useVideo.getState();
   target.configure({
     streaming: {
       bufferingGoal: miniOnly ? MINI_BUFFER_GOAL_SEC : FULL_BUFFER_GOAL_SEC,
@@ -80,7 +84,7 @@ function configureQuality(target: shaka.Player, quality: VideoQuality, miniOnly:
       enabled: !miniOnly && quality === 'auto',
       defaultBandwidthEstimate: miniOnly ? MINI_START_BPS : AUTO_START_BPS,
       restrictions: {
-        maxHeight: miniOnly ? MINI_VIDEO_MAX_HEIGHT : quality === 'auto' ? AUTO_MAX_HEIGHT : Infinity,
+        maxHeight: miniOnly ? MINI_VIDEO_MAX_HEIGHT : quality === 'auto' ? autoHeight(displayHeight, heights) : Infinity,
       },
     },
   });
@@ -111,6 +115,10 @@ useVideo.subscribe((state, previous) => {
   const isMiniOnly = hasSurface && state.fullSurfaces === 0;
   if (hasSurface !== hadSurface || isMiniOnly !== wasMiniOnly || (!isMiniOnly && state.quality !== previous.quality)) {
     void refresh();
+  }
+  // A full surface resized or a bigger one came to the front: Shaka applies a new ceiling without reloading.
+  else if (player && loaded && !isMiniOnly && state.quality === 'auto' && (state.displayHeight !== previous.displayHeight || state.heights !== previous.heights)) {
+    configureQuality(player, 'auto', false);
   }
 });
 
@@ -151,7 +159,7 @@ async function refresh(): Promise<void> {
   const video = getVideoElement();
   try {
     const shakaPlayer = await ensurePlayer();
-    configureQuality(shakaPlayer, quality, miniOnly);
+    configureQuality(shakaPlayer, quality, miniOnly, stream.heights);
     await shakaPlayer.load(`data:application/dash+xml;base64,${btoa(stream.manifest)}`, resumeAt, 'application/dash+xml');
     if (run !== generation) return;
     if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
