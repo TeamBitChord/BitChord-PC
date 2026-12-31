@@ -177,6 +177,16 @@ describe('search', () => {
     const ids = [...results.songs, ...results.albums, ...results.artists, ...results.playlists, ...results.videos].map((i) => i.id);
     expect(new Set(ids).size).toBe(ids.length);
   });
+
+  it('keeps the podcasts and episodes it finds, rather than dropping them', () => {
+    const results = mapSearch(new YTMusic.Search(response('search-all'), actions, { is_filtered: false } as never));
+    expect(results.podcasts.length).toBeGreaterThan(0);
+    expect(results.podcasts.every((p) => p.kind === 'podcast' && p.id.startsWith('MPSP'))).toBe(true);
+    expect(results.episodes.length).toBeGreaterThan(0);
+    expect(results.episodes.every((e) => e.kind === 'episode')).toBe(true);
+    // Each says which show it is from, with no artist page behind the name.
+    expect(results.episodes.every((e) => e.subtitle && e.artists[0]?.name && e.artists[0].id === null)).toBe(true);
+  });
 });
 
 describe('suggestions', () => {

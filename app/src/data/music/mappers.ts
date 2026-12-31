@@ -94,7 +94,8 @@ function rowTypeOf(itemType: string | undefined): 'song' | 'video' | null {
 /**
  * A row YouTube.js could not bill to an artist, though its byline links one:
  * non-music-track rows are parsed for their id and title only. Reads the
- * channel links out of the row's own runs, in byline order.
+ * channel links out of the row's own runs, in byline order. An episode links
+ * its show instead, which is no artist page, so that keeps its name alone.
  */
 function creditedArtistsFromColumns(node: YTNodes.MusicResponsiveListItem): ArtistRef[] {
   const out: ArtistRef[] = [];
@@ -103,11 +104,12 @@ function creditedArtistsFromColumns(node: YTNodes.MusicResponsiveListItem): Arti
     for (const run of column.title?.runs ?? []) {
       if (!('endpoint' in run) || !run.endpoint) continue;
       const browseId = (run.endpoint.payload as { browseId?: string } | undefined)?.browseId;
-      if (!browseId?.startsWith('UC') || seen.has(browseId)) continue;
+      const show = browseId?.startsWith('MPSP');
+      if (!browseId || !(show || browseId.startsWith('UC')) || seen.has(browseId)) continue;
       const name = typeof run.text === 'string' ? run.text.trim() : '';
       if (!name) continue;
       seen.add(browseId);
-      out.push({ name, id: browseId });
+      out.push({ name, id: show ? null : browseId });
     }
   }
   return out;
@@ -157,6 +159,7 @@ function artistsOf(list: { name: string; channel_id?: string | undefined }[] | u
 }
 
 function kindOf(itemType: string | undefined, id: string | undefined): ItemKind {
+  if (id?.startsWith('MPSP')) return 'podcast'; // A show, whatever its subtitle makes the parser call it.
   switch (itemType) {
     case 'song':
       return 'song';
@@ -515,7 +518,7 @@ export function mapArtist(id: string, artist: Pick<YTMusic.Artist, 'header' | 's
  * are grouped here, in the order YouTube ranked them.
  */
 export function mapSearch(search: { contents?: readonly unknown[] | null }): SearchResults {
-  const results: SearchResults = { top: [], songs: [], artists: [], albums: [], playlists: [], videos: [] };
+  const results: SearchResults = { top: [], songs: [], artists: [], albums: [], playlists: [], videos: [], podcasts: [], episodes: [] };
   const seen = new Set<string>();
   const add = (item: MusicItem | null) => {
     if (!item || seen.has(item.id)) return;
@@ -526,6 +529,8 @@ export function mapSearch(search: { contents?: readonly unknown[] | null }): Sea
       : item.kind === 'album' ? results.albums
       : item.kind === 'playlist' ? results.playlists
       : item.kind === 'video' ? results.videos
+      : item.kind === 'podcast' ? results.podcasts
+      : item.kind === 'episode' ? results.episodes
       : null;
     bucket?.push(item);
   };
@@ -700,4 +705,46 @@ export function mapBrowse(page: { header?: unknown; sections?: readonly unknown[
     grid,
     tracks,
   };
+}
+
+type RawRuns = { runs?: { text?: string }[] } | undefined;
+const rawText = (r: RawRuns) => r?.runs?.map((x) => x.text ?? '').join('') ?? '';
+
+/** "34 min", "1 hr 5 min", "2 hr": an episode's length as YouTube words it. */
+export function episodeSeconds(words: string): number | null {
+  const n = (unit: string) => Number(new RegExp(`(\\d+)\\s*${unit}`).exec(words)?.[1] ?? 0);
+  return n('hr') * 3600 + n('min') * 60 + n('sec') || null;
+}
+
+/**
+ * A podcast's show page (MPSP…), from the raw response: youtubei.js has no
+ * parser for its episode rows (musicMultiRowListItemRenderer) and drops them,
+ * so the page would be empty. Each row becomes an episode of the show.
+ */
+export function mapPodcastShow(rows: Record<string, unknown>[], header: Record<string, unknown> | undefined): BrowsePage {
+  const title = rawText(header?.title as RawRuns);
+  const strap = (header?.straplineTextOne as { runs?: { text?: string; navigationEndpoint?: { browseEndpoint?: { browseId?: string } } }[] } | undefined)?.runs?.[0];
+  // The show, not the channel above it: a channel can have several.
+  const show: ArtistRef = { name: title || strap?.text || '', id: strap?.navigationEndpoint?.browseEndpoint?.browseId ?? null };
+  const tracks: Track[] = [];
+  for (const row of rows) {
+    const videoId = (row.onTap as { watchEndpoint?: { videoId?: string } } | undefined)?.watchEndpoint?.videoId;
+    if (!videoId) continue;
+    const thumbs = (row.thumbnail as { musicThumbnailRenderer?: { thumbnail?: { thumbnails?: { url: string }[] } } } | undefined)
+      ?.musicThumbnailRenderer?.thumbnail?.thumbnails;
+    const progress = (row.playbackProgress as { musicPlaybackProgressRenderer?: { durationText?: RawRuns } } | undefined)?.musicPlaybackProgressRenderer;
+    tracks.push({
+      videoId,
+      title: rawText(row.title as RawRuns),
+      artists: show.name ? [show] : [],
+      album: null,
+      durationSec: episodeSeconds(rawText(progress?.durationText)),
+      explicit: false,
+      thumbnail: thumbs?.at(-1)?.url ?? null,
+      index: null,
+      plays: null,
+      isPodcast: true,
+    });
+  }
+  return { title, shelves: [], grid: [], tracks };
 }
