@@ -3,14 +3,12 @@ import { playlistMoves } from './playlistOrder';
 import { useMutation, type InfiniteData } from '@tanstack/react-query';
 import { queryClient } from '@/lib/queryClient';
 import { getSignedInnertube } from '@/playback/youtube/innertube';
-import { collect, runsText } from './api';
+import { collect, runsText, type Raw } from './api';
 import type { HeaderInfo, PlaylistPage, Track } from './types';
 
 // Rearranging, renaming and deleting the account's own playlists, with the
 // requests Innertube.kt makes for them (movePlaylistItems, renamePlaylist,
 // deletePlaylist).
-
-type Raw = Record<string, unknown>;
 
 /** InnertubeParser.NOT_EDITABLE: Liked Music, episodes, YouTube's own mixes, and an album's list. */
 const NOT_EDITABLE = ['LM', 'SE', 'RD', 'OLAK', 'MPRE'];

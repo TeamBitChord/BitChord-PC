@@ -14,9 +14,10 @@ describe('pinned playlists', () => {
   it('pins in order, unpins, and keeps the pins across reloads', async () => {
     const { usePinnedPlaylists } = await import('./pinnedPlaylists');
     const { toggle } = usePinnedPlaylists.getState();
-    expect(toggle('VLPLa')).toBe(true);
-    expect(toggle('PLb')).toBe(true);
-    expect(toggle('PLa')).toBe(false); // The same playlist without its VL.
+    toggle('VLPLa');
+    toggle('PLb');
+    expect(usePinnedPlaylists.getState().ids).toEqual(['PLa', 'PLb']);
+    toggle('PLa'); // The same playlist without its VL.
     expect(usePinnedPlaylists.getState().ids).toEqual(['PLb']);
 
     vi.resetModules();
@@ -28,7 +29,7 @@ describe('pinned playlists', () => {
     const { usePinnedPlaylists, MAX_PINNED_PLAYLISTS } = await import('./pinnedPlaylists');
     const { toggle } = usePinnedPlaylists.getState();
     for (let i = 0; i < MAX_PINNED_PLAYLISTS; i++) toggle(`PL${i}`);
-    expect(toggle('PLextra')).toBe(false);
+    toggle('PLextra');
     expect(usePinnedPlaylists.getState().ids).toEqual(['PL0', 'PL1', 'PL2', 'PL3', 'PL4']);
   });
 

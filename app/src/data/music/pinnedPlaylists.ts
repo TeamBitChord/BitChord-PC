@@ -12,12 +12,11 @@ interface PinnedPlaylists {
   /** Playlist ids, VL-less, in the order they were pinned. */
   ids: string[];
   /**
-   * Pins or unpins [id], returning whether it is pinned afterwards
-   * (AppSettings.togglePinnedPlaylist). Pinning past the cap is refused
-   * rather than evicting the oldest pin, which would drop a playlist someone
-   * pinned on purpose without their touching it.
+   * Pins or unpins [id] (AppSettings.togglePinnedPlaylist). Pinning past the
+   * cap is refused rather than evicting the oldest pin, which would drop a
+   * playlist someone pinned on purpose without their touching it.
    */
-  toggle: (id: string) => boolean;
+  toggle: (id: string) => void;
   /** Drops [id]'s pin, if it has one: a deleted playlist would otherwise hold one of the slots, unseen and with no page to unpin it from. */
   unpin: (id: string) => void;
 }
@@ -30,13 +29,8 @@ export const usePinnedPlaylists = create<PinnedPlaylists>()(
       toggle: (id) => {
         const key = keyOf(id);
         const current = get().ids;
-        if (current.includes(key)) {
-          set({ ids: current.filter((k) => k !== key) });
-          return false;
-        }
-        if (current.length >= MAX_PINNED_PLAYLISTS) return false;
-        set({ ids: [...current, key] });
-        return true;
+        if (current.includes(key)) set({ ids: current.filter((k) => k !== key) });
+        else if (current.length < MAX_PINNED_PLAYLISTS) set({ ids: [...current, key] });
       },
       unpin: (id) => set({ ids: get().ids.filter((k) => k !== keyOf(id)) }),
     }),
