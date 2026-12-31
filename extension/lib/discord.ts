@@ -404,10 +404,10 @@ export async function buildPresence(token: string, track: DiscordNowPlaying, opt
   // An unreachable mirror keeps the raw URL, as RpcImage.ExternalImage does.
   const largeImage = art ? ((await externalAsset(token, art)) ?? art) : null;
   const assets =
-    largeImage || track.title
+    largeImage || track.audioQuality
       ? {
           ...(largeImage && { large_image: largeImage }),
-          ...(track.title && { large_text: track.title }),
+          ...(track.audioQuality && { large_text: track.title }),
         }
       : undefined;
   return {
@@ -424,8 +424,9 @@ export async function buildPresence(token: string, track: DiscordNowPlaying, opt
           start: Math.round(now - track.positionMs / rate),
           end: Math.round(now + Math.max(0, track.durationMs - track.positionMs) / rate),
         },
-        // Hovering the artwork names the current track, as on the phone
-        // (DiscordRPC.updateSong).
+        // Hovering the artwork names the current track when the measured
+        // quality line is enabled, as on the phone (DiscordRPC.updateSong);
+        // with Show Audio Quality off the tooltip stays absent as before.
         ...(assets && { assets }),
         ...(buttons.length && {
           buttons: buttons.map(([label]) => label),
