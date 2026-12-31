@@ -190,7 +190,7 @@ export function permanentReason(status: string | undefined, reason: string | und
   // about this connection, not the track.
   if (/not a bot/.test(text)) {
     return signedIn
-      ? 'YouTube is checking for bots. Open YouTube Music in a browser once, then try again.'
+      ? 'YouTube is checking for bots. Open YouTube Music in a browser once, then try again in 10 minutes.'
       : 'YouTube is asking for a sign-in. Sign in to YouTube Music to keep listening.';
   }
   if (AGE_GATE.test(text)) {
