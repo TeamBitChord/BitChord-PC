@@ -32,6 +32,7 @@ import { hasLocalDownload } from '@/playback/downloadedStore';
 import { useKaraoke } from '@/playback/karaoke/store';
 import { AUTOMIX_MODELS, ensureModels } from '@/playback/models';
 import { trackLog } from '@/playback/trackLog';
+import { getShowSpeed, nextSpeed, setShowSpeed, showKey } from '@/playback/podcast/speed';
 import type { LoadedTrack, SourceMergeResult, StreamStats, TrackMeta, YouTubeEngine } from '@/playback/youtube/engine';
 import type { AutomixGraph, AutoDJSnapshot } from '@/playback/automix';
 import { audioState, trace } from '@/playback/automix/engine/trace';
@@ -103,6 +104,8 @@ interface PlayerState extends Settings {
   /** The playing entry in [queue]; -1 when nothing is loaded. */
   index: number;
   nowPlaying: NowPlaying | null;
+  /** The episode in front's speed, shown on its speed button; null hides the button (music, a party, a remote, Bit-Perfect). */
+  episodeSpeed: number | null;
   status: PlayerStatus;
   error: string | null;
   /** Bumped whenever the audio element in front changes (crossfade swaps them). */
@@ -146,6 +149,8 @@ interface PlayerState extends Settings {
   next: () => void;
   previous: () => void;
   togglePlay: () => void;
+  /** The episode in front steps to its next speed, saved for its show. */
+  cycleSpeed: () => void;
   seek: (seconds: number) => void;
   toggleShuffle: () => void;
   setRepeat: (repeat: RepeatMode) => void;
@@ -495,6 +500,8 @@ function ensureAutomix(): Promise<AutomixGraph | null> {
           if (useKaraoke.getState().on) return null;
           const { queue, index, status } = usePlayer.getState();
           const entry = queue[index];
+          // Nor an episode, on either side (see next): speech isn't mixed, and it needs a normal start.
+          if (entry?.track.isPodcast) return null;
           return entry && status === 'playing' ? queued(entry) : null;
         },
         next: () => {
@@ -504,6 +511,7 @@ function ensureAutomix(): Promise<AutomixGraph | null> {
           const plan = planNext(true);
           if (plan?.kind !== 'index') return null;
           const entry = plan.queue[plan.index]!;
+          if (entry.track.isPodcast) return null;
           // Prefer Music Only: a blend plans against the song, never the video.
           if (musicOnlyActive() && !musicOnlyAnswered.has(entry.track.videoId)) {
             void convertMusicOnly(plan.index);
@@ -829,6 +837,7 @@ export function setPartyHooks(hooks: PartyHooks | null): void {
  */
 export function syncPartyMixing(): void {
   syncAutomix();
+  if (inParty()) applyEpisodeSpeed(); // Back to 1x, or this device would run ahead of the party.
 }
 const intent = () => partyHooks?.onIntent();
 
@@ -884,6 +893,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
   queue: [],
   index: -1,
   nowPlaying: null,
+  episodeSpeed: null,
   status: 'idle',
   error: null,
   deck: 0,
@@ -1180,6 +1190,14 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
     intent();
   },
 
+  cycleSpeed() {
+    const { nowPlaying, episodeSpeed } = get();
+    const show = showKey(nowPlaying?.artist);
+    if (episodeSpeed === null || !show) return;
+    setShowSpeed(show, nextSpeed(episodeSpeed));
+    applyEpisodeSpeed();
+  },
+
   seek(seconds) {
     const r = remote();
     if (r) return r.seek(seconds);
@@ -1399,6 +1417,7 @@ async function startAt(
   usePlayer.setState((s) => ({
     index: at,
     nowPlaying: preserveDisplay && s.nowPlaying ? s.nowPlaying : hintOf(initialTrack, initialAliases),
+    episodeSpeed: null, // Until this one loads: the last show's speed isn't its own.
     status: 'loading',
     error: null,
   }));
@@ -1877,6 +1896,8 @@ function maybeCrossfade() {
   if (!plan || plan.kind !== 'index') return;
 
   const entry = plan.queue[plan.index]!;
+  // An episode is never faded into or out of, as on the phone (CrossfadeController.episodeTransition): it needs a normal start.
+  if (entry.track.isPodcast || state.queue[state.index]?.track.isPodcast) return;
   // Prefer Music Only: downloaded tracks play directly from disk without remote swaps.
   if (
     musicOnlyActive() &&
@@ -2305,6 +2326,26 @@ function applyTrack(track: LoadedTrack, from?: Track, aliasVideoIds?: string[]) 
   usePlayer.setState({ nowPlaying, error: null });
   updateMediaSession(nowPlaying);
   followVideo();
+  applyEpisodeSpeed();
+}
+
+/**
+ * The episode in front plays at its show's saved speed. Music is left alone: a
+ * loaded deck starts at 1x and Automix, which never takes an episode, owns the rate while it blends.
+ */
+function applyEpisodeSpeed() {
+  const { queue, index, nowPlaying, episodeSpeed } = usePlayer.getState();
+  const track = queue[index]?.track;
+  const front = decks?.[active];
+  if (!track?.isPodcast || !front || inParty() || remote() || front.engine.isExclusiveActive()) {
+    if (episodeSpeed === null) return;
+    if (front) front.audio.playbackRate = 1;
+    usePlayer.setState({ episodeSpeed: null });
+    return;
+  }
+  const speed = getShowSpeed(showKey(nowPlaying?.artist)) ?? 1; // The name on screen: a row can come without one.
+  front.audio.playbackRate = speed;
+  usePlayer.setState({ episodeSpeed: speed });
 }
 
 /** A music video's picture follows the deck in front (playback/youtube/videoDeck.ts, loaded with the engine). */
@@ -2651,6 +2692,7 @@ export const connectPlayer = {
       nowPlaying: before.nowPlaying?.videoId === view.nowPlaying?.videoId && view.nowPlaying && before.nowPlaying
         ? { ...before.nowPlaying, ...view.nowPlaying }
         : view.nowPlaying,
+      episodeSpeed: null,
       status: view.status,
       error: null,
       volume: view.volume,
@@ -2736,6 +2778,7 @@ export function restoreLastPlayback({
     error: null,
     deck: s.deck + 1,
     radioActive: false,
+    episodeSpeed: null,
   }));
   updateMediaSession(nowPlaying);
   return true;
