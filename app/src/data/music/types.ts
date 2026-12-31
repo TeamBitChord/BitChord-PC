@@ -84,7 +84,7 @@ export interface Track {
    * catalogue song. Absent when the response did not say.
    */
   video?: boolean;
-  /** A podcast episode rather than music: it resumes where it was left (playback/podcast). */
+  /** A podcast episode rather than music (playback/podcast). */
   isPodcast?: boolean;
 }
 

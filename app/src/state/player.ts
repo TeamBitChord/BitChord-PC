@@ -496,7 +496,7 @@ function ensureAutomix(): Promise<AutomixGraph | null> {
           if (useKaraoke.getState().on) return null;
           const { queue, index, status } = usePlayer.getState();
           const entry = queue[index];
-          // Nor an episode, on either side (see next): the back deck loads from the top, so one would lose where it was left.
+          // Nor an episode, on either side (see next): speech isn't mixed, and it needs a normal start.
           if (entry?.track.isPodcast) return null;
           return entry && status === 'playing' ? queued(entry) : null;
         },
@@ -1396,12 +1396,7 @@ function saveEpisode(force = false) {
 
 /** Where an episode starting from the top should start instead, in seconds. */
 function episodeStartSec(track: Track): number {
-  if (!track.isPodcast || inParty()) return 0;
-  try {
-    return resumeAtMs(getEpisode(track.videoId)) / 1000;
-  } catch {
-    return 0; // Storage blocked: play from the top.
-  }
+  return track.isPodcast && !inParty() ? resumeAtMs(getEpisode(track.videoId)) / 1000 : 0;
 }
 
 if (typeof window !== 'undefined') window.addEventListener('pagehide', () => saveEpisode(true));
@@ -1922,8 +1917,7 @@ function maybeCrossfade() {
   if (!plan || plan.kind !== 'index') return;
 
   const entry = plan.queue[plan.index]!;
-  // An episode is never faded into or out of, as on the phone (CrossfadeController.episodeTransition):
-  // the next deck loads from the top, so an episode would start at 0:00 and save over where it was left.
+  // An episode is never faded into or out of, as on the phone (CrossfadeController.episodeTransition): it needs a normal start.
   if (entry.track.isPodcast || state.queue[state.index]?.track.isPodcast) return;
   // Prefer Music Only: downloaded tracks play directly from disk without remote swaps.
   if (
@@ -2779,6 +2773,7 @@ export function restoreLastPlayback({
   radioRestore = null;
   radioToken++;
   restoredTrackActive = true;
+  frontEpisode = null; // Until this one loads.
   const nowPlaying = hintOf(track);
   usePlayer.setState((s) => ({
     queue: [asEntry(track, 'context', source ?? { title: 'Continue Listening', type: 'other' })],

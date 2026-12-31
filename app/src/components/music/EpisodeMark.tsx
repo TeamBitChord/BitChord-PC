@@ -1,30 +1,7 @@
 import { Check } from 'lucide-react';
 import { useMemo, useSyncExternalStore } from 'react';
-import {
-  type EpisodeMark,
-  episodeMark,
-  type EpisodeProgress,
-  episodesVersion,
-  getAllEpisodes,
-  onEpisodesChange,
-} from '@/playback/podcast/progress';
+import { allEpisodes, type EpisodeMark, episodeMark, onEpisodesChange } from '@/playback/podcast/progress';
 import { formatDuration } from './links';
-
-let seen = -1;
-let episodes: Record<string, EpisodeProgress> = {};
-
-/** The store, parsed once per change rather than once per row. */
-export function allEpisodes(): Record<string, EpisodeProgress> {
-  if (seen !== episodesVersion()) {
-    try {
-      episodes = getAllEpisodes();
-    } catch {
-      episodes = {}; // Storage blocked: no marks.
-    }
-    seen = episodesVersion();
-  }
-  return episodes;
-}
 
 /**
  * Where podcast episode `videoId` was left, following its saves. Only this row's

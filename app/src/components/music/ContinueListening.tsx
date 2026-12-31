@@ -1,16 +1,16 @@
 import { useSyncExternalStore } from 'react';
 import type { Track } from '@/data/music/types';
-import { continueListening, episodesVersion, onEpisodesChange } from '@/playback/podcast/progress';
-import { allEpisodes } from './EpisodeMark';
+import { allEpisodes, continueListening, onEpisodesChange } from '@/playback/podcast/progress';
 import { TrackShelf } from './ShelfView';
 
-let seen = -1;
+let seen: ReturnType<typeof allEpisodes> | null = null;
 let tracks: Track[] = [];
 
 /** The shelf's tracks, rebuilt once per store change so every reader gets the same array. */
 function continueTracks(): Track[] {
-  if (seen !== episodesVersion()) {
-    tracks = continueListening(allEpisodes()).map(([videoId, p]) => ({
+  const all = allEpisodes();
+  if (seen !== all) {
+    tracks = continueListening(all).map(([videoId, p]) => ({
       videoId,
       title: p.title ?? '',
       artists: p.show ? [{ name: p.show, id: null }] : [],
@@ -22,7 +22,7 @@ function continueTracks(): Track[] {
       plays: null,
       isPodcast: true,
     }));
-    seen = episodesVersion();
+    seen = all;
   }
   return tracks;
 }
