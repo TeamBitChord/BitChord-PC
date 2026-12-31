@@ -90,7 +90,7 @@ export type VideoFit = 'cover' | 'contain';
 
 const stack: { host: HTMLElement; fit: VideoFit; mode: VideoSurfaceMode }[] = [];
 
-// The front surface's size, so a 40px preview isn't fed a 1080p stream (videoDeck.ts autoHeight).
+// The front surface's size: Auto streams no more than it needs (videoHeight.ts autoHeight).
 const measure = new ResizeObserver(([entry]) => {
   const height =
     entry?.devicePixelContentBoxSize?.[0]?.blockSize ?? Math.round((entry?.contentRect.height ?? 0) * (window.devicePixelRatio || 1));
